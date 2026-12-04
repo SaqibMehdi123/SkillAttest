@@ -1,0 +1,383 @@
+"""Skill format adapters and multi-format discovery.
+
+SkillCert is format-neutral by design (see docs/ARCHITECTURE.md): the
+pipeline operates on :class:`SkillUnit` objects, and this module is the only
+place that knows how filesystem layouts differ across agent ecosystems.
+
+Supported formats
+-----------------
+``agent-skills``
+    The Agent Skills open standard: a folder with a ``SKILL.md`` (YAML
+    frontmatter with ``name``/``description``) plus optional ``scripts/``,
+    ``references/`` and ``assets/``. Used by Anthropic Claude, skills.sh /
+    Vercel skills, OpenClaw / ClawHub, Codex, Cursor, Gemini CLI, OpenCode
+    and the other 75+ clients of the open ecosystem.
+
+``vercel-skills``
+    Same ``SKILL.md`` packaging, but installed by the Vercel ``skills`` CLI
+    under ``.agents/skills/`` with a ``skills-lock.json`` containing a
+    ``computedHash``. SkillCert computes the exact same hash so its
+    certificates can be cross-checked against the lock file.
+
+``claude-plugin``
+    A Claude Code plugin bundle: ``.claude-plugin/plugin.json`` manifest plus
+    component folders (``skills/``, ``commands/``, ``agents/``, ``hooks/``,
+    ``.mcp.json``), or a ``marketplace.json`` registry listing plugins.
+
+``mcp-server``
+    An MCP server configuration: ``.mcp.json`` / ``mcp-config.json`` with an
+    ``mcpServers`` object (``command``, ``args``, ``env``), or an MCPB-style
+    ``manifest.json``.
+
+``generic``
+    Best-effort fallback for any folder of instructions and scripts.
+
+Discovery works on three levels: a path that *is* a skill, a path that is a
+*collection* of skills (``skills/``, ``.agents/skills/``, ``.claude/skills/``
+or one level of ``*/SKILL.md``), or an MCP config file.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from ..errors import FormatError
+from .frontmatter import Frontmatter, parse_frontmatter
+
+__all__ = [
+    "SkillUnit",
+    "FORMAT_LABELS",
+    "SKILL_NAME_RE",
+    "discover_skills",
+    "list_formats",
+    "parse_frontmatter",
+]
+
+#: Directories never included when collecting unit files.
+EXCLUDED_DIRS = frozenset(
+    {".git", "__pycache__", "node_modules", ".skillcert", ".venv", "__pypackages__", ".pytest_cache"}
+)
+
+#: Skill name pattern from the Agent Skills specification.
+SKILL_NAME_RE = r"^[a-z0-9][a-z0-9-]*$"
+
+FORMAT_LABELS: dict[str, str] = {
+    "agent-skills": (
+        "Agent Skills open standard (SKILL.md) — Anthropic Claude, skills.sh, "
+        "OpenClaw/ClawHub, Codex, Cursor, Gemini CLI, OpenCode"
+    ),
+    "vercel-skills": "Vercel skills CLI layout (.agents/skills + skills-lock.json)",
+    "claude-plugin": "Claude Code plugin bundle (.claude-plugin/plugin.json or marketplace.json)",
+    "mcp-server": "MCP server configuration (.mcp.json / mcp-config.json / MCPB manifest)",
+    "generic": "Generic package (best-effort scan of markdown and scripts)",
+}
+
+
+@dataclass(frozen=True)
+class SkillUnit:
+    """One certifiable unit discovered on disk.
+
+    ``path`` is the unit root; ``files`` are POSIX-style relative paths of
+    every file inside the unit (excluding dot-directories like ``.git``);
+    ``symlinks`` lists relative paths that are symlinks (checked for escape
+    by the security scanner); ``manifest_path`` points at the primary
+    manifest (``SKILL.md``, plugin JSON or MCP config) if one exists.
+    """
+
+    name: str
+    format_id: str
+    path: Path
+    manifest_path: Path | None
+    files: tuple[str, ...]
+    symlinks: tuple[str, ...] = ()
+    description: str = ""
+    metadata: dict[str, str] = field(default_factory=dict)
+    has_frontmatter: bool = False
+
+    @property
+    def file_count(self) -> int:
+        return len(self.files)
+
+    def full_path(self, rel: str) -> Path:
+        return self.path / rel
+
+
+def list_formats() -> list[tuple[str, str]]:
+    """Return ``(format_id, description)`` pairs for supported formats."""
+    return sorted(FORMAT_LABELS.items())
+
+
+# ---------------------------------------------------------------------------
+# File collection
+# ---------------------------------------------------------------------------
+
+def _collect_files(root: Path) -> tuple[list[str], list[str]]:
+    """Walk ``root`` collecting relative file paths and symlinks.
+
+    Symlinked directories are recorded but never descended into, so a
+    malicious skill cannot cause an infinite walk or pull files from outside
+    the unit into the scan silently.
+    """
+    files: list[str] = []
+    symlinks: list[str] = []
+
+    def rel(posix_dir: Path, name: str) -> str:
+        base = posix_dir.relative_to(root).as_posix()
+        return f"{base}/{name}" if base != "." else name
+
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        keep: list[str] = []
+        for d in sorted(dirnames):
+            if d in EXCLUDED_DIRS or d.startswith(".git"):
+                continue
+            full = Path(dirpath) / d
+            if full.is_symlink():
+                symlinks.append(rel(Path(dirpath), d))
+                continue
+            keep.append(d)
+        dirnames[:] = keep
+        for fn in sorted(filenames):
+            full = Path(dirpath) / fn
+            r = rel(Path(dirpath), fn)
+            if full.is_symlink():
+                symlinks.append(r)
+            files.append(r)
+    return files, symlinks
+
+
+# ---------------------------------------------------------------------------
+# Unit loaders
+# ---------------------------------------------------------------------------
+
+def _read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def _load_skill_md(skill_dir: Path, format_id: str) -> SkillUnit:
+    manifest = skill_dir / "SKILL.md"
+    fm: Frontmatter = parse_frontmatter(_read_text(manifest))
+    files, symlinks = _collect_files(skill_dir)
+    name = fm.fields.get("name") or skill_dir.name
+    return SkillUnit(
+        name=name,
+        format_id=format_id,
+        path=skill_dir,
+        manifest_path=manifest,
+        files=tuple(files),
+        symlinks=tuple(symlinks),
+        description=fm.fields.get("description", ""),
+        metadata=dict(fm.fields),
+        has_frontmatter=fm.has_frontmatter,
+    )
+
+
+def _load_claude_plugin(plugin_dir: Path) -> SkillUnit:
+    manifest_path = plugin_dir / ".claude-plugin" / "plugin.json"
+    metadata: dict[str, str] = {}
+    name = plugin_dir.name
+    description = ""
+    if manifest_path.is_file():
+        try:
+            data = json.loads(_read_text(manifest_path))
+            name = str(data.get("name") or name)
+            description = str(data.get("description") or "")
+            metadata = {k: str(v) for k, v in data.items() if isinstance(v, (str, int, float, bool))}
+        except (json.JSONDecodeError, OSError):
+            pass
+    else:
+        manifest_path = plugin_dir / "marketplace.json"
+    files, symlinks = _collect_files(plugin_dir)
+    return SkillUnit(
+        name=name,
+        format_id="claude-plugin",
+        path=plugin_dir,
+        manifest_path=manifest_path if manifest_path.is_file() else None,
+        files=tuple(files),
+        symlinks=tuple(symlinks),
+        description=description,
+        metadata=metadata,
+        has_frontmatter=False,
+    )
+
+
+def _load_mcp_config(config_file: Path, cover_dir: bool) -> SkillUnit:
+    """Load an MCP configuration file as a unit.
+
+    ``cover_dir=True`` also scans sibling files (the server implementation),
+    used when the user points SkillCert at a directory containing the config.
+    """
+    data: dict = {}
+    try:
+        data = json.loads(_read_text(config_file))
+    except (json.JSONDecodeError, OSError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    servers = data.get("mcpServers") or data.get("servers") or {}
+    server_names = list(servers.keys()) if isinstance(servers, dict) else []
+    name = str(data.get("name") or config_file.stem)
+    metadata = {
+        "servers": ",".join(str(s) for s in server_names),
+        "server_count": str(len(server_names)),
+    }
+    for key in ("version", "description", "publisher"):
+        if key in data:
+            metadata[key] = str(data[key])
+    if cover_dir:
+        files, symlinks = _collect_files(config_file.parent)
+        unit_path = config_file.parent
+    else:
+        rel = config_file.name
+        files, symlinks = [rel], []
+        unit_path = config_file.parent
+    return SkillUnit(
+        name=name,
+        format_id="mcp-server",
+        path=unit_path,
+        manifest_path=config_file,
+        files=tuple(files),
+        symlinks=tuple(symlinks),
+        description=str(data.get("description", "")),
+        metadata=metadata,
+        has_frontmatter=False,
+    )
+
+
+def _load_generic(unit_dir: Path) -> SkillUnit:
+    files, symlinks = _collect_files(unit_dir)
+    description = ""
+    readme = unit_dir / "README.md"
+    if readme.is_file():
+        for line in _read_text(readme).splitlines():
+            if line.startswith("#"):
+                description = line.lstrip("# ").strip()
+                break
+    return SkillUnit(
+        name=unit_dir.name,
+        format_id="generic",
+        path=unit_dir,
+        manifest_path=None,
+        files=tuple(files),
+        symlinks=tuple(symlinks),
+        description=description,
+        metadata={},
+        has_frontmatter=False,
+    )
+
+
+def _units_from_marketplace(root: Path) -> list[SkillUnit]:
+    """Expand a Claude Code ``marketplace.json`` into plugin units."""
+    try:
+        data = json.loads(_read_text(root / "marketplace.json"))
+    except (json.JSONDecodeError, OSError):
+        return []
+    plugins = data.get("plugins") if isinstance(data, dict) else None
+    units: list[SkillUnit] = []
+    if isinstance(plugins, list):
+        for entry in plugins:
+            if not isinstance(entry, dict):
+                continue
+            source = str(entry.get("source", "")).strip()
+            if not source:
+                continue
+            plugin_dir = (root / source.lstrip("./")).resolve()
+            if plugin_dir.is_dir() and plugin_dir != root:
+                units.append(_load_claude_plugin(plugin_dir))
+    return units
+
+
+def _in_vercel_layout(skill_dir: Path) -> bool:
+    parts = [p.name for p in skill_dir.parents]
+    if "skills" in parts:
+        idx = parts.index("skills")
+        if idx + 1 < len(parts) and parts[idx + 1] == ".agents":
+            return True
+    return (skill_dir.parent / "skills-lock.json").is_file()
+
+
+# ---------------------------------------------------------------------------
+# Discovery
+# ---------------------------------------------------------------------------
+
+def discover_skills(path: str | os.PathLike[str]) -> list[SkillUnit]:
+    """Discover every certifiable skill unit under ``path``.
+
+    The path may be a single skill directory, a repository containing a
+    collection of skills, an MCP config file, or any generic package. Raises
+    :class:`~skillcert.errors.FormatError` when nothing recognizable exists.
+    """
+    p = Path(path)
+    if p.is_file():
+        if p.name in (".mcp.json", "mcp-config.json") or _looks_like_mcp_file(p):
+            return [_load_mcp_config(p, cover_dir=False)]
+        raise FormatError(
+            f"{p.name}: not a recognized skill file (expected an MCP config such as .mcp.json)"
+        )
+    if not p.is_dir():
+        raise FormatError(f"path not found: {p}")
+
+    p = p.resolve()
+
+    # 1. The directory itself is a single skill (SKILL.md at its root).
+    if (p / "SKILL.md").is_file():
+        fmt = "vercel-skills" if _in_vercel_layout(p) else "agent-skills"
+        return [_load_skill_md(p, fmt)]
+
+    # 2. Claude Code plugin or plugin marketplace.
+    if (p / ".claude-plugin" / "plugin.json").is_file():
+        return [_load_claude_plugin(p)]
+    if (p / "marketplace.json").is_file():
+        units = _units_from_marketplace(p)
+        if units:
+            return units
+
+    # 3. Skill collections in well-known layouts.
+    units: list[SkillUnit] = []
+    for sub, vercel in ((".agents/skills", True), ("skills", None), (".claude/skills", False)):
+        base = p / sub
+        if not base.is_dir():
+            continue
+        found: list[SkillUnit] = []
+        for child in sorted(base.iterdir()):
+            if child.is_dir() and (child / "SKILL.md").is_file():
+                is_vercel = vercel if vercel is not None else (p / "skills-lock.json").is_file()
+                found.append(_load_skill_md(child, "vercel-skills" if is_vercel else "agent-skills"))
+        if found:
+            units = found
+            break
+
+    # 4. One level of */SKILL.md (monorepos, hand-rolled layouts).
+    if not units:
+        for child in sorted(p.iterdir()):
+            if child.is_dir() and (child / "SKILL.md").is_file():
+                units.append(_load_skill_md(child, "agent-skills"))
+
+    # 5. MCP server config living in this directory.
+    if not units:
+        for cand in (".mcp.json", "mcp-config.json"):
+            if (p / cand).is_file():
+                return [_load_mcp_config(p / cand, cover_dir=True)]
+
+    # 6. Generic fallback: any non-empty directory.
+    if not units and any(p.iterdir()):
+        return [_load_generic(p)]
+
+    if not units:
+        raise FormatError(f"no recognizable agent skill at {p}")
+    return units
+
+
+def _looks_like_mcp_file(p: Path) -> bool:
+    if p.suffix != ".json":
+        return False
+    try:
+        data = json.loads(_read_text(p))
+    except (json.JSONDecodeError, OSError):
+        return False
+    return isinstance(data, dict) and ("mcpServers" in data or "servers" in data)

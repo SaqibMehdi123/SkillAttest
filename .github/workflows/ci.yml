@@ -1,0 +1,138 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Test suite (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: |
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet -e .[dev]
+      - name: Run tests (offline)
+        run: python -m pytest tests/
+      - name: Show coverage of the demo fixtures
+        run: |
+          python -m skillcert.cli formats
+          python -m skillcert.cli --version
+
+  self-certify:
+    name: Self-certification demo
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # SARIF upload to code scanning
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install SkillCert
+        run: |
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet .
+
+      - name: Generate ephemeral signing key
+        run: |
+          skillcert keygen --out-dir "$RUNNER_TEMP/keys" --force
+
+      - name: Certify the example skill (expect exit 0, grade A)
+        run: |
+          skillcert certify tests/fixtures/text-reverser \
+            --key "$RUNNER_TEMP/keys/skillcert.key" \
+            --issuer-name "SkillCert CI"
+          test -s tests/fixtures/text-reverser/.skillcert/skillcert.cert.json
+          test -s tests/fixtures/text-reverser/.skillcert/skillcert-badge.svg
+
+      - name: Verify the certificate round-trip (expect exit 0)
+        run: |
+          skillcert verify \
+            tests/fixtures/text-reverser/.skillcert/skillcert.cert.json \
+            tests/fixtures/text-reverser
+
+      - name: Tampered certificate must fail (expect exit 1)
+        run: |
+          python3 -c "
+          import json
+          src = 'tests/fixtures/text-reverser/.skillcert/skillcert.cert.json'
+          env = json.load(open(src))
+          env['payload']['expires_at'] = '2035-01-01T00:00:00Z'
+          json.dump(env, open('/tmp/tampered.cert.json', 'w'), indent=2)
+          "
+          set +e
+          skillcert verify /tmp/tampered.cert.json
+          rc=$?
+          set -e
+          [ "$rc" -eq 1 ]
+
+      - name: Malicious skill must fail the scan (expect exit 1)
+        run: |
+          set +e
+          skillcert scan tests/fixtures/malicious-skill --sarif /tmp/malicious.sarif
+          rc=$?
+          set -e
+          [ "$rc" -eq 1 ]
+          test -s /tmp/malicious.sarif
+
+      - name: Broken skill must fail its tests (expect exit 1)
+        run: |
+          set +e
+          skillcert test tests/fixtures/broken-adder
+          rc=$?
+          set -e
+          [ "$rc" -eq 1 ]
+
+      - name: Upload SARIF to code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: /tmp/malicious.sarif
+
+      - name: Upload certificate artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: skillcert-self-certification
+          path: tests/fixtures/text-reverser/.skillcert/
+          if-no-files-found: ignore
+
+  action-smoke:
+    name: GitHub Action smoke test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Certify via the composite action (unsigned)
+        id: certify
+        uses: ./
+        with:
+          path: tests/fixtures/text-reverser
+          upload-sarif: 'false'
+      - name: Assert action outputs
+        run: |
+          echo "grade=${{ steps.certify.outputs.grade }} score=${{ steps.certify.outputs.score }} passed=${{ steps.certify.outputs.passed }}"
+          [ "${{ steps.certify.outputs.grade }}" = "A" ]
+          [ "${{ steps.certify.outputs.passed }}" = "true" ]
+          [ "${{ steps.certify.outputs.sarif }}" != "" ]

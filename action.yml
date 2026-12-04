@@ -1,0 +1,196 @@
+name: 'SkillCert Certify'
+description: >-
+  Security-scan, sandbox-test and certify AI agent skills (SKILL.md, Vercel
+  skills, Claude plugins, MCP configs, generic packages). Produces an Ed25519
+  certificate, an SVG badge, a markdown report and a SARIF 2.1.0 report;
+  uploads artifacts and (optionally) posts findings to GitHub code scanning.
+  Fails the workflow when the certification policy fails.
+
+author: 'SaqibMehdi123'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  path:
+    description: 'Skill directory, skill collection, or MCP config file to certify'
+    required: false
+    default: '.'
+  fail-on:
+    description: 'Fail when findings reach this severity (info|low|medium|high|critical)'
+    required: false
+    default: 'high'
+  timeout:
+    description: 'Per-test-case timeout in seconds'
+    required: false
+    default: '10'
+  network:
+    description: 'Sandbox network policy for test commands (block|allow)'
+    required: false
+    default: 'block'
+  sandbox:
+    description: 'Sandbox mode (local|docker - docker adds hard isolation, requires the docker CLI)'
+    required: false
+    default: 'local'
+  docker-image:
+    description: 'Image for docker sandbox mode'
+    required: false
+    default: 'python:3.12-slim'
+  validity-days:
+    description: 'Certificate validity window in days'
+    required: false
+    default: '90'
+  issuer-name:
+    description: 'Issuer name recorded in the certificate (defaults to the repository name)'
+    required: false
+    default: ''
+  upload-sarif:
+    description: "Upload the SARIF report to GitHub code scanning (requires 'security-events: write')"
+    required: false
+    default: 'true'
+  unsigned:
+    description: 'Force an unsigned certificate even when a signing key is available'
+    required: false
+    default: 'false'
+
+outputs:
+  grade:
+    description: 'Certificate grade (A|B|C|F); empty on operational errors'
+    value: ${{ steps.certify.outputs.grade }}
+  score:
+    description: 'Composite score (0-100)'
+    value: ${{ steps.certify.outputs.score }}
+  passed:
+    description: "'true' when security policy, tests and grade all passed"
+    value: ${{ steps.certify.outputs.passed }}
+  certificate:
+    description: 'Path to the certificate JSON artifact'
+    value: ${{ steps.certify.outputs.certificate }}
+  badge:
+    description: 'Path to the SVG badge artifact'
+    value: ${{ steps.certify.outputs.badge }}
+  sarif:
+    description: 'Path to the SARIF report (empty if not produced)'
+    value: ${{ steps.certify.outputs.sarif }}
+  out-dir:
+    description: 'Directory containing all certification artifacts'
+    value: ${{ steps.certify.outputs.out-dir }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Install SkillCert
+      shell: bash
+      env:
+        SC_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        python -m pip install --quiet --upgrade pip
+        python -m pip install --quiet "$SC_ACTION_PATH"
+        skillcert --version
+
+    - name: Certify skills
+      id: certify
+      shell: bash
+      env:
+        # Inputs via env to keep them safely quoted.
+        SC_PATH: ${{ inputs.path }}
+        SC_FAIL_ON: ${{ inputs.fail-on }}
+        SC_TIMEOUT: ${{ inputs.timeout }}
+        SC_NETWORK: ${{ inputs.network }}
+        SC_SANDBOX: ${{ inputs.sandbox }}
+        SC_DOCKER_IMAGE: ${{ inputs.docker-image }}
+        SC_VALIDITY_DAYS: ${{ inputs.validity-days }}
+        SC_ISSUER_NAME: ${{ inputs.issuer-name }}
+        SC_UNSIGNED: ${{ inputs.unsigned }}
+        # Signing: set SKILLCERT_SIGNING_KEY in the *calling step's* env to the
+        # base64 of your Ed25519 private key (e.g. from a repository secret);
+        # the variable is inherited by these steps automatically:
+        #   env:
+        #     SKILLCERT_SIGNING_KEY: ${{ secrets.SKILLCERT_SIGNING_KEY }}
+      run: |
+        set -uo pipefail
+        cd "$GITHUB_WORKSPACE"
+        OUT_DIR="$GITHUB_WORKSPACE/.skillcert-artifacts"
+        mkdir -p "$OUT_DIR"
+        ISSUER="${SC_ISSUER_NAME:-$GITHUB_REPOSITORY}"
+
+        ARGS=(certify "$SC_PATH"
+              --fail-on "$SC_FAIL_ON"
+              --timeout "$SC_TIMEOUT"
+              --network "$SC_NETWORK"
+              --sandbox "$SC_SANDBOX"
+              --docker-image "$SC_DOCKER_IMAGE"
+              --validity-days "$SC_VALIDITY_DAYS"
+              --issuer-name "$ISSUER"
+              --out "$OUT_DIR"
+              --json)
+
+        KEY_FILE=""
+        cleanup() { if [ -n "$KEY_FILE" ]; then rm -f "$KEY_FILE"; fi; }
+        trap cleanup EXIT
+
+        if [ "$SC_UNSIGNED" = "true" ]; then
+          ARGS+=(--unsigned)
+        elif [ -n "${SKILLCERT_SIGNING_KEY:-}" ]; then
+          KEY_FILE="$(mktemp)"
+          printf '%s' "$SKILLCERT_SIGNING_KEY" | base64 -d > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          ARGS+=(--key "$KEY_FILE")
+        else
+          ARGS+=(--unsigned)
+          echo "::notice title=SkillCert::No SKILLCERT_SIGNING_KEY set - issuing an unsigned certificate. Set it to the base64 of your Ed25519 private key to sign."
+        fi
+
+        JSON_OUT="$OUT_DIR/certify-output.json"
+        rc=0
+        skillcert "${ARGS[@]}" > "$JSON_OUT" || rc=$?
+
+        # Publish outputs (best effort - the JSON may be absent on rc=2).
+        {
+          echo "out-dir=$OUT_DIR"
+          echo "certificate=$OUT_DIR/skillcert.cert.json"
+          echo "badge=$OUT_DIR/skillcert-badge.svg"
+          if [ -f "$OUT_DIR/scan.sarif" ]; then echo "sarif=$OUT_DIR/scan.sarif"; else echo "sarif="; fi
+        } >> "$GITHUB_OUTPUT"
+        OUTS="$(python3 - "$JSON_OUT" <<'PY'
+        import json, sys
+        try:
+            data = json.load(open(sys.argv[1]))
+        except Exception:
+            sys.exit(0)
+        print(f"grade={data.get('grade', '')}")
+        print(f"score={data.get('score', '')}")
+        print(f"passed={str(bool(data.get('passed'))).lower()}")
+        PY
+        )" || true
+        echo "$OUTS" >> "$GITHUB_OUTPUT"
+        GRADE="$(printf '%s\n' "$OUTS" | sed -n 's/^grade=//p')"
+        SCORE="$(printf '%s\n' "$OUTS" | sed -n 's/^score=//p')"
+
+        if [ "$rc" -eq 0 ]; then
+          echo "::notice title=SkillCert::Certified - grade $GRADE (score $SCORE)"
+        elif [ "$rc" -eq 1 ]; then
+          echo "::error title=SkillCert::Certification failed (negative result) - see the uploaded report artifact"
+        else
+          echo "::error title=SkillCert::Operational error (exit $rc) - check the step log"
+        fi
+        exit "$rc"
+
+    - name: Upload certification artifacts
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: skillcert-certificate
+        path: ${{ steps.certify.outputs.out-dir }}
+        if-no-files-found: ignore
+
+    - name: Upload SARIF to code scanning
+      if: always() && inputs.upload-sarif == 'true' && steps.certify.outputs.sarif != ''
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.certify.outputs.sarif }}

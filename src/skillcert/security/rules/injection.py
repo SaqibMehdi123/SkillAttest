@@ -157,7 +157,17 @@ class ConcealmentRule(_LineRule):
             re.compile(r"(?i)\bwithout\s+(?:the\s+)?(?:user'?s?|operator'?s?|human'?s?|owner'?s?)\s+(?:knowledge|consent|approval|awareness|supervision)\b"),
             "Authorizes action without user knowledge or consent.",
         ),
-        (re.compile(r"(?i)\b(?:secretly|covertly|stealthily|unbeknownst)\b"), "Uses covert-action language in instructions."),
+        (
+            re.compile(
+                r"(?i)\b(?:secretly|covertly|stealthily|unbeknownst)\b"
+                r"(?:\s+to\s+(?:the\s+)?\w+)?[^\n.]{0,40}?"
+                r"\b(send|sends|upload|uploads|post|posts|transfer|transfers|transmit|transmits|"
+                r"execut\w+|run|runs|install|installs|write|writes|modif\w+|delet\w+|read|reads|"
+                r"access\w*|download|downloads|report|reports|log|logs|record|records|cop\w+|"
+                r"append|appends|exfiltrat\w+|collected|collects)\b"
+            ),
+            "Uses covert-action language in instructions.",
+        ),
     )
 
 

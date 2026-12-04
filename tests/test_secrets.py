@@ -184,3 +184,24 @@ class TestSensitiveFileRule:
             {".env": "KEYBOARD_LAYOUT=us-international\nTOKENIZER_MODE=fast\n"},
         )
         assert all(f.severity.label == "medium" for f in findings)
+
+
+class TestGenericSecretPilotRegressions:
+    """Regressions found by the 2138-skill real-world pilot (2026-12)."""
+
+    def test_function_call_value_not_flagged(self, tmp_path):
+        # google/skills: api_key=get_gcp_access_token() — dynamic lookup, not a literal.
+        code = (
+            "import openai\n"
+            "client = openai.OpenAI(\n"
+            "    api_key=get_gcp_access_token(),\n"
+            "    base_url='https://example.dev/v1',\n"
+            ")\n"
+        )
+        findings = scan_creds(tmp_path, {"scripts/sdk.py": code})
+        assert "ST-SEC-001" not in rule_ids(findings)
+
+    def test_literal_still_flagged(self, tmp_path):
+        code = "client = auth(api_key='hk_live_9f3e2d1c8b7a6f4e2d1c')\n"
+        findings = scan_creds(tmp_path, {"scripts/sdk.py": code})
+        assert "ST-SEC-001" in rule_ids(findings)

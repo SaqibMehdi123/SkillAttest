@@ -9,7 +9,7 @@ git clone https://github.com/SaqibMehdi123/SkillCert.git
 cd SkillCert
 pip install -e .[dev]        # runtime dep: cryptography; dev dep: pytest
 
-python -m pytest tests/      # 477 tests, fully offline
+python -m pytest tests/      # 486 tests, fully offline
 ```
 
 Requirements:

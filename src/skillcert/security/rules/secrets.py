@@ -86,6 +86,10 @@ class ExposedCredentialRule(Rule):
                     )
             for match in _GENERIC_ASSIGNMENT_RE.finditer(content):
                 value = match.group(1)
+                # A value immediately followed by "(" is a function call
+                # (e.g. api_key=get_gcp_access_token()), not a literal secret.
+                if match.end(1) < len(content) and content[match.end(1)] == "(":
+                    continue
                 if value.lower().startswith(_PLACEHOLDER_PREFIXES):
                     continue
                 if re.fullmatch(r"[0-9]+", value):  # plain numbers are usually IDs

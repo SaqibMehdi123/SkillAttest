@@ -2,6 +2,27 @@
 
 All notable changes to SkillCert are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [Unreleased]
+
+### Fixed — precision bugs found by the 2,138-skill real-world pilot (2026-12-05)
+
+- **ST-SEC-011** no longer flags base64-embedded assets: payloads starting with known
+  image/document magics (SVG, PNG, JPEG, GIF, PDF, ZIP, GZIP, …) are skipped, and keyword
+  matching now requires the decoded payload to be ≥85% printable text. Previously an
+  800 KB embedded SVG could trip the rule because its path data randomly contained `curl`.
+- **ST-SEC-001** no longer flags secret *function calls* (`api_key=get_gcp_access_token()`).
+- **ST-SEC-005** covert-language matching now requires an action verb within 40 characters
+  ("secretly upload…"), instead of firing on prose like "department heads are secretly against…".
+- Markdown reports embed relative badge/certificate paths (portable when `.skillcert/` is
+  committed to a repository).
+
+### Added
+
+- `examples/workflows/skillcert.yml` — ready-to-copy certification workflow.
+- `docs/REALWORLD_PILOT.md` — at-scale validation report (2,138 live skills from 61
+  repositories; 0 crashes; 3 rule bugs found and fixed; 486 tests).
+- 9 pilot regression tests (`*PilotRegressions` in the rule test modules).
+
 ## [0.1.0] — 2026-12-05
 
 Initial public release.

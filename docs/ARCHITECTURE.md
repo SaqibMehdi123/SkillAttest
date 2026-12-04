@@ -86,7 +86,7 @@ The signature covers `canonical_json(payload)` — `json.dumps(sort_keys=True, s
 
 ## Testing strategy
 
-`tests/` contains 477 tests across three tiers:
+`tests/` contains 486 tests across three tiers:
 
 1. **Unit tests** per module — frontmatter/yamlite parsing (incl. malformed input), each rule pack with attack strings, hashing (including the three official Vercel `computedHash` vectors), sandbox semantics (env allowlist, HOME isolation, network enforcement labeling, timeouts), signing round-trips and tampering, badge/SARIF/markdown renderers, grading edge cases, CLI exit codes.
 2. **Integration tests** over bundled fixtures — a valid skill, a failing skill, a malicious skill, a generic package, a Claude plugin with a hostile MCP server, an MCP config, Vercel-layout and collection repositories.

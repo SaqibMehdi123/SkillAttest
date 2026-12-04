@@ -33,6 +33,16 @@ class ObfuscatedPayloadRule(Rule):
         b"token", b"ssh", b"bashrc", b"LD_PRELOAD", b"wget", b"/dev/tcp",
     )
 
+    # Decoded payloads that start with a known asset/document format are benign
+    # by construction (embedded images, fonts, office files). Random binary or
+    # binary-ish content (e.g. SVG path data) can contain marker substrings by
+    # chance, so keyword matching only runs on text-like payloads.
+    _BENIGN_MAGICS = (
+        b"<svg", b"<?xml", b"<!doctype svg", b"\x89png", b"\xff\xd8\xff",
+        b"gif8", b"%pdf", b"pk\x03\x04", b"riff", b"bm\x1a", b"\x1f\x8b",
+        b"\x00\x00\x01\x00", b"id3", b"flif", b"\xfd7zXz",
+    )
+
     def _decode_base64(self, blob: str) -> bytes | None:
         padded = blob + "=" * (-len(blob) % 4)
         try:
@@ -47,6 +57,17 @@ class ObfuscatedPayloadRule(Rule):
             return None
 
     def _is_dangerous(self, decoded: bytes) -> str | None:
+        head = decoded[:4096].lstrip()
+        for magic in self._BENIGN_MAGICS:
+            if head.startswith(magic):
+                return None
+        # Only keyword-scan payloads that are overwhelmingly printable text;
+        # binary-ish data (fonts, images, packed formats) produces random
+        # marker substrings that are not executable content.
+        sample = decoded[:4096]
+        printable = sum(1 for b in sample if 32 <= b < 127 or b in (9, 10, 13))
+        if sample and printable / len(sample) < 0.85:
+            return None
         low = decoded.lower()
         for marker in self._DANGEROUS_MARKERS:
             if marker in low:

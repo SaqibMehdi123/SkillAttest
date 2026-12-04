@@ -5,7 +5,7 @@
 [![CI](https://github.com/SaqibMehdi123/SkillCert/actions/workflows/ci.yml/badge.svg)](https://github.com/SaqibMehdi123/SkillCert/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue)
 ![Rules](https://img.shields.io/badge/security%20rules-22-%23e0533d)
-![Tests](https://img.shields.io/badge/tests-477%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-486%20passing-brightgreen)
 
 ## The problem
 
@@ -202,7 +202,7 @@ The action uploads the certificate, badge and report as workflow artifacts and p
 git clone https://github.com/SaqibMehdi123/SkillCert.git
 cd SkillCert
 pip install -e .[dev]
-python -m pytest tests/          # 477 tests, no network required
+python -m pytest tests/          # 486 tests, no network required
 ```
 
 The test suite includes unit tests for every module, integration tests over the bundled fixtures (valid, failing, malicious, MCP, plugin, collection), and real-world scenario tests that mimic user workflows — certification round-trips, tamper detection, content-drift detection.

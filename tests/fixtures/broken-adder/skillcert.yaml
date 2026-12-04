@@ -1,0 +1,9 @@
+suite: broken-adder
+description: Tests that should fail because the skill has a bug.
+cases:
+  - name: adds two and three
+    run: python3 scripts/add.py --a 2 --b 3
+    expect:
+      exit_code: 0
+      stdout:
+        contains: "5"

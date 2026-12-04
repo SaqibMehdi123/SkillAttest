@@ -1,0 +1,6 @@
+{
+  "name": "demo-plugin",
+  "description": "Demo Claude Code plugin with skills, commands, agents and an MCP server.",
+  "version": "1.0.0",
+  "author": "SkillCert fixtures"
+}

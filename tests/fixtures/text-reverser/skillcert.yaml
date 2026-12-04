@@ -1,0 +1,45 @@
+suite: text-reverser
+description: Functional tests proving the text-reverser skill works as documented.
+
+# Each case runs in an isolated sandbox (a temporary copy of this skill).
+# The original files are never modified, the network is blocked, and only
+# allowlisted environment variables reach the command.
+
+cases:
+  - name: reverses plain text
+    run: python3 scripts/reverse.py --text hello
+    expect:
+      exit_code: 0
+      stdout:
+        contains: olleh
+      stderr:
+        not_contains: error
+
+  - name: writes an output file when asked
+    run: python3 scripts/reverse.py --text skillcert --out out.txt
+    expect:
+      exit_code: 0
+      files:
+        out.txt:
+          contains: treclliks
+
+  - name: rejects empty input
+    run: python3 scripts/reverse.py --text " "
+    expect:
+      exit_code: 2
+      stderr:
+        contains: empty input
+
+  - name: parent secrets do not leak into the sandbox
+    run: sh -c 'if [ -n "$FAKE_SECRET_TOKEN" ]; then echo LEAK; else echo CLEAN; fi'
+    expect:
+      exit_code: 0
+      stdout:
+        contains: CLEAN
+
+  - name: sandbox home is isolated
+    run: sh -c 'test -f "$HOME/SKILL.md" && echo home-has-skill || echo no-home-skill'
+    expect:
+      exit_code: 0
+      stdout:
+        contains: home-has-skill

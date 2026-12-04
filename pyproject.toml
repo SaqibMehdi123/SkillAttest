@@ -1,0 +1,68 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skillcert"
+version = "0.1.0"
+description = "CI and trust layer for AI agent skills: security scanning, sandboxed functional testing, signed certificates and verifiable badges."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [
+    { name = "SkillCert Authors" },
+]
+keywords = [
+    "agent-skills",
+    "ai-agents",
+    "claude",
+    "skills-sh",
+    "clawhub",
+    "openclaw",
+    "mcp",
+    "security",
+    "prompt-injection",
+    "testing",
+    "certification",
+    "supply-chain",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+]
+dependencies = [
+    "cryptography>=42.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+skillcert = "skillcert.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/SaqibMehdi123/skillcert"
+Documentation = "https://github.com/SaqibMehdi123/skillcert/tree/main/docs"
+Issues = "https://github.com/SaqibMehdi123/skillcert/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+skillcert = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

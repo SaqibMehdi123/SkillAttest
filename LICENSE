@@ -1,0 +1,102 @@
+SkillCert Source-Available License 1.0
+=======================================
+
+Copyright (c) 2026 SkillCert Authors. All rights reserved.
+
+This license governs use of the SkillCert software ("the Software"), including
+its source code, documentation and accompanying assets. By using the Software
+you accept the terms below. If you do not accept them, do not use the Software.
+
+1. Definitions
+
+   "You" means the individual or entity exercising rights under this license.
+
+   "Certification Output" means certificates, badges, reports and other
+   artifacts that the Software generates when You run it, including artifacts
+   signed with Your own keys.
+
+   "Competing Service" means any product, hosted service, marketplace or
+   registry whose primary purpose is security certification, quality
+   certification, trust scoring or verification of AI agent skills for third
+   parties.
+
+2. Grant of Rights
+
+   Subject to the conditions in Section 3, You may, free of charge and
+   perpetually:
+
+   a. Use, run and modify the Software, in source or built form, for your
+      personal projects, for internal use within your organization, and for
+      evaluating third-party agent skills, including in CI pipelines;
+
+   b. Use the Software to certify agent skills that You author, maintain or
+      distribute, and publish the resulting Certification Output (for
+      example, embedding badges in README files or marketplace listings);
+
+   c. Create and distribute works that interoperate with the Software through
+      its documented file formats (the certificate envelope, badge SVG and
+      test-suite specification), which are open specifications; and
+
+   d. Redistribute verbatim copies of the Software's documentation under the
+      same license, provided attribution is preserved.
+
+3. Conditions and Restrictions
+
+   You may NOT:
+
+   a. Redistribute the Software itself, or derivative works of it, to third
+      parties, whether in source, object or hosted form, without a separate
+      commercial license;
+
+   b. Offer the Software, or any derivative of it, as a hosted, managed or
+      embedded service for third parties;
+
+   c. Use the Software to power a Competing Service; or
+
+   d. Remove or obscure licensing, attribution or copyright notices contained
+      in the Software.
+
+4. Ownership of Certification Output
+
+   Certification Output You generate belongs to You and is governed by the
+   terms You choose for Your skills. This license imposes no restriction on
+   Certification Output. Note that the value of a certificate depends on the
+   trust in its issuer; a certificate signed by Your key represents Your
+   verification, not an endorsement by the SkillCert Authors.
+
+5. Commercial Licensing
+
+   Commercial licenses (including redistribution, OEM embedding, marketplace
+   integration and private registry deployment) are available from the
+   copyright holders.
+
+6. Trademarks
+
+   The names "SkillCert" and associated logos are not licensed under this
+   agreement. You may reference the Software by name in factual statements
+   (for example, "certified with SkillCert") but may not use the names in
+   ways that suggest endorsement by the SkillCert Authors.
+
+7. Warranty and Liability
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+   THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+   FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+   DEALINGS IN THE SOFTWARE.
+
+8. Security Notice
+
+   The Software analyzes untrusted content by design. Its sandbox is
+   defense-in-depth, not a hard security boundary. You are responsible for
+   the environment in which You run it. See SECURITY.md before scanning
+   skills from untrusted sources.
+
+---
+
+This is a legal agreement. It is not legal advice; consult counsel regarding
+your specific use. The certificate envelope, badge and test-suite formats
+referenced in Section 2(c) are documented in docs/CERTIFICATE_SPEC.md and
+docs/TEST_SUITE_SPEC.md.

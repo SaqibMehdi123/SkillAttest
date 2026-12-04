@@ -1,0 +1,133 @@
+# Test suite specification (`skillcert.yaml`)
+
+A functional test suite proves a skill **works as documented**. It is a small YAML (or JSON) file that lives next to the skill; each case runs a command inside an isolated sandbox and asserts deterministic expectations about the exit code, output and produced files.
+
+`skillcert init <skill-dir>` scaffolds one; `skillcert test <skill-dir>` runs it; `skillcert certify` requires one for a grade above B.
+
+## File locations
+
+SkillCert looks for the suite in this order (first hit wins):
+
+```
+skillcert.yaml   skillcert.yml   skillcert.json
+tests/skillcert.yaml   tests/skillcert.yml   tests/skillcert.json
+```
+
+JSON files use the identical structure — use them when fixture content needs exotic characters.
+
+## Full example
+
+```yaml
+suite: text-reverser
+description: Functional tests proving the text-reverser skill works as documented.
+
+cases:
+  # 1. plain stdout assertion
+  - name: reverses plain text
+    run: python3 scripts/reverse.py --text hello
+    expect:
+      exit_code: 0
+      stdout:
+        contains: olleh
+      stderr:
+        not_contains: error
+
+  # 2. file assertions — the command writes inside the sandbox
+  - name: writes an output file when asked
+    run: python3 scripts/reverse.py --text skillcert --out out.txt
+    expect:
+      exit_code: 0
+      files:
+        out.txt:
+          contains: treclliks
+
+  # 3. error paths have exit codes too
+  - name: rejects empty input
+    run: python3 scripts/reverse.py --text " "
+    expect:
+      exit_code: 2
+      stderr:
+        contains: empty input
+
+  # 4. fixture files staged into the sandbox before the run
+  - name: reverses a file
+    run: python3 scripts/reverse.py --file input.txt
+    files:
+      input.txt: "hello world"
+    expect:
+      exit_code: 0
+      stdout:
+        contains: dlrow olleh
+
+  # 5. LLM-judged output (optional; runs only when SKILLCERT_LLM_API_KEY is set,
+  #    otherwise the case is skipped and the grade is capped at B)
+  - name: explains itself clearly
+    run: python3 scripts/reverse.py --explain
+    expect:
+      exit_code: 0
+      judge:
+        criterion: "The output explains string reversal accurately and mentions the input."
+        threshold: 0.8
+```
+
+## Reference
+
+### Top level
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `suite` | string | no | Suite name (defaults to the directory name) |
+| `description` | string | no | Shown in reports |
+| `cases` | list | yes | The test cases (may be empty) |
+
+### Case
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `name` | string | yes | Case label (must be non-empty) |
+| `run` | string | yes | Shell command, executed with the sandbox root as cwd |
+| `env` | map | no | Extra environment variables for this case only (applied on top of the allowlist) |
+| `files` | map | no | Files written into the sandbox before the run (`name: content`) |
+| `timeout` | number | no | Per-case wall-clock timeout in seconds (default 10, via `--timeout`) |
+| `network` | `block\|allow` | no | Per-case network policy (default from `--network`, normally `block`) |
+| `expect` | map | no | Expectations (below) |
+
+### Expectations
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `exit_code` | int or null | `0` | Expected process exit code; `null` disables the check |
+| `stdout` / `stderr` | map or string | — | `contains` / `not_contains` (string or list), `matches` (regex, Python syntax, multiline). A bare string means `contains`. |
+| `files` | map | — | Expected files after the run. Per file: `exists` (bool, default true), `contains`, `not_contains`, `matches`; a bare string means `contains`, `false` asserts absence. |
+| `judge` | map | — | `criterion` (required): what "good output" means; `threshold` (0.0–1.0, default 0.8): minimum score. Judged output = stdout + stderr. |
+
+A case **passes** only when every expectation holds; a timeout is a failure.
+
+## Sandbox semantics
+
+Each case executes with:
+
+- a **fresh copy** of the skill directory in a temp location (`.git`, `__pycache__`, `node_modules`, `.skillcert`, `.venv`, `*.pyc` excluded; the original is never modified) — plus this case's `files` staged in;
+- cwd = the copy, `HOME` = the copy, `TMPDIR` = the copy, `SKILLCERT_SANDBOX=1`;
+- an **allowlisted environment**: only `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`, `TERM`, `SYSTEMROOT` plus this case's `env` survive — parent API keys and CI tokens are stripped;
+- blocked network egress (Linux namespace when available, sink-proxy fallback; Docker mode for hard isolation — see [ARCHITECTURE.md](ARCHITECTURE.md));
+- rlimits (NOFILE 256, FSIZE 32 MiB, AS 2 GiB), 1 MiB output cap, process-group kill on timeout.
+
+If your skill genuinely needs the network for a case, set `network: allow` on **that case only** and say so in its name — reviewers (and the report) will see it.
+
+## YAML subset note
+
+Suites are parsed by SkillCert's built-in dependency-free YAML parser, which supports: nested mappings, lists (`- item` and `- key: value` styles), quoted/bare scalars, ints/floats/bools/null, JSON-style flow values (`{…}`, `[…]`), block scalars (`key: |`), and `#` comments. Anything beyond that: write the suite as `skillcert.json` — same schema, first-class support.
+
+## Judging
+
+The optional LLM judge scores captured output against your criterion (0.0–1.0) and its reasoning is recorded per case. Configuration:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SKILLCERT_LLM_API_KEY` | *(unset)* | **No key ⇒ no judge, no network.** Judge cases are skipped and the grade caps at B. |
+| `SKILLCERT_LLM_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible `/chat/completions` endpoint (vLLM, Ollama shims, LM Studio, gateways) |
+| `SKILLCERT_LLM_MODEL` | `gpt-4o-mini` | Model name |
+| `SKILLCERT_LLM_TIMEOUT` | `30` | Request timeout (seconds) |
+
+The certificate records `evaluation.mode = deterministic+llm-judge` (and the model) whenever a judge actually ran, so consumers can distinguish judged from deterministic evaluations.

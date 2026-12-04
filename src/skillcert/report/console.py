@@ -1,0 +1,167 @@
+"""Human-readable terminal output with ANSI coloring (auto-disabled)."""
+
+from __future__ import annotations
+
+import os
+import sys
+
+from ..cert.signer import VerifyResult
+from ..security.models import ScanReport, Severity
+
+__all__ = [
+    "use_color",
+    "print_scan_report",
+    "print_test_summaries",
+    "print_cert_info",
+    "print_verify_result",
+]
+
+_RESET = "\033[0m"
+_BOLD = "\033[1m"
+_DIM = "\033[2m"
+_RED = "\033[31m"
+_GREEN = "\033[32m"
+_YELLOW = "\033[33m"
+_CYAN = "\033[36m"
+_WHITE = "\033[97m"
+
+_SEVERITY_STYLE = {
+    Severity.CRITICAL: _RED + _BOLD,
+    Severity.HIGH: _RED,
+    Severity.MEDIUM: _YELLOW,
+    Severity.LOW: _CYAN,
+    Severity.INFO: _DIM,
+}
+
+
+def use_color(stream=None) -> bool:
+    stream = stream or sys.stdout
+    if os.environ.get("NO_COLOR"):
+        return False
+    return hasattr(stream, "isatty") and stream.isatty()
+
+
+def _c(text: str, code: str, color: bool) -> str:
+    return f"{code}{text}{_RESET}" if color else text
+
+
+def _echo(message: str = "") -> None:
+    print(message)
+
+
+def print_scan_report(report: ScanReport, color: bool = True) -> None:
+    _echo(_c("SkillCert security scan", _BOLD, color))
+    _echo()
+    for unit in report.units:
+        label = f"  {unit.unit_name}  ({unit.format_id})"
+        _echo(_c(label, _BOLD, color))
+        if not unit.findings:
+            _echo(f"    {_c('no findings', _GREEN, color)}")
+            continue
+        for f in unit.findings:
+            sev = _c(f.severity.label.upper().ljust(8), _SEVERITY_STYLE[f.severity], color)
+            location = f"{f.file}:{f.line}" if f.line else (f.file or "-")
+            _echo(f"    {sev} {f.rule_id}  {_c(location, _DIM, color)}")
+            _echo(f"           {f.title}")
+            if f.evidence:
+                _echo(_c(f"           evidence: {f.evidence}", _DIM, color))
+        _echo()
+
+    counts = report.counts
+    parts = []
+    style_by_name = {
+        "critical": _RED + _BOLD,
+        "high": _RED,
+        "medium": _YELLOW,
+        "low": _CYAN,
+        "info": _DIM,
+    }
+    for name, count in counts.items():
+        if count:
+            parts.append(_c(f"{count} {name}", style_by_name.get(name, ""), color))
+    _echo(f"  Findings: {', '.join(parts) if parts else 'none'}")
+    _echo(f"  Policy: fails on {_c(report.fail_on.label + '+', _BOLD, color)}  |  "
+          f"Rules run: {report.rules_run}  |  Duration: {report.duration_ms} ms")
+    if report.passed:
+        _echo(_c("  RESULT: PASS", _GREEN + _BOLD, color))
+    else:
+        _echo(_c("  RESULT: FAIL (findings at or above the policy threshold)", _RED + _BOLD, color))
+    _echo()
+
+
+def print_test_summaries(summaries, color: bool = True, judge_available: bool = False) -> None:
+    _echo(_c("SkillCert functional tests", _BOLD, color))
+    _echo()
+    for summary in summaries:
+        header = f"  {summary.skill_name} - suite '{summary.suite_name}'"
+        _echo(_c(header, _BOLD, color))
+        if not summary.results:
+            _echo(f"    {_c('no test cases', _YELLOW, color)}"
+                  f"  {_c('(add skillcert.yaml to prove the skill works)', _DIM, color)}")
+            _echo()
+            continue
+        for result in summary.results:
+            if result.status == "pass":
+                icon, code = "PASS", _GREEN
+            elif result.status == "fail":
+                icon, code = "FAIL", _RED
+            else:
+                icon, code = "ERROR", _RED + _BOLD
+            line = f"    {_c(icon.ljust(5), code, color)} {result.name}  {_c(f'{result.duration_ms} ms', _DIM, color)}"
+            _echo(line)
+            for check in result.failed_checks:
+                _echo(_c(f"           - {check.name}: {check.detail}", _RED, color))
+            if result.error:
+                _echo(_c(f"           - {result.error}", _RED, color))
+        judge_note = ""
+        if summary.judge_skipped:
+            note = "set SKILLCERT_LLM_API_KEY to enable the LLM judge"
+            judge_note = _c(f"  |  judge skipped: {summary.judge_skipped} ({note})" if not judge_available
+                            else f"  |  judge skipped: {summary.judge_skipped}", _YELLOW, color)
+        _echo(
+            f"    Total: {summary.total}  passed: {_c(str(summary.passed), _GREEN, color)}  "
+            f"failed: {_c(str(summary.failed), _RED if summary.failed else '', color)}  "
+            f"errored: {summary.errored}{judge_note}"
+        )
+        _echo()
+
+
+def print_cert_info(payload: dict, cert_path: str, badge_path: str, signed: bool, color: bool = True) -> None:
+    _echo(_c("SkillCert certificate", _BOLD, color))
+    _echo()
+    grade = str(payload.get("grade", "?"))
+    grade_color = {"A": _GREEN, "B": _GREEN, "C": _YELLOW}.get(grade, _RED)
+    _echo(f"  Grade:   {_c(grade, grade_color + _BOLD, color)}  (score {payload.get('score', '?')})")
+    status = "signed (Ed25519)" if signed else _c("UNSIGNED", _YELLOW, color)
+    _echo(f"  Status:  {status}")
+    issuer = payload.get("issuer", {})
+    if issuer.get("key_fingerprint"):
+        _echo(_c(f"  Issuer:  {issuer.get('name') or 'unknown'}  key {str(issuer['key_fingerprint'])[:16]}\u2026", _DIM, color))
+    _echo(f"  Issued:  {payload.get('issued_at')}   Expires: {payload.get('expires_at')}")
+    security = payload.get("security", {})
+    _echo(f"  Security: {'pass' if security.get('passed') else 'fail'}  "
+          f"({security.get('total_findings', 0)} findings)")
+    tests = payload.get("tests", {})
+    _echo(f"  Tests:   {tests.get('passed', 0)}/{tests.get('cases', 0)} passed"
+          + (f"  (judge: {tests.get('judge_skipped', 0)} skipped)" if tests.get("judge_skipped") else ""))
+    for skill in payload.get("skills", []):
+        _echo(_c(f"  Skill:   {skill.get('name')} [{skill.get('format')}] "
+                 f"hash {str(skill.get('content_hash', ''))[:16]}\u2026", _DIM, color))
+    _echo()
+    _echo(f"  Certificate: {cert_path}")
+    _echo(f"  Badge:       {badge_path}")
+    _echo()
+
+
+def print_verify_result(result: VerifyResult, warnings: list[str], color: bool = True) -> None:
+    if result.valid:
+        _echo(_c("  VALID: signature verified", _GREEN + _BOLD, color))
+    else:
+        _echo(_c("  INVALID", _RED + _BOLD, color))
+        for error in result.errors:
+            _echo(_c(f"    - {error}", _RED, color))
+    if result.fingerprint:
+        _echo(_c(f"  Issuer key: {result.fingerprint[:16]}\u2026", _DIM, color))
+    for warning in warnings:
+        _echo(_c(f"  WARNING: {warning}", _YELLOW, color))
+    _echo()

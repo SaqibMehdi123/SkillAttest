@@ -1,0 +1,203 @@
+"""Ed25519 signing and verification for certificates.
+
+Key handling uses the ``cryptography`` package (the single runtime
+dependency). Keys are stored as PEM files:
+
+* private: PKCS#8 Ed25519, file mode 0600, named ``<name>.key``
+* public:  SubjectPublicKeyInfo PEM, named ``<name>.pub``
+
+Certificates are envelopes: a JSON ``payload`` plus a signature over the
+canonical JSON encoding (sorted keys, compact separators, UTF-8). The raw
+32-byte public key is embedded in the envelope, so a badge consumer can
+verify a certificate without shipping key files; ``skillcert verify`` also
+accepts an explicit trusted public key for third-party verification.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from ..errors import SigningError, VerificationError
+
+__all__ = [
+    "generate_keypair",
+    "load_private_key",
+    "load_public_key",
+    "fingerprint_of_public_bytes",
+    "key_fingerprint",
+    "canonical_json",
+    "sign_payload",
+    "verify_envelope",
+    "VerifyResult",
+]
+
+
+def _load_crypto():
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+            Ed25519PrivateKey,
+            Ed25519PublicKey,
+        )
+    except ImportError:  # pragma: no cover - depends on install
+        raise SigningError(
+            "the 'cryptography' package is required for certificate signing "
+            "(pip install skillcert)"
+        ) from None
+    return serialization, Ed25519PrivateKey, Ed25519PublicKey
+
+
+def canonical_json(payload: dict) -> bytes:
+    """Canonical byte encoding of a payload (sorted keys, compact, UTF-8)."""
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def generate_keypair(out_dir: str | os.PathLike[str], name: str = "skillcert", force: bool = False) -> tuple[Path, Path]:
+    """Generate an Ed25519 keypair as ``<name>.key`` / ``<name>.pub``."""
+    serialization, Ed25519PrivateKey, _ = _load_crypto()
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    priv_path = out / f"{name}.key"
+    pub_path = out / f"{name}.pub"
+    if priv_path.exists() and not force:
+        raise SigningError(f"refusing to overwrite existing key {priv_path} (use --force)")
+    private_key = Ed25519PrivateKey.generate()
+    priv_pem = private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    priv_path.write_bytes(priv_pem)
+    os.chmod(priv_path, 0o600)
+    public_key = private_key.public_key()
+    pub_pem = public_key.public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    pub_path.write_bytes(pub_pem)
+    return priv_path, pub_path
+
+
+def load_private_key(path: str | os.PathLike[str]):
+    serialization, _, _ = _load_crypto()
+    try:
+        key = serialization.load_pem_private_key(Path(path).read_bytes(), password=None)
+    except (OSError, ValueError) as exc:
+        raise SigningError(f"cannot load private key {path}: {exc}") from None
+    if not hasattr(key, "sign"):
+        raise SigningError(f"{path} is not an Ed25519 private key")
+    return key
+
+
+def load_public_key(path: str | os.PathLike[str]):
+    serialization, _, Ed25519PublicKey = _load_crypto()
+    try:
+        key = serialization.load_pem_public_key(Path(path).read_bytes())
+    except (OSError, ValueError) as exc:
+        raise SigningError(f"cannot load public key {path}: {exc}") from None
+    if not isinstance(key, Ed25519PublicKey):
+        raise SigningError(f"{path} is not an Ed25519 public key")
+    return key
+
+
+def _public_raw_bytes(public_key) -> bytes:
+    serialization, _, _ = _load_crypto()
+    return public_key.public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+
+
+def key_fingerprint(public_key) -> str:
+    return fingerprint_of_public_bytes(_public_raw_bytes(public_key))
+
+
+def fingerprint_of_public_bytes(raw: bytes) -> str:
+    """SHA-256 fingerprint of the raw public key bytes (hex)."""
+    return hashlib.sha256(raw).hexdigest()
+
+
+def sign_payload(payload: dict, private_key, issuer_name: str = "", tool_version: str = "") -> dict:
+    """Sign ``payload`` and return the certificate envelope."""
+    signature = private_key.sign(canonical_json(payload))
+    raw_public = _public_raw_bytes(private_key.public_key())
+    return {
+        "payload": payload,
+        "signature": base64.b64encode(signature).decode("ascii"),
+        "algorithm": "Ed25519",
+        "public_key": base64.b64encode(raw_public).decode("ascii"),
+        "public_key_fingerprint": fingerprint_of_public_bytes(raw_public),
+        "issuer_name": issuer_name,
+        "tool_version": tool_version,
+    }
+
+
+@dataclass
+class VerifyResult:
+    valid: bool
+    payload: dict | None = None
+    fingerprint: str | None = None
+    errors: list[str] = field(default_factory=list)
+
+
+def verify_envelope(envelope: dict, public_key=None) -> VerifyResult:
+    """Verify an envelope's signature (and structural validity).
+
+    ``public_key`` (a loaded Ed25519 public key) overrides the key embedded
+    in the envelope - use it to pin a trusted issuer.
+    """
+    errors: list[str] = []
+    if not isinstance(envelope, dict):
+        return VerifyResult(valid=False, errors=["envelope is not a JSON object"])
+    for key in ("payload", "signature", "algorithm"):
+        if key not in envelope:
+            errors.append(f"envelope missing required field '{key}'")
+    if errors:
+        return VerifyResult(valid=False, errors=errors)
+
+    if envelope.get("algorithm") != "Ed25519":
+        return VerifyResult(valid=False, errors=[f"unsupported algorithm {envelope.get('algorithm')!r}"])
+
+    if envelope.get("signature") is None:
+        return VerifyResult(
+            valid=False,
+            payload=envelope.get("payload"),
+            fingerprint=envelope.get("public_key_fingerprint"),
+            errors=["certificate is unsigned (produced with --unsigned)"],
+        )
+
+    _, _, Ed25519PublicKey = _load_crypto()
+    try:
+        if public_key is not None:
+            key_obj = public_key
+        else:
+            raw = base64.b64decode(str(envelope["public_key"]), validate=True)
+            key_obj = Ed25519PublicKey.from_public_bytes(raw)
+        signature = base64.b64decode(str(envelope["signature"]), validate=True)
+        key_obj.verify(signature, canonical_json(envelope["payload"]))
+    except (KeyError, ValueError, TypeError) as exc:
+        return VerifyResult(valid=False, errors=[f"malformed envelope: {exc}"])
+    except Exception as exc:  # cryptography InvalidSignature etc.
+        return VerifyResult(
+            valid=False,
+            payload=envelope.get("payload"),
+            fingerprint=envelope.get("public_key_fingerprint"),
+            errors=[f"signature verification failed: {type(exc).__name__}"],
+        )
+
+    fingerprint = envelope.get("public_key_fingerprint")
+    if public_key is not None and fingerprint is not None:
+        expected = key_fingerprint(public_key)
+        if fingerprint != expected:
+            return VerifyResult(
+                valid=False,
+                payload=envelope.get("payload"),
+                fingerprint=fingerprint,
+                errors=[f"fingerprint mismatch: envelope says {fingerprint[:16]}..., key is {expected[:16]}..."],
+            )
+    return VerifyResult(valid=True, payload=envelope["payload"], fingerprint=fingerprint, errors=[])

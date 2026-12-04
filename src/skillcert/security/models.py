@@ -1,0 +1,132 @@
+"""Data model for security scan results."""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from enum import IntEnum
+
+__all__ = ["Severity", "Finding", "UnitScan", "ScanReport"]
+
+
+class Severity(IntEnum):
+    """Ordered severity levels (comparison operators work as expected)."""
+
+    INFO = 10
+    LOW = 20
+    MEDIUM = 30
+    HIGH = 40
+    CRITICAL = 50
+
+    @property
+    def label(self) -> str:
+        return self.name.lower()
+
+    @classmethod
+    def parse(cls, value: str) -> "Severity":
+        try:
+            return cls[value.strip().upper()]
+        except KeyError:
+            raise ValueError(
+                f"unknown severity {value!r}; expected one of: "
+                + ", ".join(s.name.lower() for s in cls)
+            ) from None
+
+    @property
+    def sarif_level(self) -> str:
+        if self >= Severity.HIGH:
+            return "error"
+        if self >= Severity.MEDIUM:
+            return "warning"
+        return "note"
+
+
+@dataclass(frozen=True)
+class Finding:
+    """A single scan finding.
+
+    ``evidence`` is redacted by the rules that produce findings (secrets are
+    never echoed in full) and capped in length.
+    """
+
+    rule_id: str
+    severity: Severity
+    title: str
+    description: str
+    file: str = ""
+    line: int | None = None
+    evidence: str = ""
+    remediation: str = ""
+
+    def to_dict(self) -> dict:
+        return {
+            "rule_id": self.rule_id,
+            "severity": self.severity.label,
+            "title": self.title,
+            "description": self.description,
+            "file": self.file,
+            "line": self.line,
+            "evidence": self.evidence,
+            "remediation": self.remediation,
+        }
+
+
+@dataclass
+class UnitScan:
+    """Findings for one skill unit."""
+
+    unit_name: str
+    format_id: str
+    findings: list[Finding] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {
+            "unit": self.unit_name,
+            "format": self.format_id,
+            "findings": [f.to_dict() for f in self.findings],
+        }
+
+
+@dataclass
+class ScanReport:
+    """Aggregate scan report across all units."""
+
+    units: list[UnitScan] = field(default_factory=list)
+    fail_on: Severity = Severity.HIGH
+    rules_run: int = 0
+    scanner_version: str = ""
+    duration_ms: int = 0
+    started_at: float = field(default_factory=time.time)
+
+    @property
+    def findings(self) -> list[Finding]:
+        return [f for unit in self.units for f in unit.findings]
+
+    @property
+    def counts(self) -> dict[str, int]:
+        counts = {s.name.lower(): 0 for s in Severity}
+        for f in self.findings:
+            counts[f.severity.label] += 1
+        return counts
+
+    @property
+    def max_severity(self) -> Severity | None:
+        if not self.findings:
+            return None
+        return max(f.severity for f in self.findings)
+
+    @property
+    def passed(self) -> bool:
+        return not any(f.severity >= self.fail_on for f in self.findings)
+
+    def to_dict(self) -> dict:
+        return {
+            "units": [u.to_dict() for u in self.units],
+            "counts": self.counts,
+            "total_findings": len(self.findings),
+            "fail_on": self.fail_on.label,
+            "passed": self.passed,
+            "rules_run": self.rules_run,
+            "scanner_version": self.scanner_version,
+            "duration_ms": self.duration_ms,
+        }

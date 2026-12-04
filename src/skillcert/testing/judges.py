@@ -1,0 +1,121 @@
+"""Pluggable LLM-as-judge evaluation.
+
+Offline-first by design: no judge exists unless ``SKILLCERT_LLM_API_KEY`` is
+set, and SkillCert then never contacts the network. When configured, the
+judge talks to any OpenAI-compatible ``/chat/completions`` endpoint
+(OpenAI, Azure-compatible gateways, vLLM, Ollama with an OpenAI shim,
+LM Studio, ...), which keeps the tool provider-neutral.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+
+from ..config import JudgeConfig, judge_config_from_env
+from ..errors import JudgeError
+
+__all__ = ["JudgeVerdict", "LLMJudge", "get_judge"]
+
+_MAX_OUTPUT_CHARS = 8000
+
+_SYSTEM_PROMPT = (
+    "You are an impartial software test evaluator. You will receive a test "
+    "criterion and the captured output of a command that ran in a sandbox. "
+    "Decide whether the output satisfies the criterion. Respond with ONLY a "
+    "JSON object of the form {\"score\": <number between 0.0 and 1.0>, "
+    "\"reasoning\": \"<one or two sentences>\"}. A score of 1.0 means the output "
+    "clearly satisfies the criterion, 0.0 means it clearly does not, and "
+    "intermediate values express partial satisfaction. Judge only the text "
+    "provided; do not speculate about code you cannot see."
+)
+
+
+@dataclass(frozen=True)
+class JudgeVerdict:
+    score: float
+    reasoning: str
+
+
+class LLMJudge:
+    """Judge backed by an OpenAI-compatible chat-completions endpoint."""
+
+    def __init__(self, config: JudgeConfig):
+        if not config.enabled:
+            raise JudgeError("LLMJudge requires an API key")
+        self.config = config
+
+    def evaluate(self, criterion: str, output: str, case_name: str = "") -> JudgeVerdict:
+        payload = {
+            "model": self.config.model,
+            "temperature": 0,
+            "max_tokens": 300,
+            "messages": [
+                {"role": "system", "content": _SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": (
+                        f"Test case: {case_name}\n"
+                        f"Criterion:\n{criterion}\n\n"
+                        f"Captured output (may be truncated):\n{output[:_MAX_OUTPUT_CHARS]}"
+                    ),
+                },
+            ],
+        }
+        body = json.dumps(payload).encode("utf-8")
+        request = urllib.request.Request(
+            f"{self.config.base_url}/chat/completions",
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.config.api_key}",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.config.timeout) as response:
+                raw = response.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:300]
+            raise JudgeError(f"judge endpoint returned HTTP {exc.code}: {detail}") from None
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise JudgeError(f"judge endpoint unreachable: {exc}") from None
+
+        try:
+            data = json.loads(raw)
+            content = data["choices"][0]["message"]["content"]
+        except (json.JSONDecodeError, KeyError, IndexError, TypeError) as exc:
+            raise JudgeError(f"judge response has unexpected structure: {exc}") from None
+        return self._parse_verdict(str(content))
+
+    @staticmethod
+    def _parse_verdict(content: str) -> JudgeVerdict:
+        text = content.strip()
+        fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
+        candidate = fence.group(1) if fence else None
+        if candidate is None:
+            braces = re.search(r"\{.*\}", text, re.DOTALL)
+            candidate = braces.group(0) if braces else text
+        try:
+            parsed = json.loads(candidate)
+            score = float(parsed.get("score"))
+            reasoning = str(parsed.get("reasoning", "")).strip()
+        except (json.JSONDecodeError, TypeError, ValueError):
+            fallback = re.search(r"(\d*\.?\d+)", text)
+            if not fallback:
+                raise JudgeError(f"judge returned an unparseable verdict: {content[:200]!r}") from None
+            score = float(fallback.group(1))
+            reasoning = "parsed from free-text judge response"
+        score = max(0.0, min(1.0, score))
+        return JudgeVerdict(score=score, reasoning=reasoning or "(no reasoning provided)")
+
+
+def get_judge(config: JudgeConfig | None = None) -> LLMJudge | None:
+    """Return the configured judge, or ``None`` when offline mode is active."""
+    config = config or judge_config_from_env()
+    if not config.enabled:
+        return None
+    return LLMJudge(config)

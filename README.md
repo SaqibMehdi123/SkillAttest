@@ -193,6 +193,8 @@ The action uploads the certificate, badge and report as workflow artifacts and p
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, sandbox guarantees and limits, key handling, reporting vulnerabilities |
 | [docs/CERTIFICATE_SPEC.md](docs/CERTIFICATE_SPEC.md) | Certificate schema v1, canonical JSON, signatures, verification algorithm |
 | [docs/TEST_SUITE_SPEC.md](docs/TEST_SUITE_SPEC.md) | `skillcert.yaml` functional test format |
+| [docs/REALWORLD_PILOT.md](docs/REALWORLD_PILOT.md) | At-scale validation: 2,138 live skills certified, 0 crashes, rule-bug analysis |
+| [docs/GO_TO_MARKET.md](docs/GO_TO_MARKET.md) | Distribution plan (where to list) and monetization roadmap |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | Release history |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | Development setup, adding rules and formats |
 

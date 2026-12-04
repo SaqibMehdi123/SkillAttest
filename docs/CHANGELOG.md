@@ -21,6 +21,8 @@ All notable changes to SkillCert are documented here. The format follows [Keep a
 - `examples/workflows/skillcert.yml` — ready-to-copy certification workflow.
 - `docs/REALWORLD_PILOT.md` — at-scale validation report (2,138 live skills from 61
   repositories; 0 crashes; 3 rule bugs found and fixed; 486 tests).
+- `docs/GO_TO_MARKET.md` — distribution plan (where to list) and monetization
+  roadmap (sponsorships → services → paid certification → SaaS → enterprise).
 - 9 pilot regression tests (`*PilotRegressions` in the rule test modules).
 
 ## [0.1.0] — 2026-12-05

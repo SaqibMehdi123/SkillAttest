@@ -50,7 +50,7 @@ def _echo(message: str = "") -> None:
 
 
 def print_scan_report(report: ScanReport, color: bool = True) -> None:
-    _echo(_c("SkillCert security scan", _BOLD, color))
+    _echo(_c("SkillAttest security scan", _BOLD, color))
     _echo()
     for unit in report.units:
         label = f"  {unit.unit_name}  ({unit.format_id})"
@@ -90,14 +90,14 @@ def print_scan_report(report: ScanReport, color: bool = True) -> None:
 
 
 def print_test_summaries(summaries, color: bool = True, judge_available: bool = False) -> None:
-    _echo(_c("SkillCert functional tests", _BOLD, color))
+    _echo(_c("SkillAttest functional tests", _BOLD, color))
     _echo()
     for summary in summaries:
         header = f"  {summary.skill_name} - suite '{summary.suite_name}'"
         _echo(_c(header, _BOLD, color))
         if not summary.results:
             _echo(f"    {_c('no test cases', _YELLOW, color)}"
-                  f"  {_c('(add skillcert.yaml to prove the skill works)', _DIM, color)}")
+                  f"  {_c('(add skillattest.yaml to prove the skill works)', _DIM, color)}")
             _echo()
             continue
         for result in summary.results:
@@ -115,7 +115,7 @@ def print_test_summaries(summaries, color: bool = True, judge_available: bool = 
                 _echo(_c(f"           - {result.error}", _RED, color))
         judge_note = ""
         if summary.judge_skipped:
-            note = "set SKILLCERT_LLM_API_KEY to enable the LLM judge"
+            note = "set SKILLATTEST_LLM_API_KEY to enable the LLM judge"
             judge_note = _c(f"  |  judge skipped: {summary.judge_skipped} ({note})" if not judge_available
                             else f"  |  judge skipped: {summary.judge_skipped}", _YELLOW, color)
         _echo(
@@ -127,7 +127,7 @@ def print_test_summaries(summaries, color: bool = True, judge_available: bool = 
 
 
 def print_cert_info(payload: dict, cert_path: str, badge_path: str, signed: bool, color: bool = True) -> None:
-    _echo(_c("SkillCert certificate", _BOLD, color))
+    _echo(_c("SkillAttest certificate", _BOLD, color))
     _echo()
     grade = str(payload.get("grade", "?"))
     grade_color = {"A": _GREEN, "B": _GREEN, "C": _YELLOW}.get(grade, _RED)

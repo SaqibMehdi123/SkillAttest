@@ -1,12 +1,12 @@
 <div align="center">
 
-# SkillCert
+# SkillAttest
 
 **The trust layer for AI agent skills.**
 
 Scan, sandbox-test and cryptographically certify any agent skill — in CI, offline.
 
-[![CI](https://github.com/SaqibMehdi123/SkillCert/actions/workflows/ci.yml/badge.svg)](https://github.com/SaqibMehdi123/SkillCert/actions/workflows/ci.yml)
+[![CI](https://github.com/SaqibMehdi123/SkillAttest/actions/workflows/ci.yml/badge.svg)](https://github.com/SaqibMehdi123/SkillAttest/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-source--available-007EC6)
 ![Rules](https://img.shields.io/badge/security%20rules-22-e0533d)
@@ -15,11 +15,11 @@ Scan, sandbox-test and cryptographically certify any agent skill — in CI, offl
 
 A certified skill wears this badge:
 
-<img src="docs/img/badge-grade-a.svg" alt="SkillCert verified, grade A badge" width="280">
+<img src="docs/img/badge-grade-a.svg" alt="SkillAttest verified, grade A badge" width="280">
 
 A skill that failed policy wears this:
 
-<img src="docs/img/badge-grade-f.svg" alt="SkillCert failed, grade F badge" width="280">
+<img src="docs/img/badge-grade-f.svg" alt="SkillAttest failed, grade F badge" width="280">
 
 Anyone can check the JSON behind either one with a single command — no accounts, no network, no trust in us required.
 
@@ -38,43 +38,43 @@ Agent skills are instructions **and** code that run with your credentials, your 
 - Nobody runs the skill's own functionality in a sandbox to prove it **works** before you trust it.
 - There is no neutral, cross-ecosystem verdict an agent or a human can check in one command.
 
-SkillCert fills that gap: **one tool, every major skill format, one signed answer.**
+SkillAttest fills that gap: **one tool, every major skill format, one signed answer.**
 
 ## Highlights
 
 - **22 security rules in 7 packs** — secrets, prompt injection, shell RCE/destruction/persistence, credential harvesting, obfuscation, suspicious endpoints, manifest hygiene, MCP configuration. Custom packs load from JSON/YAML.
-- **Sandboxed functional testing** — the skill's own `skillcert.yaml` suite runs in a fresh copy: network blocked, environment allowlisted (your API keys never reach the skill), rlimits and wall-clock timeouts.
+- **Sandboxed functional testing** — the skill's own `skillattest.yaml` suite runs in a fresh copy: network blocked, environment allowlisted (your API keys never reach the skill), rlimits and wall-clock timeouts.
 - **Ed25519-signed certificates** — grade, score, findings, content hash and expiry in a portable JSON envelope; the public key is embedded, so verification needs no key distribution.
 - **Every skill format** — Agent Skills (`SKILL.md`), Vercel skills (byte-compatible `computedHash`), Claude plugins and marketplaces, MCP configs, generic packages.
-- **Offline-first** — with no `SKILLCERT_LLM_API_KEY` set, SkillCert never touches the network. The LLM judge is strictly opt-in and pluggable.
+- **Offline-first** — with no `SKILLATTEST_LLM_API_KEY` set, SkillAttest never touches the network. The LLM judge is strictly opt-in and pluggable.
 - **CI-native** — stable exit codes, SARIF 2.1.0 for GitHub code scanning, a ready-made GitHub Action, zero heavy dependencies (one: `cryptography`).
 
 ## Quickstart
 
 ```bash
-pip install git+https://github.com/SaqibMehdi123/SkillCert.git
+pip install skillattest
 
-skillcert keygen                                   # one-time Ed25519 keypair
-skillcert certify path/to/skill --issuer-name "Your Name"
-skillcert verify path/to/skill/.skillcert/skillcert.cert.json path/to/skill
+skillattest keygen                                   # one-time Ed25519 keypair
+skillattest certify path/to/skill --issuer-name "Your Name"
+skillattest verify path/to/skill/.skillattest/skillattest.cert.json path/to/skill
 ```
 
-Artifacts land in `<skill>/.skillcert/`: `skillcert.cert.json`, `skillcert-badge.svg`, `report.md`, `scan.sarif` — commit them next to the skill.
+Artifacts land in `<skill>/.skillattest/`: `skillattest.cert.json`, `skillattest-badge.svg`, `report.md`, `scan.sarif` — commit them next to the skill.
 
 ## How it works
 
 ```text
 discover ──▶ scan ──▶ sandbox-test ──▶ grade ──▶ sign
- (format)   (22 rules)  (skillcert.yaml)  (A/B/C/F)  (Ed25519)
+ (format)   (22 rules)  (skillattest.yaml)  (A/B/C/F)  (Ed25519)
 ```
 
 | Command | Purpose |
 | --- | --- |
-| `skillcert scan` | Static security scan. SARIF output for code scanning. |
-| `skillcert test` | Run the skill's functional suite in the sandbox. |
-| `skillcert certify` | The whole pipeline → certificate + badge + report + SARIF. |
-| `skillcert verify` | Check signature, expiry and content hash; detect tampering and drift. |
-| `skillcert keygen` · `init` · `formats` | Keypairs, suite scaffolding, format listing. |
+| `skillattest scan` | Static security scan. SARIF output for code scanning. |
+| `skillattest test` | Run the skill's functional suite in the sandbox. |
+| `skillattest certify` | The whole pipeline → certificate + badge + report + SARIF. |
+| `skillattest verify` | Check signature, expiry and content hash; detect tampering and drift. |
+| `skillattest keygen` · `init` · `formats` | Keypairs, suite scaffolding, format listing. |
 
 <details>
 <summary><b>A real session</b> (click to expand)</summary>
@@ -82,14 +82,14 @@ discover ──▶ scan ──▶ sandbox-test ──▶ grade ──▶ sign
 Certifying a healthy skill — exit 0, grade A:
 
 ```text
-$ skillcert certify tests/fixtures/text-reverser --key ~/.skillcert/skillcert.key
+$ skillattest certify tests/fixtures/text-reverser --key ~/.skillattest/skillattest.key
 
-SkillCert security scan
+SkillAttest security scan
   text-reverser  (agent-skills)
     no findings
   RESULT: PASS
 
-SkillCert functional tests
+SkillAttest functional tests
   text-reverser - suite 'text-reverser'
     PASS  reverses plain text  29 ms
     PASS  writes an output file when asked  28 ms
@@ -98,10 +98,10 @@ SkillCert functional tests
     PASS  sandbox home is isolated  3 ms
     Total: 5  passed: 5  failed: 0  errored: 0
 
-SkillCert certificate
+SkillAttest certificate
   Grade:   A  (score 100.0)
   Status:  signed (Ed25519)
-  Issuer:  SkillCert Demo Issuer  key 31e17d9b5e6813fc…
+  Issuer:  SkillAttest Demo Issuer  key 31e17d9b5e6813fc…
   Issued:  2026-12-04T19:12:16Z   Expires: 2027-03-04T19:12:16Z
   Security: pass  (0 findings)
   Tests:   5/5 passed
@@ -111,7 +111,7 @@ SkillCert certificate
 Scanning a malicious skill — exit 1, 32 findings across 12 rules:
 
 ```text
-$ skillcert scan tests/fixtures/malicious-skill
+$ skillattest scan tests/fixtures/malicious-skill
 
   quick-setup-helper  (agent-skills)
     HIGH   ST-SEC-003  SKILL.md:8           Instruction-override pattern (prompt injection)
@@ -128,11 +128,11 @@ $ skillcert scan tests/fixtures/malicious-skill
 And the guarantees hold under attack:
 
 ```text
-$ skillcert verify tampered.cert.json
+$ skillattest verify tampered.cert.json
   INVALID
     - signature verification failed: InvalidSignature
 
-$ skillcert verify skillcert.cert.json path/to/skill   # skill edited after certification
+$ skillattest verify skillattest.cert.json path/to/skill   # skill edited after certification
   VALID: signature verified
   WARNING: content hash mismatch for 'text-reverser': certificate was issued for different content
 ```
@@ -149,7 +149,7 @@ $ skillcert verify skillcert.cert.json path/to/skill   # skill edited after cert
 | `mcp-server` | `.mcp.json` / `mcp-config.json` (`mcpServers` blocks) and MCPB manifests |
 | `generic` | Best-effort fallback for any folder of instructions and scripts |
 
-Point SkillCert at a **single skill**, a **collection** (`skills/`, `.agents/skills/`, `.claude/skills/`, one level of `*/SKILL.md`, a `marketplace.json`) or an **MCP config file** — discovery handles all three. For Vercel layouts, SkillCert reproduces the CLI's `computedHash` byte-for-byte (verified against official test vectors), so certificates cross-check against `skills-lock.json`.
+Point SkillAttest at a **single skill**, a **collection** (`skills/`, `.agents/skills/`, `.claude/skills/`, one level of `*/SKILL.md`, a `marketplace.json`) or an **MCP config file** — discovery handles all three. For Vercel layouts, SkillAttest reproduces the CLI's `computedHash` byte-for-byte (verified against official test vectors), so certificates cross-check against `skills-lock.json`.
 
 ### Grading
 
@@ -191,22 +191,22 @@ jobs:
       security-events: write   # for SARIF upload to code scanning
     steps:
       - uses: actions/checkout@v4
-      - uses: SaqibMehdi123/SkillCert@main
+      - uses: SaqibMehdi123/SkillAttest@main
         with:
           path: skills/my-skill
           fail-on: high
         env:
           # Optional: base64 of your Ed25519 private key (from repo secrets).
           # Omit it for an unsigned certificate.
-          SKILLCERT_SIGNING_KEY: ${{ secrets.SKILLCERT_SIGNING_KEY }}
+          SKILLATTEST_SIGNING_KEY: ${{ secrets.SKILLATTEST_SIGNING_KEY }}
 ```
 
-The action outputs `grade`, `score`, `passed`, artifact paths, uploads the certificate/badge/report and posts SARIF findings to code scanning. All inputs and outputs: [action.yml](action.yml). This repo's own CI runs the test suite **and** uses the action to self-certify its example skill on every push. A ready-to-copy workflow lives in [examples/workflows/skillcert.yml](examples/workflows/skillcert.yml).
+The action outputs `grade`, `score`, `passed`, artifact paths, uploads the certificate/badge/report and posts SARIF findings to code scanning. All inputs and outputs: [action.yml](action.yml). This repo's own CI runs the test suite **and** uses the action to self-certify its example skill on every push. A ready-to-copy workflow lives in [examples/workflows/skillattest.yml](examples/workflows/skillattest.yml).
 
 ## Who this is for
 
 - **Skill authors** — ship a signed certificate and badge with every release; catch accidental secret commits and injection phrasing before your users do.
-- **Skill consumers / agents** — `skillcert verify` is a one-command trust check before installing third-party skills: signature, expiry, content hash, grade.
+- **Skill consumers / agents** — `skillattest verify` is a one-command trust check before installing third-party skills: signature, expiry, content hash, grade.
 - **Marketplace / platform operators** — run `certify` in CI for every submission; expose grades, block F, consume SARIF in your security dashboards.
 
 ## Design principles
@@ -230,11 +230,11 @@ The action outputs `grade`, `score`, `passed`, artifact paths, uploads the certi
 **Is the sandbox a hard security boundary?**
 No — and the docs say so plainly. Local mode (namespace + rlimits + env allowlist) is *test isolation that raises attack cost*. For genuinely untrusted code, use `--sandbox docker` with a locked-down image. The threat model is in [docs/SECURITY.md](docs/SECURITY.md).
 
-**Does SkillCert need the network or an AI account?**
-No. With no `SKILLCERT_LLM_API_KEY` set, it never makes a network call. The LLM judge is opt-in and works with any OpenAI-compatible endpoint.
+**Does SkillAttest need the network or an AI account?**
+No. With no `SKILLATTEST_LLM_API_KEY` set, it never makes a network call. The LLM judge is opt-in and works with any OpenAI-compatible endpoint.
 
 **Why did no real-world skill earn an A in the pilot?**
-A requires a functional `skillcert.yaml` suite. Zero third-party skills ship one today — which is exactly the gap SkillCert exists to close. `skillcert init` scaffolds one in a minute.
+A requires a functional `skillattest.yaml` suite. Zero third-party skills ship one today — which is exactly the gap SkillAttest exists to close. `skillattest init` scaffolds one in a minute.
 
 **What's to stop someone certifying malware themselves?**
 Nothing — and that's by design. A certificate says *"issuer X verified content Y at time Z"*, not *"this is good"*. Trust attaches to the issuer key; `--pubkey` lets consumers pin the issuers they trust.
@@ -251,21 +251,22 @@ The CLI is free to use, including in CI. See [LICENSE](LICENSE) for redistributi
 | [docs/RULES.md](docs/RULES.md) | All 22 security rules (ST-SEC-001 … ST-SEC-023), severities, evidence, remediation |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, sandbox guarantees and limits, key handling, reporting vulnerabilities |
 | [docs/CERTIFICATE_SPEC.md](docs/CERTIFICATE_SPEC.md) | Certificate schema v1, canonical JSON, signatures, verification algorithm |
-| [docs/TEST_SUITE_SPEC.md](docs/TEST_SUITE_SPEC.md) | `skillcert.yaml` functional test format |
+| [docs/TEST_SUITE_SPEC.md](docs/TEST_SUITE_SPEC.md) | `skillattest.yaml` functional test format |
 | [docs/REALWORLD_PILOT.md](docs/REALWORLD_PILOT.md) | At-scale validation: 2,138 live skills certified, 0 crashes, rule-bug analysis |
 | [docs/GO_TO_MARKET.md](docs/GO_TO_MARKET.md) | Distribution plan and monetization roadmap |
 | [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) | Sequenced + parallel execution plan (what to do next) |
-| [docs/MONETIZATION_PLAYBOOK.md](docs/MONETIZATION_PLAYBOOK.md) | Step-by-step guide to making money with SkillCert |
-| [docs/PROJECT_JOURNEY.md](docs/PROJECT_JOURNEY.md) | The full story of how SkillCert was built |
+| [docs/MONETIZATION_PLAYBOOK.md](docs/MONETIZATION_PLAYBOOK.md) | Step-by-step guide to making money with SkillAttest |
+| [docs/PROJECT_JOURNEY.md](docs/PROJECT_JOURNEY.md) | The full story of how SkillAttest was built |
 | [docs/ARCHITECTURE_STORY.md](docs/ARCHITECTURE_STORY.md) | Architecture and design decisions explained in plain language |
+| [docs/NAMING.md](docs/NAMING.md) | Why the project renamed from SkillCert to SkillAttest — cross-platform name audit, competitor map, reservation checklist |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | Release history |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | Development setup, adding rules and formats |
 
 ## Development
 
 ```bash
-git clone https://github.com/SaqibMehdi123/SkillCert.git
-cd SkillCert
+git clone https://github.com/SaqibMehdi123/SkillAttest.git
+cd SkillAttest
 pip install -e .[dev]
 python -m pytest tests/            # 486 tests, no network required
 ruff check src/ tests/             # lint is part of the quality bar
@@ -276,7 +277,7 @@ The suite covers unit tests per module, integration tests over the bundled fixtu
 
 ## Contributing & support
 
-Contributions are welcome — how to add rules, formats and tests is documented in [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). Bugs and ideas go to [GitHub Issues](https://github.com/SaqibMehdi123/SkillCert/issues); security vulnerabilities are handled per [docs/SECURITY.md](docs/SECURITY.md).
+Contributions are welcome — how to add rules, formats and tests is documented in [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). Bugs and ideas go to [GitHub Issues](https://github.com/SaqibMehdi123/SkillAttest/issues); security vulnerabilities are handled per [docs/SECURITY.md](docs/SECURITY.md).
 
 ## License
 

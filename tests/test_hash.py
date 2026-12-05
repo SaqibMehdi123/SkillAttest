@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from skillcert.testing.hash import canonical_tree_hash, vercel_computed_hash
+from skillattest.testing.hash import canonical_tree_hash, vercel_computed_hash
 
 # Official test vectors from the Vercel skills CLI (vercel-labs/skills,
 # tests/skill-hash.test.ts - "the vectors documented in README.md").
@@ -114,8 +114,8 @@ class TestCanonicalTreeHash:
         before = canonical_tree_hash(tmp_path)
         (tmp_path / "node_modules").mkdir()
         (tmp_path / "node_modules" / "x.js").write_text("x")
-        (tmp_path / ".skillcert").mkdir()
-        (tmp_path / ".skillcert" / "cert.json").write_text("{}")
+        (tmp_path / ".skillattest").mkdir()
+        (tmp_path / ".skillattest" / "cert.json").write_text("{}")
         assert canonical_tree_hash(tmp_path) == before
 
     def test_framing_prevents_boundary_confusion(self, tmp_path):

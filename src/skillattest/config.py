@@ -1,8 +1,8 @@
 """Runtime configuration resolved from the environment.
 
-All knobs are environment variables so SkillCert stays CI-friendly and needs
+All knobs are environment variables so SkillAttest stays CI-friendly and needs
 no config file. Judge settings follow the "pluggable, offline-first" design:
-without ``SKILLCERT_LLM_API_KEY`` no network call is ever made.
+without ``SKILLATTEST_LLM_API_KEY`` no network call is ever made.
 """
 
 from __future__ import annotations
@@ -48,32 +48,32 @@ def judge_config_from_env(env: dict[str, str] | None = None) -> JudgeConfig:
     """Build the judge configuration from the environment.
 
     Returns a disabled config (``enabled == False``) when no API key is set;
-    in that mode SkillCert never contacts the network.
+    in that mode SkillAttest never contacts the network.
     """
     env = os.environ if env is None else env
-    base_url = env.get("SKILLCERT_LLM_BASE_URL", DEFAULT_LLM_BASE_URL).rstrip("/")
-    api_key = env.get("SKILLCERT_LLM_API_KEY", "")
-    model = env.get("SKILLCERT_LLM_MODEL", DEFAULT_LLM_MODEL)
-    timeout_raw = env.get("SKILLCERT_LLM_TIMEOUT", str(DEFAULT_LLM_TIMEOUT_SECONDS))
+    base_url = env.get("SKILLATTEST_LLM_BASE_URL", DEFAULT_LLM_BASE_URL).rstrip("/")
+    api_key = env.get("SKILLATTEST_LLM_API_KEY", "")
+    model = env.get("SKILLATTEST_LLM_MODEL", DEFAULT_LLM_MODEL)
+    timeout_raw = env.get("SKILLATTEST_LLM_TIMEOUT", str(DEFAULT_LLM_TIMEOUT_SECONDS))
     try:
         timeout = int(timeout_raw)
         if timeout <= 0:
             raise ValueError
     except ValueError:
         raise ConfigError(
-            f"SKILLCERT_LLM_TIMEOUT must be a positive integer, got {timeout_raw!r}"
+            f"SKILLATTEST_LLM_TIMEOUT must be a positive integer, got {timeout_raw!r}"
         ) from None
     if api_key and not base_url.startswith(("http://", "https://")):
         raise ConfigError(
-            f"SKILLCERT_LLM_BASE_URL must be an http(s) URL, got {base_url!r}"
+            f"SKILLATTEST_LLM_BASE_URL must be an http(s) URL, got {base_url!r}"
         )
     return JudgeConfig(base_url=base_url, api_key=api_key, model=model, timeout=timeout)
 
 
 def default_key_paths() -> tuple[str, str]:
-    """Default key locations: ``$HOME/.skillcert/skillcert.{key,pub}``."""
+    """Default key locations: ``$HOME/.skillattest/skillattest.{key,pub}``."""
     home = os.path.expanduser("~")
     return (
-        os.path.join(home, ".skillcert", "skillcert.key"),
-        os.path.join(home, ".skillcert", "skillcert.pub"),
+        os.path.join(home, ".skillattest", "skillattest.key"),
+        os.path.join(home, ".skillattest", "skillattest.pub"),
     )

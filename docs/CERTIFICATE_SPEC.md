@@ -1,6 +1,6 @@
 # Certificate specification (schema v1)
 
-A SkillCert certificate is a JSON envelope produced by `skillcert certify` and verified by `skillcert verify`. Schema id: **`skillcert-certificate/v1`**.
+A SkillAttest certificate is a JSON envelope produced by `skillattest certify` and verified by `skillattest verify`. Schema id: **`skillattest-certificate/v1`**.
 
 ## Envelope
 
@@ -12,7 +12,7 @@ A SkillCert certificate is a JSON envelope produced by `skillcert certify` and v
   "public_key": "base64(raw 32-byte Ed25519 public key)",
   "public_key_fingerprint": "sha256(public_key_raw_bytes) as 64 hex chars",
   "issuer_name": "human-readable issuer, may be empty",
-  "tool_version": "skillcert version that signed"
+  "tool_version": "skillattest version that signed"
 }
 ```
 
@@ -33,7 +33,7 @@ Any re-serialization must use this form; changing whitespace alone does not chan
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `schema` | string | Always `skillcert-certificate/v1` |
+| `schema` | string | Always `skillattest-certificate/v1` |
 | `issued_at` / `expires_at` | string | UTC timestamps `YYYY-MM-DDTHH:MM:SSZ`; default validity 90 days (`--validity-days`) |
 | `tool.name` / `tool.version` / `tool.rules_version` | string | Producing tool and rule pack (`2026.12.0`) |
 | `issuer.name` / `issuer.key_fingerprint` | string / string\|null | Issuer identity and SHA-256 fingerprint of the signing key (null when unsigned) |
@@ -56,8 +56,8 @@ Each `skills[]` entry:
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `name` / `format` | string | Unit name and format id (`agent-skills`, `vercel-skills`, `claude-plugin`, `mcp-server`, `generic`) |
-| `content_hash` | string | `skillcert-tree-sha256` — deterministic hash over the unit's file tree (paths, sizes, content hashes; excludes `.git`, caches, `.skillcert`) |
-| `hash_algorithm` | string | `skillcert-tree-sha256` |
+| `content_hash` | string | `skillattest-tree-sha256` — deterministic hash over the unit's file tree (paths, sizes, content hashes; excludes `.git`, caches, `.skillattest`) |
+| `hash_algorithm` | string | `skillattest-tree-sha256` |
 | `vercel_computed_hash` | string\|null | Byte-identical reproduction of the Vercel `skills` CLI `computedHash` for `vercel-skills` units (cross-checkable against `skills-lock.json`); null otherwise |
 | `files` | int | File count of the unit |
 | `has_suite` | bool | Whether a functional suite ran |
@@ -80,12 +80,12 @@ F < 60, or any finding ≥ HIGH
 
 A suite with failures also caps the grade at B. For collections, the certificate carries the **weakest** unit grade and the **minimum** score; `grade_reasons` includes the note.
 
-## Verification algorithm (`skillcert verify`)
+## Verification algorithm (`skillattest verify`)
 
 1. **Envelope structure** — required fields present, algorithm is `Ed25519`, signature non-null (unsigned ⇒ invalid with an explicit error).
 2. **Signature** — Ed25519 verify of `canonical_json(payload)` with the embedded public key, or the pinned `--pubkey` key.
 3. **Fingerprint pinning** — when `--pubkey` is given, the envelope's `public_key_fingerprint` must equal the SHA-256 of the pinned key.
-4. **Schema check** — `payload.schema == "skillcert-certificate/v1"`.
+4. **Schema check** — `payload.schema == "skillattest-certificate/v1"`.
 5. **Expiry** — `expires_at` in the future (skip with `--no-expiry-check`; expiry produces a warning, malformed timestamps are errors).
 6. **Content integrity** *(optional, when a skill path is given)* — re-discover skills at the path and recompute `content_hash` per skill; mismatches and missing skills produce warnings.
 
@@ -93,11 +93,11 @@ Exit codes: `0` valid with no warnings · `1` invalid **or** any warning (expire
 
 ## Artifacts layout
 
-`certify` writes to `<path>/.skillcert/` (override with `--out`):
+`certify` writes to `<path>/.skillattest/` (override with `--out`):
 
 | File | Contents |
 | --- | --- |
-| `skillcert.cert.json` | The certificate envelope |
-| `skillcert-badge.svg` | Grade badge (grade, signed status, score) |
+| `skillattest.cert.json` | The certificate envelope |
+| `skillattest-badge.svg` | Grade badge (grade, signed status, score) |
 | `report.md` | Human-readable scan + test + grade report |
 | `scan.sarif` | SARIF 2.1.0 findings for GitHub code scanning |

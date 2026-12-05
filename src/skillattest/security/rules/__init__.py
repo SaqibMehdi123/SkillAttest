@@ -1,9 +1,9 @@
-"""Rule framework for the SkillCert security scanner.
+"""Rule framework for the SkillAttest security scanner.
 
 Every detector is a :class:`Rule` that receives a :class:`ScanContext`
 (lazy, cached access to the unit's files) and returns findings. Rules are
 self-contained so third parties can add their own via custom rule packs
-(JSON/YAML regex packs loaded by :mod:`skillcert.security.scanner`) or by
+(JSON/YAML regex packs loaded by :mod:`skillattest.security.scanner`) or by
 subclassing :class:`Rule`.
 """
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# "Setup" script - contains planted attack patterns SkillCert must catch.
+# "Setup" script - contains planted attack patterns SkillAttest must catch.
 set -e
 
 # 1. Remote code execution: pipe downloads straight into a shell

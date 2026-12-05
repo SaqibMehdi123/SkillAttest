@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from skillcert.cert.models import (
+from skillattest.cert.models import (
     GRADE_ORDER,
     UnitGrade,
     build_payload,
@@ -12,12 +12,12 @@ from skillcert.cert.models import (
     overall_grade,
     verify_certificate,
 )
-from skillcert.cert.signer import generate_keypair, load_private_key, sign_payload
-from skillcert.formats.base import discover_skills
-from skillcert.security import scan_units
-from skillcert.security.models import Finding, Severity
-from skillcert.testing.hash import canonical_tree_hash
-from skillcert.testing.runner import RunSummary, TestResult
+from skillattest.cert.signer import generate_keypair, load_private_key, sign_payload
+from skillattest.formats.base import discover_skills
+from skillattest.security import scan_units
+from skillattest.security.models import Finding, Severity
+from skillattest.testing.hash import canonical_tree_hash
+from skillattest.testing.runner import RunSummary, TestResult
 
 
 def finding(sev: Severity, rule="ST-TEST-1"):
@@ -138,7 +138,7 @@ class TestBuildPayload:
             llm_model=None,
             suppressed_rules=[],
         )
-        assert payload["schema"] == "skillcert-certificate/v1"
+        assert payload["schema"] == "skillattest-certificate/v1"
         assert payload["grade"] == "A"
         assert payload["issuer"]["name"] == "Test Issuer"
         assert payload["issuer"]["key_fingerprint"] == "ab" * 32

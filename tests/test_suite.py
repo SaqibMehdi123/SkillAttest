@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from skillcert.errors import SuiteError
-from skillcert.testing.suite import find_suite, load_suite
+from skillattest.errors import SuiteError
+from skillattest.testing.suite import find_suite, load_suite
 
 VALID_SUITE = """\
 suite: demo
@@ -25,31 +25,31 @@ cases:
 
 class TestFindSuite:
     def test_finds_root_yaml(self, tmp_path):
-        (tmp_path / "skillcert.yaml").write_text(VALID_SUITE)
-        assert find_suite(tmp_path) == tmp_path / "skillcert.yaml"
+        (tmp_path / "skillattest.yaml").write_text(VALID_SUITE)
+        assert find_suite(tmp_path) == tmp_path / "skillattest.yaml"
 
     def test_finds_tests_subfolder(self, tmp_path):
         (tmp_path / "tests").mkdir()
-        (tmp_path / "tests" / "skillcert.yaml").write_text(VALID_SUITE)
-        assert find_suite(tmp_path) == tmp_path / "tests" / "skillcert.yaml"
+        (tmp_path / "tests" / "skillattest.yaml").write_text(VALID_SUITE)
+        assert find_suite(tmp_path) == tmp_path / "tests" / "skillattest.yaml"
 
     def test_prefers_root_over_tests(self, tmp_path):
-        (tmp_path / "skillcert.yaml").write_text(VALID_SUITE)
+        (tmp_path / "skillattest.yaml").write_text(VALID_SUITE)
         (tmp_path / "tests").mkdir()
-        (tmp_path / "tests" / "skillcert.yaml").write_text(VALID_SUITE)
-        assert find_suite(tmp_path) == tmp_path / "skillcert.yaml"
+        (tmp_path / "tests" / "skillattest.yaml").write_text(VALID_SUITE)
+        assert find_suite(tmp_path) == tmp_path / "skillattest.yaml"
 
     def test_no_suite(self, tmp_path):
         assert find_suite(tmp_path) is None
 
     def test_json_variant(self, tmp_path):
-        (tmp_path / "skillcert.json").write_text(json.dumps({"suite": "x", "cases": []}))
-        assert find_suite(tmp_path) == tmp_path / "skillcert.json"
+        (tmp_path / "skillattest.json").write_text(json.dumps({"suite": "x", "cases": []}))
+        assert find_suite(tmp_path) == tmp_path / "skillattest.json"
 
 
 class TestLoadSuite:
     def test_load_valid_yaml(self, tmp_path):
-        path = tmp_path / "skillcert.yaml"
+        path = tmp_path / "skillattest.yaml"
         path.write_text(VALID_SUITE)
         suite = load_suite(path)
         assert suite.name == "demo"
@@ -63,12 +63,12 @@ class TestLoadSuite:
 
     def test_skill_dir_when_suite_in_tests_folder(self, tmp_path):
         (tmp_path / "tests").mkdir()
-        path = tmp_path / "tests" / "skillcert.yaml"
+        path = tmp_path / "tests" / "skillattest.yaml"
         path.write_text(VALID_SUITE)
         assert load_suite(path).skill_dir == tmp_path
 
     def test_full_expectation_surface(self, tmp_path):
-        path = tmp_path / "skillcert.yaml"
+        path = tmp_path / "skillattest.yaml"
         path.write_text(
             "cases:\n"
             "  - name: full\n"
@@ -111,7 +111,7 @@ class TestLoadSuite:
         assert case.expect.judge.threshold == 0.9
 
     def test_json_suite_equivalent(self, tmp_path):
-        path = tmp_path / "skillcert.json"
+        path = tmp_path / "skillattest.json"
         path.write_text(
             json.dumps(
                 {
@@ -127,13 +127,13 @@ class TestLoadSuite:
         assert suite.cases[0].expect.exit_code == 0
 
     def test_empty_cases_allowed(self, tmp_path):
-        path = tmp_path / "skillcert.yaml"
+        path = tmp_path / "skillattest.yaml"
         path.write_text("suite: empty\ncases: []\n")
         assert load_suite(path).cases == ()
 
 
 class TestLoadSuiteErrors:
-    def _write(self, tmp_path, text, name="skillcert.yaml"):
+    def _write(self, tmp_path, text, name="skillattest.yaml"):
         path = tmp_path / name
         path.write_text(text)
         return path
@@ -148,7 +148,7 @@ class TestLoadSuiteErrors:
 
     def test_invalid_json(self, tmp_path):
         with pytest.raises(SuiteError, match="invalid JSON"):
-            load_suite(self._write(tmp_path, "{oops", name="skillcert.json"))
+            load_suite(self._write(tmp_path, "{oops", name="skillattest.json"))
 
     def test_top_level_not_mapping(self, tmp_path):
         with pytest.raises(SuiteError, match="mapping"):

@@ -3,10 +3,10 @@
 Schema (v1) — full documentation in docs/CERTIFICATE_SPEC.md::
 
     {
-      "schema": "skillcert-certificate/v1",
+      "schema": "skillattest-certificate/v1",
       "issued_at": "2026-12-05T12:00:00Z",
       "expires_at": "2027-03-05T12:00:00Z",
-      "tool": {"name": "skillcert", "version": "...", "rules_version": "..."},
+      "tool": {"name": "skillattest", "version": "...", "rules_version": "..."},
       "issuer": {"name": "...", "key_fingerprint": "sha256-hex" | null},
       "grade": "A" | "B" | "C" | "F",
       "score": 92.5,
@@ -18,7 +18,7 @@ Schema (v1) — full documentation in docs/CERTIFICATE_SPEC.md::
                 "pass_rate": 1.0, "judge_used": false, "judge_skipped": 0},
       "skills": [
         {"name": "...", "format": "agent-skills",
-         "content_hash": "<canonical-tree-sha256>", "hash_algorithm": "skillcert-tree-sha256",
+         "content_hash": "<canonical-tree-sha256>", "hash_algorithm": "skillattest-tree-sha256",
          "vercel_computed_hash": "<hash or null>", "files": 3,
          "findings": {"high": 0, ...},
          "tests": {"cases": 4, "passed": 4, "pass_rate": 1.0}}
@@ -169,7 +169,7 @@ def build_payload(
                 "name": unit.name,
                 "format": unit.format_id,
                 "content_hash": content_hash,
-                "hash_algorithm": "skillcert-tree-sha256",
+                "hash_algorithm": "skillattest-tree-sha256",
                 "vercel_computed_hash": vercel_hash,
                 "files": unit.file_count,
                 "has_suite": summary is not None and summary.total > 0,
@@ -196,10 +196,10 @@ def build_payload(
     pass_rate = (passed_cases / total_cases) if total_cases else 0.0
 
     return {
-        "schema": "skillcert-certificate/v1",
+        "schema": "skillattest-certificate/v1",
         "issued_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "expires_at": expires.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "tool": {"name": "skillcert", "version": tool_version, "rules_version": rules_version},
+        "tool": {"name": "skillattest", "version": tool_version, "rules_version": rules_version},
         "issuer": {"name": issuer_name, "key_fingerprint": key_fingerprint},
         "grade": grade.grade,
         "score": grade.score,
@@ -245,7 +245,7 @@ def verify_certificate(
         return result, warnings
     payload = result.payload or {}
 
-    if payload.get("schema") != "skillcert-certificate/v1":
+    if payload.get("schema") != "skillattest-certificate/v1":
         result.valid = False
         result.errors.append(f"unknown schema {payload.get('schema')!r}")
         return result, warnings

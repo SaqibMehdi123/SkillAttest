@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from skillcert.formats.frontmatter import as_list, parse_frontmatter
+from skillattest.formats.frontmatter import as_list, parse_frontmatter
 
 
 class TestParseFrontmatter:

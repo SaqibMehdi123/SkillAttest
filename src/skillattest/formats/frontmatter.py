@@ -3,7 +3,7 @@
 The Agent Skills specification only requires flat scalar fields in SKILL.md
 frontmatter (``name``, ``description``, plus optional ``license``,
 ``compatibility``, ``metadata``, ``allowed-tools``). Real-world skills,
-however, are written by thousands of authors, so SkillCert parses frontmatter
+however, are written by thousands of authors, so SkillAttest parses frontmatter
 with a deliberately forgiving scalar parser instead of a strict YAML
 implementation:
 
@@ -13,7 +13,7 @@ implementation:
 * inline lists (``[a, b]``) kept as raw strings plus :func:`as_list`.
 
 Anything more complex is left as its raw string; a security finding is raised
-elsewhere if frontmatter cannot be interpreted at all. This keeps SkillCert
+elsewhere if frontmatter cannot be interpreted at all. This keeps SkillAttest
 dependency-free (no PyYAML requirement) while never crashing on odd skills.
 """
 

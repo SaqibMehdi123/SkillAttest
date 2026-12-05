@@ -1,6 +1,6 @@
 """Skill format adapters and multi-format discovery.
 
-SkillCert is format-neutral by design (see docs/ARCHITECTURE.md): the
+SkillAttest is format-neutral by design (see docs/ARCHITECTURE.md): the
 pipeline operates on :class:`SkillUnit` objects, and this module is the only
 place that knows how filesystem layouts differ across agent ecosystems.
 
@@ -16,7 +16,7 @@ Supported formats
 ``vercel-skills``
     Same ``SKILL.md`` packaging, but installed by the Vercel ``skills`` CLI
     under ``.agents/skills/`` with a ``skills-lock.json`` containing a
-    ``computedHash``. SkillCert computes the exact same hash so its
+    ``computedHash``. SkillAttest computes the exact same hash so its
     certificates can be cross-checked against the lock file.
 
 ``claude-plugin``
@@ -58,7 +58,7 @@ __all__ = [
 
 #: Directories never included when collecting unit files.
 EXCLUDED_DIRS = frozenset(
-    {".git", "__pycache__", "node_modules", ".skillcert", ".venv", "__pypackages__", ".pytest_cache"}
+    {".git", "__pycache__", "node_modules", ".skillattest", ".venv", "__pypackages__", ".pytest_cache"}
 )
 
 #: Skill name pattern from the Agent Skills specification.
@@ -210,7 +210,7 @@ def _load_mcp_config(config_file: Path, cover_dir: bool) -> SkillUnit:
     """Load an MCP configuration file as a unit.
 
     ``cover_dir=True`` also scans sibling files (the server implementation),
-    used when the user points SkillCert at a directory containing the config.
+    used when the user points SkillAttest at a directory containing the config.
     """
     data: dict = {}
     try:
@@ -310,7 +310,7 @@ def discover_skills(path: str | os.PathLike[str]) -> list[SkillUnit]:
 
     The path may be a single skill directory, a repository containing a
     collection of skills, an MCP config file, or any generic package. Raises
-    :class:`~skillcert.errors.FormatError` when nothing recognizable exists.
+    :class:`~skillattest.errors.FormatError` when nothing recognizable exists.
     """
     p = Path(path)
     if p.is_file():

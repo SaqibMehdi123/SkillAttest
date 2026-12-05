@@ -16,12 +16,12 @@ cases:
         not_contains: error
 
   - name: writes an output file when asked
-    run: python3 scripts/reverse.py --text skillcert --out out.txt
+    run: python3 scripts/reverse.py --text skillattest --out out.txt
     expect:
       exit_code: 0
       files:
         out.txt:
-          contains: treclliks
+          contains: tsettalliks
 
   - name: rejects empty input
     run: python3 scripts/reverse.py --text " "

@@ -6,14 +6,14 @@ import json
 import re
 import xml.etree.ElementTree as ET
 
-from skillcert.cert.badge import render_badge, render_badge_from_certificate
-from skillcert.cert.signer import VerifyResult
-from skillcert.formats.base import discover_skills
-from skillcert.report import scan_to_sarif, use_color
-from skillcert.report.console import print_scan_report, print_test_summaries, print_verify_result
-from skillcert.report.markdown import render_markdown_report
-from skillcert.security import scan_units
-from skillcert.security.models import Severity
+from skillattest.cert.badge import render_badge, render_badge_from_certificate
+from skillattest.cert.signer import VerifyResult
+from skillattest.formats.base import discover_skills
+from skillattest.report import scan_to_sarif, use_color
+from skillattest.report.console import print_scan_report, print_test_summaries, print_verify_result
+from skillattest.report.markdown import render_markdown_report
+from skillattest.security import scan_units
+from skillattest.security.models import Severity
 
 
 class TestBadge:
@@ -75,7 +75,7 @@ class TestSarif:
         assert sarif["version"] == "2.1.0"
         assert sarif["$schema"].endswith("sarif-2.1.0.json")
         run = sarif["runs"][0]
-        assert run["tool"]["driver"]["name"] == "skillcert"
+        assert run["tool"]["driver"]["name"] == "skillattest"
         assert run["tool"]["driver"]["version"] == "0.1.0"
         assert run["tool"]["driver"]["informationUri"]
         assert run["tool"]["driver"]["rules"]
@@ -134,10 +134,10 @@ class TestMarkdownReport:
         assert "### Security" in md
         assert "### Functional tests" in md
         assert "_No functional test suite" in md
-        assert "skillcert verify" in md
+        assert "skillattest verify" in md
 
     def test_test_table_rendered(self, valid_skill):
-        from skillcert.testing.runner import RunSummary, TestResult
+        from skillattest.testing.runner import RunSummary, TestResult
 
         s = RunSummary(suite_name="suite", skill_name="text-reverser")
         s.results = [
@@ -152,7 +152,7 @@ class TestMarkdownReport:
         assert "unsigned" in md
 
     def test_judge_skip_note(self, valid_skill):
-        from skillcert.testing.runner import RunSummary, TestResult
+        from skillattest.testing.runner import RunSummary, TestResult
 
         s = RunSummary(suite_name="suite", skill_name="x")
         s.results = [TestResult(name="a", status="pass", duration_ms=1)]
@@ -162,7 +162,7 @@ class TestMarkdownReport:
             grade="A", score=100.0,
         )
         assert "2 judge evaluation(s) skipped" in md
-        assert "SKILLCERT_LLM_API_KEY" in md
+        assert "SKILLATTEST_LLM_API_KEY" in md
 
 
 class TestConsoleOutput:
@@ -171,7 +171,7 @@ class TestConsoleOutput:
         report = scan_units(units)
         print_scan_report(report, color=False)
         out = capsys.readouterr().out
-        assert "SkillCert security scan" in out
+        assert "SkillAttest security scan" in out
         assert "ST-SEC-007" in out
         assert "RESULT: FAIL" in out
         assert "Policy: fails on high+" in out
@@ -184,14 +184,14 @@ class TestConsoleOutput:
         assert "no findings" in out
 
     def test_test_summary_renders(self, valid_skill, capsys):
-        from skillcert.testing.runner import run_suite
-        from skillcert.testing.suite import load_suite
+        from skillattest.testing.runner import run_suite
+        from skillattest.testing.suite import load_suite
 
         units = discover_skills(valid_skill)
-        summary = run_suite(load_suite(valid_skill / "skillcert.yaml"), units[0])
+        summary = run_suite(load_suite(valid_skill / "skillattest.yaml"), units[0])
         print_test_summaries([summary], color=False, judge_available=False)
         out = capsys.readouterr().out
-        assert "SkillCert functional tests" in out
+        assert "SkillAttest functional tests" in out
         assert "PASS" in out
         assert "Total: 5" in out
         assert "passed: 5" in out

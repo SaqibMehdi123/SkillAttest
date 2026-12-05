@@ -16,15 +16,15 @@ def render_markdown_report(
     summaries: list[RunSummary],
     grade: str,
     score: float,
-    cert_file: str = "skillcert.cert.json",
-    badge_file: str = ".skillcert/skillcert-badge.svg",
+    cert_file: str = "skillattest.cert.json",
+    badge_file: str = ".skillattest/skillattest-badge.svg",
     signed: bool = True,
 ) -> str:
     lines: list[str] = []
     status = "verified" if signed else "unsigned"
-    lines.append(f"![SkillCert](./{badge_file})")
+    lines.append(f"![SkillAttest](./{badge_file})")
     lines.append("")
-    lines.append(f"## SkillCert report - grade **{grade}** ({score}) - {status}")
+    lines.append(f"## SkillAttest report - grade **{grade}** ({score}) - {status}")
     lines.append("")
 
     lines.append("### Security")
@@ -47,16 +47,16 @@ def render_markdown_report(
             skipped = sum(s.judge_skipped for s in summaries)
             lines.append("")
             lines.append(
-                f"> {skipped} judge evaluation(s) skipped - set `SKILLCERT_LLM_API_KEY` "
+                f"> {skipped} judge evaluation(s) skipped - set `SKILLATTEST_LLM_API_KEY` "
                 "to enable LLM-as-judge checks."
             )
     else:
-        lines.append("_No functional test suite found - add a `skillcert.yaml` to prove the skill works._")
+        lines.append("_No functional test suite found - add a `skillattest.yaml` to prove the skill works._")
     lines.append("")
 
     lines.append("### Verification")
     lines.append("```bash")
-    lines.append(f"skillcert verify {cert_file} <path-to-skill>")
+    lines.append(f"skillattest verify {cert_file} <path-to-skill>")
     lines.append("```")
     lines.append("")
     return "\n".join(lines)

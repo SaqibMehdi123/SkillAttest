@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from skillcert.formats.base import discover_skills
-from skillcert.testing.runner import run_suite
-from skillcert.testing.sandbox import SandboxPolicy
-from skillcert.testing.suite import load_suite
+from skillattest.formats.base import discover_skills
+from skillattest.testing.runner import run_suite
+from skillattest.testing.sandbox import SandboxPolicy
+from skillattest.testing.suite import load_suite
 
 
 def run_skill_suite(skill_dir, **kwargs):
     units = discover_skills(skill_dir)
-    suite = load_suite(skill_dir / "skillcert.yaml")
+    suite = load_suite(skill_dir / "skillattest.yaml")
     assert units, f"no units discovered in {skill_dir}"
     return run_suite(suite, units[0], **kwargs)
 
@@ -22,7 +22,7 @@ def make_probe_skill(tmp_path, suite_text):
     (skill / "SKILL.md").write_text(
         "---\nname: probe-skill\ndescription: Probe skill for runner tests.\n---\nbody\n"
     )
-    (skill / "skillcert.yaml").write_text(suite_text)
+    (skill / "skillattest.yaml").write_text(suite_text)
     return skill
 
 
@@ -167,7 +167,7 @@ class TestJudgeIntegration:
     def test_judge_high_score_passes(self, tmp_path):
         class StubJudge:
             def evaluate(self, criterion, output, case_name=""):
-                from skillcert.testing.judges import JudgeVerdict
+                from skillattest.testing.judges import JudgeVerdict
 
                 assert "helpful" in criterion.lower()
                 return JudgeVerdict(score=0.95, reasoning="clearly helpful")
@@ -184,7 +184,7 @@ class TestJudgeIntegration:
         assert summary.results[0].judge["score"] == 0.95
 
     def test_judge_low_score_fails(self, tmp_path):
-        from skillcert.testing.judges import JudgeVerdict
+        from skillattest.testing.judges import JudgeVerdict
 
         class StubJudge:
             def evaluate(self, criterion, output, case_name=""):
@@ -199,7 +199,7 @@ class TestJudgeIntegration:
         assert summary.results[0].status == "fail"
 
     def test_judge_error_recorded(self, tmp_path):
-        from skillcert.errors import JudgeError
+        from skillattest.errors import JudgeError
 
         class BrokenJudge:
             def evaluate(self, criterion, output, case_name=""):

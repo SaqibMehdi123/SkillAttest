@@ -3,14 +3,14 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "skillcert"
-version = "0.1.0"
+name = "skillattest"
+version = "0.2.0"
 description = "CI and trust layer for AI agent skills: security scanning, sandboxed functional testing, signed certificates and verifiable badges."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
 authors = [
-    { name = "SkillCert Authors" },
+    { name = "SkillAttest Authors" },
 ]
 keywords = [
     "agent-skills",
@@ -52,18 +52,18 @@ dev = [
 ]
 
 [project.scripts]
-skillcert = "skillcert.cli:main"
+skillattest = "skillattest.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/SaqibMehdi123/skillcert"
-Documentation = "https://github.com/SaqibMehdi123/skillcert/tree/main/docs"
-Issues = "https://github.com/SaqibMehdi123/skillcert/issues"
+Homepage = "https://github.com/SaqibMehdi123/SkillAttest"
+Documentation = "https://github.com/SaqibMehdi123/SkillAttest/tree/main/docs"
+Issues = "https://github.com/SaqibMehdi123/SkillAttest/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-skillcert = ["py.typed"]
+skillattest = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -96,13 +96,13 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # The sandbox executes test commands by design; blind excepts are how the
 # crash-bounded scanner stays alive on hostile input.
-"src/skillcert/testing/sandbox.py" = ["S110", "PLW1510"]
+"src/skillattest/testing/sandbox.py" = ["S110", "PLW1510"]
 # Tests: attack strings are fake credentials by definition, /tmp paths are
 # throwaway, and ElementTree parses only our own generated SVG output.
 "tests/*" = ["S105", "S108", "S314"]
 
 [tool.coverage.run]
-source = ["skillcert"]
+source = ["skillattest"]
 branch = true
 
 [tool.coverage.report]

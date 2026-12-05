@@ -1,11 +1,11 @@
 # Real-world pilot: certifying 2,138 live agent skills
 
-**Date:** 2026-12-05 · **SkillCert:** 0.1.0 (rules 2026.12.0 + pilot precision fixes) ·
+**Date:** 2026-12-05 · **SkillAttest:** 0.1.0 (rules 2026.12.0 + pilot precision fixes) ·
 **Scope:** every skill discovered in 61 of the most-starred skill repositories on GitHub
 
-This document reports the first at-scale validation of SkillCert against real,
+This document reports the first at-scale validation of SkillAttest against real,
 in-the-wild agent skills — not fixtures. The goal was to answer one question:
-**does SkillCert behave the way we designed it to when pointed at the actual
+**does SkillAttest behave the way we designed it to when pointed at the actual
 ecosystem?**
 
 ## TL;DR
@@ -61,7 +61,7 @@ ecosystem?**
 
 Two designed behaviors confirmed at scale:
 
-- **No A grades.** Zero third-party skills ship a `skillcert.yaml` functional
+- **No A grades.** Zero third-party skills ship a `skillattest.yaml` functional
   test suite (0/2,138 `has_suite`). Every certificate records the cap reason
   *"no functional test suite (grade capped at B)"*. This is both correct
   behavior and the core product opportunity: nothing in the ecosystem today
@@ -170,4 +170,4 @@ scripts/aggregate_final.py    # stats
 scripts/repo_level_runs.py    # whole-repo discovery validation
 ```
 
-Raw per-skill results: `skillcert-pilot-results.csv` (2,138 rows).
+Raw per-skill results: `skillattest-pilot-results.csv` (2,138 rows).

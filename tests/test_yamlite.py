@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from skillcert.yamlite import YAMLiteError, loads
+from skillattest.yamlite import YAMLiteError, loads
 
 
 class TestScalars:
@@ -136,7 +136,7 @@ class TestErrorsAndEdgeCases:
         assert data["other"] == 1
 
     def test_real_world_suite_document(self):
-        """The exact shape of a skillcert.yaml suite parses losslessly."""
+        """The exact shape of a skillattest.yaml suite parses losslessly."""
         doc = """\
 suite: text-reverser
 description: Functional tests for the reverser.

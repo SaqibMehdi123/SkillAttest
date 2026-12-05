@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from skillcert.errors import FormatError
-from skillcert.formats.base import discover_skills, list_formats
+from skillattest.errors import FormatError
+from skillattest.formats.base import discover_skills, list_formats
 from tests.conftest import make_skill
 
 

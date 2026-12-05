@@ -12,20 +12,20 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from skillcert.config import JudgeConfig, judge_config_from_env
-from skillcert.errors import ConfigError, JudgeError
-from skillcert.testing.judges import JudgeVerdict, LLMJudge, get_judge
+from skillattest.config import JudgeConfig, judge_config_from_env
+from skillattest.errors import ConfigError, JudgeError
+from skillattest.testing.judges import JudgeVerdict, LLMJudge, get_judge
 
 
 class TestJudgeConfig:
     def test_disabled_without_key(self, monkeypatch):
-        monkeypatch.delenv("SKILLCERT_LLM_API_KEY", raising=False)
+        monkeypatch.delenv("SKILLATTEST_LLM_API_KEY", raising=False)
         cfg = judge_config_from_env()
         assert cfg.enabled is False
         assert get_judge() is None
 
     def test_enabled_with_key_and_defaults(self, monkeypatch):
-        monkeypatch.setenv("SKILLCERT_LLM_API_KEY", "test-key-123")
+        monkeypatch.setenv("SKILLATTEST_LLM_API_KEY", "test-key-123")
         cfg = judge_config_from_env()
         assert cfg.enabled is True
         assert cfg.base_url == "https://api.openai.com/v1"
@@ -33,35 +33,35 @@ class TestJudgeConfig:
         assert cfg.timeout == 30
 
     def test_custom_settings(self, monkeypatch):
-        monkeypatch.setenv("SKILLCERT_LLM_API_KEY", "k")
-        monkeypatch.setenv("SKILLCERT_LLM_BASE_URL", "http://localhost:8000/v1/")
-        monkeypatch.setenv("SKILLCERT_LLM_MODEL", "local-model")
-        monkeypatch.setenv("SKILLCERT_LLM_TIMEOUT", "5")
+        monkeypatch.setenv("SKILLATTEST_LLM_API_KEY", "k")
+        monkeypatch.setenv("SKILLATTEST_LLM_BASE_URL", "http://localhost:8000/v1/")
+        monkeypatch.setenv("SKILLATTEST_LLM_MODEL", "local-model")
+        monkeypatch.setenv("SKILLATTEST_LLM_TIMEOUT", "5")
         cfg = judge_config_from_env()
         assert cfg.base_url == "http://localhost:8000/v1"  # trailing slash stripped
         assert cfg.model == "local-model"
         assert cfg.timeout == 5
 
     def test_bad_timeout_rejected(self, monkeypatch):
-        monkeypatch.setenv("SKILLCERT_LLM_TIMEOUT", "soon")
+        monkeypatch.setenv("SKILLATTEST_LLM_TIMEOUT", "soon")
         with pytest.raises(ConfigError, match="TIMEOUT"):
             judge_config_from_env()
 
     def test_non_positive_timeout_rejected(self, monkeypatch):
-        monkeypatch.setenv("SKILLCERT_LLM_TIMEOUT", "0")
+        monkeypatch.setenv("SKILLATTEST_LLM_TIMEOUT", "0")
         with pytest.raises(ConfigError):
             judge_config_from_env()
 
     def test_bad_base_url_rejected_only_with_key(self, monkeypatch):
-        monkeypatch.setenv("SKILLCERT_LLM_API_KEY", "k")
-        monkeypatch.setenv("SKILLCERT_LLM_BASE_URL", "ftp://nope")
+        monkeypatch.setenv("SKILLATTEST_LLM_API_KEY", "k")
+        monkeypatch.setenv("SKILLATTEST_LLM_BASE_URL", "ftp://nope")
         with pytest.raises(ConfigError, match="BASE_URL"):
             judge_config_from_env()
 
     def test_bad_base_url_ok_without_key(self, monkeypatch):
         # offline mode never talks to the endpoint, so the URL is irrelevant
-        monkeypatch.delenv("SKILLCERT_LLM_API_KEY", raising=False)
-        monkeypatch.setenv("SKILLCERT_LLM_BASE_URL", "ftp://nope")
+        monkeypatch.delenv("SKILLATTEST_LLM_API_KEY", raising=False)
+        monkeypatch.setenv("SKILLATTEST_LLM_BASE_URL", "ftp://nope")
         assert judge_config_from_env().enabled is False
 
     def test_judge_requires_key(self):
@@ -187,11 +187,11 @@ class TestOfflineFirstGuarantee:
         def explode(*args, **kwargs):
             raise AssertionError("network access attempted in offline mode!")
 
-        monkeypatch.delenv("SKILLCERT_LLM_API_KEY", raising=False)
+        monkeypatch.delenv("SKILLATTEST_LLM_API_KEY", raising=False)
         monkeypatch.setattr(urllib.request, "urlopen", explode)
         assert get_judge() is None
 
     def test_config_explicit_env_dict(self):
-        cfg = judge_config_from_env({"SKILLCERT_LLM_API_KEY": "k", "SKILLCERT_LLM_TIMEOUT": "7"})
+        cfg = judge_config_from_env({"SKILLATTEST_LLM_API_KEY": "k", "SKILLATTEST_LLM_TIMEOUT": "7"})
         assert cfg.enabled is True
         assert cfg.timeout == 7

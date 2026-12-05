@@ -7,7 +7,7 @@ from ..security.models import ScanReport
 __all__ = ["scan_to_sarif"]
 
 _SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
-_DOCS_BASE = "https://github.com/SaqibMehdi123/skillcert/blob/main/docs"
+_DOCS_BASE = "https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs"
 
 
 def scan_to_sarif(report: ScanReport, tool_version: str = "") -> dict:
@@ -53,9 +53,9 @@ def scan_to_sarif(report: ScanReport, tool_version: str = "") -> dict:
             {
                 "tool": {
                     "driver": {
-                        "name": "skillcert",
+                        "name": "skillattest",
                         "version": tool_version,
-                        "informationUri": "https://github.com/SaqibMehdi123/skillcert",
+                        "informationUri": "https://github.com/SaqibMehdi123/SkillAttest",
                         "rules": list(rules.values()),
                     }
                 },

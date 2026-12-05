@@ -1,4 +1,4 @@
-"""SkillCert command-line interface.
+"""SkillAttest command-line interface.
 
 Exit codes (stable contract for CI):
 
@@ -23,7 +23,7 @@ from .cert.signer import (
     load_public_key,
 )
 from .config import default_key_paths
-from .errors import SkillCertError
+from .errors import SkillAttestError
 from .formats.base import discover_skills, list_formats
 from .pipeline import certify
 from .report import (
@@ -90,13 +90,13 @@ def _add_output_options(parser: argparse.ArgumentParser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="skillcert",
+        prog="skillattest",
         description=(
             "CI and trust layer for AI agent skills: security scanning, sandboxed "
             "functional testing, signed certificates and badges."
         ),
     )
-    parser.add_argument("--version", action="version", version=f"skillcert {__version__}")
+    parser.add_argument("--version", action="version", version=f"skillattest {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
 
     p_scan = sub.add_parser("scan", help="security-scan a skill or skill collection")
@@ -106,31 +106,31 @@ def build_parser() -> argparse.ArgumentParser:
     p_test = sub.add_parser("test", help="run a skill's functional test suite in a sandbox")
     _add_exec_options(p_test)
     _add_output_options(p_test)
-    p_test.add_argument("path", help="skill directory (must contain a skillcert.yaml)")
+    p_test.add_argument("path", help="skill directory (must contain a skillattest.yaml)")
 
     p_certify = sub.add_parser("certify", help="scan + test + grade + signed certificate + badge")
     _add_scan_options(p_certify)
     _add_exec_options(p_certify)
     _add_output_options(p_certify)
-    p_certify.add_argument("--key", help="path to the Ed25519 private key (default: ~/.skillcert/skillcert.key)")
+    p_certify.add_argument("--key", help="path to the Ed25519 private key (default: ~/.skillattest/skillattest.key)")
     p_certify.add_argument("--unsigned", action="store_true", help="produce an unsigned certificate (no key needed)")
     p_certify.add_argument("--validity-days", type=int, default=90, help="certificate validity window (default: 90)")
     p_certify.add_argument("--issuer-name", default="", help="issuer name recorded in the certificate")
-    p_certify.add_argument("--out", help="output directory (default: <path>/.skillcert)")
+    p_certify.add_argument("--out", help="output directory (default: <path>/.skillattest)")
 
     p_verify = sub.add_parser("verify", help="verify a certificate's signature, expiry and content hash")
-    p_verify.add_argument("cert", help="path to skillcert.cert.json")
+    p_verify.add_argument("cert", help="path to skillattest.cert.json")
     p_verify.add_argument("path", nargs="?", help="optional skill path for content-hash verification")
     p_verify.add_argument("--pubkey", help="trusted public key (overrides the embedded key)")
     p_verify.add_argument("--no-expiry-check", action="store_true", help="skip the expiry check")
     _add_output_options(p_verify)
 
     p_keygen = sub.add_parser("keygen", help="generate an Ed25519 signing keypair")
-    p_keygen.add_argument("--out-dir", help="output directory (default: ~/.skillcert)")
-    p_keygen.add_argument("--name", default="skillcert", help="key file base name (default: skillcert)")
+    p_keygen.add_argument("--out-dir", help="output directory (default: ~/.skillattest)")
+    p_keygen.add_argument("--name", default="skillattest", help="key file base name (default: skillattest)")
     p_keygen.add_argument("--force", action="store_true", help="overwrite an existing key")
 
-    p_init = sub.add_parser("init", help="scaffold a skillcert.yaml test suite for a skill")
+    p_init = sub.add_parser("init", help="scaffold a skillattest.yaml test suite for a skill")
     p_init.add_argument("path", help="skill directory (a single skill with SKILL.md)")
     p_init.add_argument("--force", action="store_true", help="overwrite an existing suite")
 
@@ -195,8 +195,8 @@ def _cmd_test(args) -> int:
         summaries.append(run_suite(load_suite(suite_path), unit, judge=judge, base_policy=policy))
     if not summaries:
         print(
-            "no test suites found: add a skillcert.yaml next to each SKILL.md "
-            "('skillcert init <skill-dir>' scaffolds one)",
+            "no test suites found: add a skillattest.yaml next to each SKILL.md "
+            "('skillattest init <skill-dir>' scaffolds one)",
             file=sys.stderr,
         )
         return EXIT_ERROR
@@ -301,7 +301,7 @@ def _cmd_keygen(args) -> int:
     print("Next steps:")
     print(f"  1. Keep {priv_path} secret (it signs your certificates).")
     print(f"  2. Publish {pub_path} so others can verify your badges.")
-    print(f"  3. Run: skillcert certify <skill-dir> --key {priv_path}")
+    print(f"  3. Run: skillattest certify <skill-dir> --key {priv_path}")
     return EXIT_OK
 
 
@@ -309,9 +309,9 @@ _SUITE_TEMPLATE = """\
 suite: {name}
 description: Functional tests proving {name} works as documented.
 
-# SkillCert runs each case in an isolated sandbox: a temporary copy of this
+# SkillAttest runs each case in an isolated sandbox: a temporary copy of this
 # skill directory. The original files are never modified.
-# Docs: https://github.com/SaqibMehdi123/skillcert/blob/main/docs/TEST_SUITE_SPEC.md
+# Docs: https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/TEST_SUITE_SPEC.md
 
 cases:
   - name: smoke test - replace with a real check
@@ -331,7 +331,7 @@ cases:
   #       out.txt:
   #         contains: expected content
   #
-  # - name: judged by an LLM (set SKILLCERT_LLM_API_KEY to enable)
+  # - name: judged by an LLM (set SKILLATTEST_LLM_API_KEY to enable)
   #   run: {run_placeholder}
   #   expect:
   #     judge:
@@ -349,7 +349,7 @@ def _cmd_init(args) -> int:
             file=sys.stderr,
         )
         return EXIT_ERROR
-    suite_path = skill_dir / "skillcert.yaml"
+    suite_path = skill_dir / "skillattest.yaml"
     if suite_path.exists() and not args.force:
         print(f"error: {suite_path} already exists (use --force to overwrite)", file=sys.stderr)
         return EXIT_ERROR
@@ -374,7 +374,7 @@ def _cmd_init(args) -> int:
         encoding="utf-8",
     )
     print(f"created {suite_path}")
-    print("next: skillcert test " + str(skill_dir))
+    print("next: skillattest test " + str(skill_dir))
     return EXIT_OK
 
 
@@ -413,7 +413,7 @@ def main(argv: list[str] | None = None) -> int:
         os.environ["NO_COLOR"] = "1"
     try:
         return _COMMANDS[args.command](args)
-    except SkillCertError as exc:
+    except SkillAttestError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
     except KeyboardInterrupt:  # pragma: no cover

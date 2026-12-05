@@ -1,4 +1,4 @@
-name: 'SkillCert Certify'
+name: 'SkillAttest Certify'
 description: >-
   Security-scan, sandbox-test and certify AI agent skills (SKILL.md, Vercel
   skills, Claude plugins, MCP configs, generic packages). Produces an Ed25519
@@ -84,14 +84,14 @@ runs:
       with:
         python-version: '3.12'
 
-    - name: Install SkillCert
+    - name: Install SkillAttest
       shell: bash
       env:
         SC_ACTION_PATH: ${{ github.action_path }}
       run: |
         python -m pip install --quiet --upgrade pip
         python -m pip install --quiet "$SC_ACTION_PATH"
-        skillcert --version
+        skillattest --version
 
     - name: Certify skills
       id: certify
@@ -107,15 +107,15 @@ runs:
         SC_VALIDITY_DAYS: ${{ inputs.validity-days }}
         SC_ISSUER_NAME: ${{ inputs.issuer-name }}
         SC_UNSIGNED: ${{ inputs.unsigned }}
-        # Signing: set SKILLCERT_SIGNING_KEY in the *calling step's* env to the
+        # Signing: set SKILLATTEST_SIGNING_KEY in the *calling step's* env to the
         # base64 of your Ed25519 private key (e.g. from a repository secret);
         # the variable is inherited by these steps automatically:
         #   env:
-        #     SKILLCERT_SIGNING_KEY: ${{ secrets.SKILLCERT_SIGNING_KEY }}
+        #     SKILLATTEST_SIGNING_KEY: ${{ secrets.SKILLATTEST_SIGNING_KEY }}
       run: |
         set -uo pipefail
         cd "$GITHUB_WORKSPACE"
-        OUT_DIR="$GITHUB_WORKSPACE/.skillcert-artifacts"
+        OUT_DIR="$GITHUB_WORKSPACE/.skillattest-artifacts"
         mkdir -p "$OUT_DIR"
         ISSUER="${SC_ISSUER_NAME:-$GITHUB_REPOSITORY}"
 
@@ -136,25 +136,25 @@ runs:
 
         if [ "$SC_UNSIGNED" = "true" ]; then
           ARGS+=(--unsigned)
-        elif [ -n "${SKILLCERT_SIGNING_KEY:-}" ]; then
+        elif [ -n "${SKILLATTEST_SIGNING_KEY:-}" ]; then
           KEY_FILE="$(mktemp)"
-          printf '%s' "$SKILLCERT_SIGNING_KEY" | base64 -d > "$KEY_FILE"
+          printf '%s' "$SKILLATTEST_SIGNING_KEY" | base64 -d > "$KEY_FILE"
           chmod 600 "$KEY_FILE"
           ARGS+=(--key "$KEY_FILE")
         else
           ARGS+=(--unsigned)
-          echo "::notice title=SkillCert::No SKILLCERT_SIGNING_KEY set - issuing an unsigned certificate. Set it to the base64 of your Ed25519 private key to sign."
+          echo "::notice title=SkillAttest::No SKILLATTEST_SIGNING_KEY set - issuing an unsigned certificate. Set it to the base64 of your Ed25519 private key to sign."
         fi
 
         JSON_OUT="$OUT_DIR/certify-output.json"
         rc=0
-        skillcert "${ARGS[@]}" > "$JSON_OUT" || rc=$?
+        skillattest "${ARGS[@]}" > "$JSON_OUT" || rc=$?
 
         # Publish outputs (best effort - the JSON may be absent on rc=2).
         {
           echo "out-dir=$OUT_DIR"
-          echo "certificate=$OUT_DIR/skillcert.cert.json"
-          echo "badge=$OUT_DIR/skillcert-badge.svg"
+          echo "certificate=$OUT_DIR/skillattest.cert.json"
+          echo "badge=$OUT_DIR/skillattest-badge.svg"
           if [ -f "$OUT_DIR/scan.sarif" ]; then echo "sarif=$OUT_DIR/scan.sarif"; else echo "sarif="; fi
         } >> "$GITHUB_OUTPUT"
         OUTS="$(python3 - "$JSON_OUT" <<'PY'
@@ -173,11 +173,11 @@ runs:
         SCORE="$(printf '%s\n' "$OUTS" | sed -n 's/^score=//p')"
 
         if [ "$rc" -eq 0 ]; then
-          echo "::notice title=SkillCert::Certified - grade $GRADE (score $SCORE)"
+          echo "::notice title=SkillAttest::Certified - grade $GRADE (score $SCORE)"
         elif [ "$rc" -eq 1 ]; then
-          echo "::error title=SkillCert::Certification failed (negative result) - see the uploaded report artifact"
+          echo "::error title=SkillAttest::Certification failed (negative result) - see the uploaded report artifact"
         else
-          echo "::error title=SkillCert::Operational error (exit $rc) - check the step log"
+          echo "::error title=SkillAttest::Operational error (exit $rc) - check the step log"
         fi
         exit "$rc"
 
@@ -185,7 +185,7 @@ runs:
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: skillcert-certificate
+        name: skillattest-certificate
         path: ${{ steps.certify.outputs.out-dir }}
         if-no-files-found: ignore
 

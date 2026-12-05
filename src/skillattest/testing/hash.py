@@ -5,14 +5,14 @@ Two hash algorithms live here:
 ``vercel_computed_hash``
     A byte-exact implementation of the algorithm the Vercel ``skills`` CLI
     documents for ``skills-lock.json`` (v2) ``computedHash`` values - including
-    its published test vectors - so SkillCert certificates can be cross-checked
+    its published test vectors - so SkillAttest certificates can be cross-checked
     against lock files in the ``.agents`` ecosystem.
 
 ``canonical_tree_hash``
-    SkillCert's own hash used inside certificates. Same streaming construction
+    SkillAttest's own hash used inside certificates. Same streaming construction
     (path + NUL + length + NUL + content, sorted by path bytes), but it covers
     every file of the unit (with Vercel's exclusions plus ``node_modules`` and
-    ``.skillcert``) and normalizes CRLF so a certificate survives checkouts on
+    ``.skillattest``) and normalizes CRLF so a certificate survives checkouts on
     different platforms.
 """
 
@@ -27,8 +27,8 @@ __all__ = ["VERCEL_EXCLUDED_DIRS", "canonical_tree_hash", "vercel_computed_hash"
 #: Exclusions mandated by the Vercel skills lock-file specification.
 VERCEL_EXCLUDED_DIRS = frozenset({".git", "__pycache__", "__pypackages__"})
 
-#: Additional exclusions for SkillCert's canonical hash.
-_CANONICAL_EXTRA_EXCLUDED = frozenset({"node_modules", ".skillcert", ".venv", ".pytest_cache"})
+#: Additional exclusions for SkillAttest's canonical hash.
+_CANONICAL_EXTRA_EXCLUDED = frozenset({"node_modules", ".skillattest", ".venv", ".pytest_cache"})
 
 
 def _iter_files(
@@ -124,7 +124,7 @@ def vercel_computed_hash(skill_dir: str | os.PathLike[str]) -> str:
 
 
 def canonical_tree_hash(unit_dir: str | os.PathLike[str]) -> str:
-    """Compute SkillCert's canonical content hash for a skill directory."""
+    """Compute SkillAttest's canonical content hash for a skill directory."""
     root = Path(unit_dir)
     if not root.is_dir():
         raise ValueError(f"not a directory: {root}")

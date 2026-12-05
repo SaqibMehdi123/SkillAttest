@@ -1,10 +1,10 @@
 # Security policy
 
-This document explains what SkillCert defends against, how, and — just as important — what it does **not** defend against. A trust tool that overstates its guarantees is worse than no tool.
+This document explains what SkillAttest defends against, how, and — just as important — what it does **not** defend against. A trust tool that overstates its guarantees is worse than no tool.
 
 ## Threat model
 
-A "skill" is attacker-controlled text and code that runs with the privileges of the agent and its user. The attacks SkillCert is designed to catch, mapped to its rule packs:
+A "skill" is attacker-controlled text and code that runs with the privileges of the agent and its user. The attacks SkillAttest is designed to catch, mapped to its rule packs:
 
 | Attack | Example | Detection |
 | --- | --- | --- |
@@ -42,17 +42,17 @@ The functional-test sandbox (see [ARCHITECTURE.md](ARCHITECTURE.md) for the full
 ## Certificate security
 
 - **Algorithm:** Ed25519 (RFC 8032) via the `cryptography` package; signatures over the canonical JSON encoding of the payload.
-- **Key material:** private keys are PKCS#8 PEM with mode `0600`, default `~/.skillcert/skillcert.key`. Keys are never written into artifacts, reports or certificates; only the **public** key and its SHA-256 fingerprint are embedded.
+- **Key material:** private keys are PKCS#8 PEM with mode `0600`, default `~/.skillattest/skillattest.key`. Keys are never written into artifacts, reports or certificates; only the **public** key and its SHA-256 fingerprint are embedded.
 - **Verification model:** self-contained by default (embedded public key); `verify --pubkey <key>` pins a trusted issuer — recommended for marketplaces and agents verifying third-party certificates. Verify also checks expiry and, given a skill path, the content hash (post-certification modification ⇒ warning + exit 1).
 - **Unsigned certificates** (`--unsigned`) are explicitly marked `signature: null` and always fail verification — they are for local experimentation and CI smoke runs, never for publication.
 - **Suppressions are transparent:** `--suppress` removes findings but the waived rule ids are recorded in the certificate payload (`policy.suppressed_rules`).
 
-## What SkillCert does not protect against
+## What SkillAttest does not protect against
 
 - **Novel attacks** not covered by the current rule set (please report missed samples — see below).
 - **Semantic maliciousness** that only shows at runtime against live systems — functional suites catch behavior the author chose to test; they cannot prove intent.
 - **Compromise of the signing key** — protect your private key; rotate with a new keypair and re-certify if you suspect leakage.
-- **Compromise of the hosting agent** — SkillCert certifies skills, not the runtime.
+- **Compromise of the hosting agent** — SkillAttest certifies skills, not the runtime.
 - **LLM judge bias** — the optional judge scores against your stated criterion; its verdicts are advisory inputs to grading, recorded in the certificate (`evaluation.mode`), never silent.
 
 ## Severity definitions
@@ -67,5 +67,5 @@ The functional-test sandbox (see [ARCHITECTURE.md](ARCHITECTURE.md) for the full
 
 ## Reporting a vulnerability or a missed attack
 
-- **SkillCert bugs (including scanner bypasses):** please open a private security advisory via the GitHub *Security* tab on `SaqibMehdi123/SkillCert`, or an issue if not sensitive. Include the sample skill or pattern; we use real samples as regression fixtures.
+- **SkillAttest bugs (including scanner bypasses):** please open a private security advisory via the GitHub *Security* tab on `SaqibMehdi123/SkillAttest`, or an issue if not sensitive. Include the sample skill or pattern; we use real samples as regression fixtures.
 - **False positives:** open an issue with the finding id, file and evidence.

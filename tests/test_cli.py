@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from skillcert.cert.signer import generate_keypair
-from skillcert.cli import main
+from skillattest.cert.signer import generate_keypair
+from skillattest.cli import main
 
 
 @pytest.fixture(scope="module")
@@ -26,7 +26,7 @@ class TestGlobalBehaviour:
         with pytest.raises(SystemExit) as exc:
             run("--version")
         assert exc.value.code == 0
-        assert "skillcert" in capsys.readouterr().out
+        assert "skillattest" in capsys.readouterr().out
 
     def test_no_command_prints_help(self, capsys):
         assert run() == 2
@@ -116,8 +116,8 @@ class TestCertifyCommand:
             "--out", str(out), "--issuer-name", "CLI Test", "--no-color",
         )
         assert rc == 0
-        assert (out / "skillcert.cert.json").is_file()
-        assert (out / "skillcert-badge.svg").is_file()
+        assert (out / "skillattest.cert.json").is_file()
+        assert (out / "skillattest-badge.svg").is_file()
         assert (out / "report.md").is_file()
         assert (out / "scan.sarif").is_file()
 
@@ -138,7 +138,7 @@ class TestCertifyCommand:
             "--out", str(tmp_path / "out"), "--no-color",
         )
         assert rc == 1
-        cert = json.loads((tmp_path / "out" / "skillcert.cert.json").read_text())
+        cert = json.loads((tmp_path / "out" / "skillattest.cert.json").read_text())
         assert cert["payload"]["grade"] == "F"
 
     def test_certify_failing_tests_exit_1(self, fixtures, key_path, tmp_path):
@@ -151,7 +151,7 @@ class TestCertifyCommand:
     def test_certify_unsigned(self, valid_skill, tmp_path):
         rc = run("certify", str(valid_skill), "--unsigned", "--out", str(tmp_path / "out"))
         assert rc == 0
-        assert json.loads((tmp_path / "out" / "skillcert.cert.json").read_text())["signature"] is None
+        assert json.loads((tmp_path / "out" / "skillattest.cert.json").read_text())["signature"] is None
 
     def test_certify_without_key_exit_2(self, valid_skill, tmp_path, monkeypatch):
         monkeypatch.setenv("HOME", str(tmp_path))  # no default key exists
@@ -172,7 +172,7 @@ class TestVerifyCommand:
         out = tmp_path / "cert"
         rc = run("certify", str(skill), "--key", key_path, "--out", str(out), *extra)
         assert rc in (0, 1)
-        return out / "skillcert.cert.json"
+        return out / "skillattest.cert.json"
 
     def test_verify_ok(self, valid_skill, key_path, tmp_path):
         cert = self._certify(valid_skill, key_path, tmp_path)
@@ -228,21 +228,21 @@ class TestVerifyCommand:
             "--out", str(out), "--validity-days", "-10",
         )
         assert rc == 0
-        cert = out / "skillcert.cert.json"
+        cert = out / "skillattest.cert.json"
         assert run("verify", str(cert), "--no-color") == 1
 
     def test_verify_expired_with_flag_skip_ok(self, valid_skill, key_path, tmp_path):
         out = tmp_path / "expired"
         run("certify", str(valid_skill), "--key", key_path, "--out", str(out), "--validity-days", "-10")
-        assert run("verify", str(out / "skillcert.cert.json"), "--no-expiry-check") == 0
+        assert run("verify", str(out / "skillattest.cert.json"), "--no-expiry-check") == 0
 
 
 class TestKeygenCommand:
     def test_keygen_creates_keypair(self, tmp_path):
         out_dir = tmp_path / "keys"
         assert run("keygen", "--out-dir", str(out_dir)) == 0
-        assert (out_dir / "skillcert.key").is_file()
-        assert (out_dir / "skillcert.pub").is_file()
+        assert (out_dir / "skillattest.key").is_file()
+        assert (out_dir / "skillattest.pub").is_file()
 
     def test_keygen_refuses_overwrite(self, tmp_path):
         out_dir = tmp_path / "keys"
@@ -261,9 +261,9 @@ class TestInitCommand:
 
         skill = tmp_path / "copied-skill"
         shutil.copytree(fixtures / "text-reverser", skill)
-        (skill / "skillcert.yaml").unlink()  # start without a suite
+        (skill / "skillattest.yaml").unlink()  # start without a suite
         assert run("init", str(skill)) == 0
-        suite = skill / "skillcert.yaml"
+        suite = skill / "skillattest.yaml"
         assert suite.is_file()
         assert "smoke test" in suite.read_text()
 
@@ -272,9 +272,9 @@ class TestInitCommand:
 
         skill = tmp_path / "copied-skill"
         shutil.copytree(fixtures / "text-reverser", skill)
-        (skill / "skillcert.yaml").unlink()
+        (skill / "skillattest.yaml").unlink()
         run("init", str(skill))
-        text = (skill / "skillcert.yaml").read_text()
+        text = (skill / "skillattest.yaml").read_text()
         assert "python3 scripts/reverse.py --help" in text
 
     def test_init_refuses_overwrite(self, fixtures):

@@ -1,6 +1,6 @@
-"""SkillCert: CI and trust layer for AI agent skills.
+"""SkillAttest: CI and trust layer for AI agent skills.
 
-SkillCert answers two questions about any agent skill:
+SkillAttest answers two questions about any agent skill:
 
 1. Does it work?  -- sandboxed functional testing with deterministic
    expectations and an optional pluggable LLM-as-judge.
@@ -14,6 +14,6 @@ skills, OpenClaw / ClawHub, Claude Code plugins, MCP server configs, or any
 generic package.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = ["__version__"]

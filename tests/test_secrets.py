@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import base64
 
-from skillcert.security.rules import ScanContext
-from skillcert.security.rules.secrets import ExposedCredentialRule, SensitiveFileRule
+from skillattest.security.rules import ScanContext
+from skillattest.security.rules.secrets import ExposedCredentialRule, SensitiveFileRule
 from tests.attack_strings import (
     ANTHROPIC_KEY,
     AWS_ACCESS_KEY_ID,

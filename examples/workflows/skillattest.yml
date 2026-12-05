@@ -1,19 +1,19 @@
 # Example: certify an agent skill on every push and pull request.
 #
-# Copy this file to .github/workflows/skillcert.yml in the repository that
+# Copy this file to .github/workflows/skillattest.yml in the repository that
 # contains your skill, then generate a signing key and store it as a secret:
 #
-#   skillcert keygen                          # writes ~/.skillcert/skillcert.{key,pub}
-#   base64 -w0 ~/.skillcert/skillcert.key     # copy the output
+#   skillattest keygen                          # writes ~/.skillattest/skillattest.{key,pub}
+#   base64 -w0 ~/.skillattest/skillattest.key     # copy the output
 #   # GitHub: Settings -> Secrets and variables -> Actions -> New repository secret
-#   #   Name:  SKILLCERT_SIGNING_KEY
+#   #   Name:  SKILLATTEST_SIGNING_KEY
 #   #   Value: <base64 output>
 #
 # Without the secret the workflow still runs, but the certificate is issued
 # unsigned (verify will report it as unverified). Keep the private key offline;
 # only the public key needs to be shared (for example in SKILL_PUBKEYS.md).
 
-name: SkillCert
+name: SkillAttest
 
 on:
   push:
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Certify skills
-        uses: SaqibMehdi123/SkillCert@main    # or pin a tag: @v0.1.0
+        uses: SaqibMehdi123/SkillAttest@main    # or pin a tag: @v0.2.0
         with:
           path: .                             # skill dir, collection, or MCP config
           fail-on: high                       # fail the build on HIGH/CRITICAL findings
@@ -42,15 +42,15 @@ jobs:
           issuer-name: ''                     # defaults to the repository name
           upload-sarif: 'true'
         env:
-          SKILLCERT_SIGNING_KEY: ${{ secrets.SKILLCERT_SIGNING_KEY }}
+          SKILLATTEST_SIGNING_KEY: ${{ secrets.SKILLATTEST_SIGNING_KEY }}
 
       # The badge and report are also uploaded as workflow artifacts; this step
       # additionally publishes the badge to GitHub Pages-like branch 'badges'
-      # (optional - remove if you commit .skillcert/ to the repo instead).
+      # (optional - remove if you commit .skillattest/ to the repo instead).
       - name: Summarise
         if: always()
         run: |
-          echo "### SkillCert result" >> "$GITHUB_STEP_SUMMARY"
+          echo "### SkillAttest result" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          cat .skillcert-artifacts/certify-output.json >> "$GITHUB_STEP_SUMMARY" || true
+          cat .skillattest-artifacts/certify-output.json >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"

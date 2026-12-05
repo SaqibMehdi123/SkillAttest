@@ -1,6 +1,6 @@
 """Functional test suites for skills: model and loader.
 
-A test suite is a ``skillcert.yaml`` (or ``.json``) file that lives next to
+A test suite is a ``skillattest.yaml`` (or ``.json``) file that lives next to
 the SKILL.md of a skill (or in its ``tests/`` folder). It describes concrete
 commands to run inside a sandbox and deterministic expectations about exit
 code, output and produced files, plus optional LLM-judge criteria::
@@ -51,12 +51,12 @@ __all__ = [
 ]
 
 SUITE_LOCATIONS: tuple[str, ...] = (
-    "skillcert.yaml",
-    "skillcert.yml",
-    "skillcert.json",
-    "tests/skillcert.yaml",
-    "tests/skillcert.yml",
-    "tests/skillcert.json",
+    "skillattest.yaml",
+    "skillattest.yml",
+    "skillattest.json",
+    "tests/skillattest.yaml",
+    "tests/skillattest.yml",
+    "tests/skillattest.json",
 )
 
 

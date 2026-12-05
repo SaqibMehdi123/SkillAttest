@@ -133,11 +133,11 @@ def scan_units(
                         rule_id="ST-INTERNAL-000",
                         severity=Severity.INFO,
                         title="Rule execution error",
-                        description=f"Rule {rule.id} raised {type(exc).__name__}: {exc}. This is a SkillCert bug, not a skill finding.",
+                        description=f"Rule {rule.id} raised {type(exc).__name__}: {exc}. This is a SkillAttest bug, not a skill finding.",
                         file="",
                         line=None,
                         evidence="",
-                        remediation="Please report it at https://github.com/SaqibMehdi123/skillcert/issues.",
+                        remediation="Please report it at https://github.com/SaqibMehdi123/SkillAttest/issues.",
                     )
                 )
         unit_scan.findings.sort(key=lambda f: (-f.severity, f.file, f.line or 0))

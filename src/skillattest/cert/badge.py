@@ -6,7 +6,7 @@ from xml.sax.saxutils import escape
 
 __all__ = ["render_badge", "render_badge_from_certificate"]
 
-_LABEL = "SkillCert"
+_LABEL = "SkillAttest"
 
 
 def _esc(text: str) -> str:
@@ -65,7 +65,7 @@ def render_badge(
     value_width = round(len(value) * _CHAR_WIDTH + 2 * _PADDING)
     total = label_width + value_width
 
-    title = f"SkillCert {value}"
+    title = f"SkillAttest {value}"
     if cert_digest:
         title += f" - certificate {cert_digest[:12]}"
 

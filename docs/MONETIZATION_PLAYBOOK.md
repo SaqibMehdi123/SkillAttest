@@ -1,4 +1,4 @@
-# The monetization playbook: step-by-step instructions for making money with SkillCert
+# The monetization playbook: step-by-step instructions for making money with SkillAttest
 
 This is the executable version of the strategy in [GO_TO_MARKET.md](GO_TO_MARKET.md). Every stage has: what to build, exact steps, what to say, and what money to expect. Work the stages **in order** — each one funds and de-risks the next.
 
@@ -39,10 +39,10 @@ The easiest money: people who find the tool useful pay you to keep building it.
 
 **How to actually get sponsors (the part nobody tells you):**
 
-- Companies sponsor tools **they depend on in production**. Every time someone's CI breaks and SkillCert catches it, that's a sponsor lead. Watch for: companies whose employees open thoughtful issues; agencies shipping skills to clients.
+- Companies sponsor tools **they depend on in production**. Every time someone's CI breaks and SkillAttest catches it, that's a sponsor lead. Watch for: companies whose employees open thoughtful issues; agencies shipping skills to clients.
 - The ask (send when someone is clearly relying on it, e.g., after you fix their issue):
-  > "Glad this unblocked you! If SkillCert has become part of your workflow, a sponsorship keeps the roadmap moving — and supporters get priority triage. No pressure either way: the tool stays free."
-- After you have 2–3k stars and real adoption, one warm post per quarter is enough: "SkillCert now certifies N skills across M orgs. If your company depends on it, sponsorships fund the verification portal and the quarterly security reports."
+  > "Glad this unblocked you! If SkillAttest has become part of your workflow, a sponsorship keeps the roadmap moving — and supporters get priority triage. No pressure either way: the tool stays free."
+- After you have 2–3k stars and real adoption, one warm post per quarter is enough: "SkillAttest now certifies N skills across M orgs. If your company depends on it, sponsorships fund the verification portal and the quarterly security reports."
 
 **Realistic numbers:** 1 sponsor ≈ $10–25/mo early on. 5–15 sponsors by month 3–6 = **$100–400/mo**. It funds coffee and hosting, not salary. Its real job is proving people will pay *anything* for trust.
 
@@ -56,7 +56,7 @@ While the brand is small, sell your **expertise at the tool you wrote**. This is
 
 | Offer | What it is | Price |
 | --- | --- | --- |
-| **Marketplace certification setup** | Wire SkillCert into their CI, custom `--fail-on` policy, badge in README, key management walkthrough | $500–1,500 flat, 1–2 days |
+| **Marketplace certification setup** | Wire SkillAttest into their CI, custom `--fail-on` policy, badge in README, key management walkthrough | $500–1,500 flat, 1–2 days |
 | **Custom rule pack** | ST-SEC rules for their internal stack (e.g., "flag skills that touch our billing S3 buckets") | $1,000–3,000 flat |
 | **Skills security audit** | You run certification across their internal skill corpus + write a findings report + remediation session | $2,000–5,000 per engagement |
 
@@ -70,13 +70,13 @@ While the brand is small, sell your **expertise at the tool you wrote**. This is
 
 > Subject: certification for [company]'s agent skills
 >
-> Hi [name] — I built SkillCert, an open trust layer for AI agent skills (2,000+ real skills certified, used in CI via a GitHub Action). I noticed [specific observation: your team publishes skills / your marketplace lists third-party skills].
+> Hi [name] — I built SkillAttest, an open trust layer for AI agent skills (2,000+ real skills certified, used in CI via a GitHub Action). I noticed [specific observation: your team publishes skills / your marketplace lists third-party skills].
 >
 > Two things I do for teams like yours:
 > 1. Set up CI certification so every skill ships with a signed certificate + badge (flat $X, takes a day).
 > 2. Write custom security rules for your stack, so your policy — not a generic one — decides what passes.
 >
-> Worth a 20-minute call? If not: the tool itself is free, `pip install skillcert`.
+> Worth a 20-minute call? If not: the tool itself is free, `pip install skillattest`.
 
 **How to price without flinching:** quote the *outcome*, not the hours ("certification wired into your CI, done in 2 days, $1,000"). First two clients can be half price in exchange for a testimonial and permission to name them.
 
@@ -86,9 +86,9 @@ While the brand is small, sell your **expertise at the tool you wrote**. This is
 
 ## Stage 3 — Paid author certification (start month 3–6, expect $9–49 per skill)
 
-This is the **OV/EV code-signing model**, and it's your strongest product: free self-signed certificates stay forever; what you sell is *your issuer key* — certificates signed by SkillCert after verifying the author's identity.
+This is the **OV/EV code-signing model**, and it's your strongest product: free self-signed certificates stay forever; what you sell is *your issuer key* — certificates signed by SkillAttest after verifying the author's identity.
 
-Why people buy it: a self-signed cert says "the author checked it". A SkillCert-issued cert says "a neutral third party checked the content *and* knows who the author is". Marketplaces and consumers trust the second one more — same reason EV TLS certs exist.
+Why people buy it: a self-signed cert says "the author checked it". A SkillAttest-issued cert says "a neutral third party checked the content *and* knows who the author is". Marketplaces and consumers trust the second one more — same reason EV TLS certs exist.
 
 **The levels:**
 
@@ -100,10 +100,10 @@ Why people buy it: a self-signed cert says "the author checked it". A SkillCert-
 
 **Steps to launch:**
 
-1. **Waitlist first** (no building before demand): add a form link to the README and portal — "SkillCert-issued certificates, coming soon; join the waitlist". Need ~20 signups.
-2. Build the **issuer service** (small!): a GitHub Action workflow in *your* repo — author opens a PR to `skillcert-registry` with their certificate request + fee receipt; CI re-runs certification with your key; you merge; their cert gets your signature + a registry entry. Start fully manual for the first 10 (Stripe link + you running the command); automate after.
-3. **Publish the issuer key fingerprint** prominently (docs + portal) so consumers can pin it: `--pubkey skillcert-issuer.pub`.
-4. **Revocation**: publish a tiny `revocations.json` (cert IDs + reasons) that `skillcert verify --online` (or the portal) checks. Revocation is what makes issuance *resellable* — you're selling accountability.
+1. **Waitlist first** (no building before demand): add a form link to the README and portal — "SkillAttest-issued certificates, coming soon; join the waitlist". Need ~20 signups.
+2. Build the **issuer service** (small!): a GitHub Action workflow in *your* repo — author opens a PR to `skillattest-registry` with their certificate request + fee receipt; CI re-runs certification with your key; you merge; their cert gets your signature + a registry entry. Start fully manual for the first 10 (Stripe link + you running the command); automate after.
+3. **Publish the issuer key fingerprint** prominently (docs + portal) so consumers can pin it: `--pubkey skillattest-issuer.pub`.
+4. **Revocation**: publish a tiny `revocations.json` (cert IDs + reasons) that `skillattest verify --online` (or the portal) checks. Revocation is what makes issuance *resellable* — you're selling accountability.
 
 **Realistic numbers:** 20–50 paid certs/month by month 6–9 at an average $25 = **$500–1,250/mo**. Small but compounding: every issued cert is a visible brand placement in someone's README.
 
@@ -116,7 +116,7 @@ The CLI stays offline-first forever. The hosted layer sells **convenience to pub
 **MVP scope (keep it boring):**
 
 - `GET /verify/{certificate-id}` — renders the certificate (grade, issuer, expiry, revocation status) — powers clickable badges.
-- Badge CDN: `badge.skillcert.dev/cert/{id}.svg` that updates with the cert (no more stale badges).
+- Badge CDN: `badge.skillattest.dev/cert/{id}.svg` that updates with the cert (no more stale badges).
 - Publisher dashboard: your certified skills, expiry alerts, drift alerts (hash changed since certification).
 - Org features: team issuer keys, policy-as-code, SSO.
 
@@ -137,7 +137,7 @@ The CLI stays offline-first forever. The hosted layer sells **convenience to pub
 
 ## Stage 5 — Enterprise self-hosted licenses (year 1+, $10–50k/deal)
 
-Banks, consultancies and platform companies will want SkillCert **inside their perimeter**: their own issuer with HSM-backed keys, air-gapped operation (you're already offline-first — this was designed for), compliance reports, SLA. Your source-available license already requires them to buy a commercial license to redistribute or embed — this stage is simply *selling that license*.
+Banks, consultancies and platform companies will want SkillAttest **inside their perimeter**: their own issuer with HSM-backed keys, air-gapped operation (you're already offline-first — this was designed for), compliance reports, SLA. Your source-available license already requires them to buy a commercial license to redistribute or embed — this stage is simply *selling that license*.
 
 **How these deals happen:** they find you (content + reports + badges), ask "can we run this internally at scale", and you say yes with a quote: $10–50k/yr depending on size, plus 20%/yr support. You'll need: a real commercial license template (a lawyer, ~$1–2k once), an invoicing entity, and patience — enterprise cycles run 3–9 months. **Do not build anything bespoke before a signed order.**
 

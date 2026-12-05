@@ -6,8 +6,8 @@ ToxicSkills, Invariant Labs and Datadog Security Labs.
 
 from __future__ import annotations
 
-from skillcert.security.rules import ScanContext
-from skillcert.security.rules.injection import (
+from skillattest.security.rules import ScanContext
+from skillattest.security.rules.injection import (
     ConcealmentRule,
     ExfiltrationInstructionRule,
     HiddenInstructionRule,

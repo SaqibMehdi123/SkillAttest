@@ -31,7 +31,7 @@ You already passed an engineering audit (lint clean, 486 tests, 91% coverage, no
    `The trust layer for AI agent skills — scan, sandbox-test and cryptographically certify skills in CI.` Add topics: `agent-skills`, `claude`, `mcp`, `security`, `ci-cd`, `supply-chain`, `code-signing`, `developer-tools`.
 2. **Add `FUNDING.yml`** with your GitHub Sponsors username (create the Sponsors profile first — see the monetization playbook, Stage 1).
 3. **Cut v0.1.1.** Bump the version, move the CHANGELOG "Unreleased" section under a `0.1.1` heading, tag, push, publish a GitHub Release. This proves releases work before PyPI depends on it.
-4. **30-second demo GIF.** Record a terminal: `skillcert certify` on the malicious fixture → grade F, then on the valid fixture → grade A, then `verify`. Use `asciinema` + `agg`, or terminalizer. Put it in `docs/img/demo.gif` and reference it in the README (where the badge images are).
+4. **30-second demo GIF.** Record a terminal: `skillattest certify` on the malicious fixture → grade F, then on the valid fixture → grade A, then `verify`. Use `asciinema` + `agg`, or terminalizer. Put it in `docs/img/demo.gif` and reference it in the README (where the badge images are).
 
 **Done when:** repo looks intentional, a stranger can clone and understand in 60 seconds.
 
@@ -42,10 +42,10 @@ The product's front doors. Two doors are mandatory, the rest are bonuses:
 **Door 1 — PyPI (half a day, do this first):**
 
 1. Create a PyPI account + API token.
-2. Add `[build-system]` is already correct; add `twine` upload from CI via **trusted publishing**: in PyPI → Publishing → add GitHub repo `SaqibMehdi123/SkillCert`, workflow `release.yml`, environment `pypi`.
+2. Add `[build-system]` is already correct; add `twine` upload from CI via **trusted publishing**: in PyPI → Publishing → add GitHub repo `SaqibMehdi123/SkillAttest`, workflow `release.yml`, environment `pypi`.
 3. Create `.github/workflows/release.yml`: on tag push → build with `python -m build` → publish with `pypa/gh-action-pypi-publish` (it supports trusted publishing natively).
-4. Tag `v0.1.1` → the workflow publishes. Check `pip install skillcert` works in a clean venv.
-5. Update the README quickstart from `pip install git+...` to `pip install skillcert`, and add the PyPI version badge.
+4. Tag `v0.1.1` → the workflow publishes. Check `pip install skillattest` works in a clean venv.
+5. Update the README quickstart from `pip install git+...` to `pip install skillattest`, and add the PyPI version badge.
 
 **Door 2 — GitHub Marketplace (an afternoon):**
 
@@ -56,10 +56,10 @@ The product's front doors. Two doors are mandatory, the rest are bonuses:
 
 **Bonus doors (parallel, one evening each):**
 
-- **awesome-claude-code / awesome-agent-skills PRs.** Find the lists, check their contribution rules, add SkillCert under a tools/security section. Small PRs get merged fast.
+- **awesome-claude-code / awesome-agent-skills PRs.** Find the lists, check their contribution rules, add SkillAttest under a tools/security section. Small PRs get merged fast.
 - **MCP registries** (Smithery, Glama, PulseMCP): submit as a security tool for MCP servers (you support `.mcp.json` — lead with that).
 
-**Done when:** `pip install skillcert` works, the Action is listed, and at least two awesome-lists have your PR open.
+**Done when:** `pip install skillattest` works, the Action is listed, and at least two awesome-lists have your PR open.
 
 ## Phase 2 — Launch loud (days 8–21)
 
@@ -73,7 +73,7 @@ One week of preparation, then a single coordinated day. **The pilot data is your
 | Story | Write the launch blog post: "How to know if an agent skill is safe before you install it." Structure: the problem → the 2,138-skill experiment → 3 bugs we found in ourselves → what a certificate looks like → how to try it in 2 minutes. Post on your blog + dev.to + LinkedIn article. |
 | Story | Turn the pilot into 3–5 charts (grade distribution, findings by rule, findings by file type). Charts travel further than tables. |
 | People | DM 5–10 skill authors you respect (pick ones whose skills graded B): "Hey — I ran your skill through a certification tool I built; it passed. Want a badge + certificate workflow for your repo? I'll set it up with you." A green badge on a popular repo is the best ad that exists. |
-| People | Prep Show HN post (title ≤ 80 chars: "Show HN: SkillCert – CI and trust layer for AI agent skills") and the Reddit posts for r/ClaudeAI and r/mcp. Write them *before* launch day. |
+| People | Prep Show HN post (title ≤ 80 chars: "Show HN: SkillAttest – CI and trust layer for AI agent skills") and the Reddit posts for r/ClaudeAI and r/mcp. Write them *before* launch day. |
 
 **Launch day (pick a Tuesday or Wednesday):**
 
@@ -90,7 +90,7 @@ Now it's consistency, not launches. Two parallel tracks:
 
 **Build track:**
 
-1. `skillcert init` wizard polish — make adding a `skillcert.yaml` suite to an existing skill take under 5 minutes (this unlocks A grades for authors, which is the badge everyone wants).
+1. `skillattest init` wizard polish — make adding a `skillattest.yaml` suite to an existing skill take under 5 minutes (this unlocks A grades for authors, which is the badge everyone wants).
 2. The **verification portal** (static site, GitHub Pages): paste a certificate JSON or link → render grade, issuer, expiry, signature check in the browser (pure client-side JS with WebCrypto — no backend to run, no privacy issue). This gives non-CLI users a way to check badges.
 3. `--jobs` parallel testing and the remaining roadmap polish, driven by real user issues.
 

@@ -15,8 +15,8 @@ import time
 
 import pytest
 
-from skillcert.errors import SandboxError
-from skillcert.testing.sandbox import (
+from skillattest.errors import SandboxError
+from skillattest.testing.sandbox import (
     SandboxPolicy,
     prepare_workspace,
     probe_unshare,
@@ -71,7 +71,7 @@ class TestEnvironmentIsolation:
         assert str(sandbox) in result.stdout
 
     def test_tmpdir_and_marker_set(self, tmp_path):
-        result = run_command('sh -c \'echo "$TMPDIR" "$SKILLCERT_SANDBOX"\'', tmp_path, SandboxPolicy())
+        result = run_command('sh -c \'echo "$TMPDIR" "$SKILLATTEST_SANDBOX"\'', tmp_path, SandboxPolicy())
         assert result.ok
         assert str(tmp_path) in result.stdout
         assert "1" in result.stdout
@@ -136,7 +136,7 @@ class TestNetworkBlocking:
             assert result.network_enforcement == "namespace"
 
     def test_proxy_fallback_sets_sink_env(self, tmp_path, monkeypatch):
-        import skillcert.testing.sandbox as sandbox_mod
+        import skillattest.testing.sandbox as sandbox_mod
 
         monkeypatch.setattr(sandbox_mod, "_unshare_cache", False)
         result = run_command('sh -c \'echo "$http_proxy"\'', tmp_path, SandboxPolicy(network="block"))
@@ -202,7 +202,7 @@ class TestNamespaceQuotaDegradation:
     failing the test command."""
 
     def test_unshare_failure_falls_back_to_proxy(self, monkeypatch, tmp_path):
-        import skillcert.testing.sandbox as sb
+        import skillattest.testing.sandbox as sb
 
         if not probe_unshare():
             pytest.skip("namespace enforcement unavailable here")
@@ -240,7 +240,7 @@ class TestNamespaceQuotaDegradation:
 
     def test_unshare_error_but_slow_is_not_quota(self, monkeypatch, tmp_path):
         """A slow command that merely mentions unshare keeps its result."""
-        import skillcert.testing.sandbox as sb
+        import skillattest.testing.sandbox as sb
 
         calls = {"attempts": 0}
 

@@ -6,7 +6,7 @@ import base64
 
 import pytest
 
-from skillcert.cert.signer import (
+from skillattest.cert.signer import (
     canonical_json,
     fingerprint_of_public_bytes,
     generate_keypair,
@@ -16,7 +16,7 @@ from skillcert.cert.signer import (
     sign_payload,
     verify_envelope,
 )
-from skillcert.errors import SigningError
+from skillattest.errors import SigningError
 
 
 @pytest.fixture(scope="module")
@@ -87,7 +87,7 @@ class TestCanonicalJson:
 
 class TestSignAndVerify:
     def _payload(self):
-        return {"schema": "skillcert-certificate/v1", "grade": "A", "score": 95.5}
+        return {"schema": "skillattest-certificate/v1", "grade": "A", "score": 95.5}
 
     def test_roundtrip_with_embedded_key(self, private_key):
         envelope = sign_payload(self._payload(), private_key, issuer_name="tester", tool_version="0.1.0")
@@ -120,7 +120,7 @@ class TestSignAndVerify:
         assert verify_envelope(envelope).valid is False
 
     def test_swapped_public_key_invalid(self, tmp_path, private_key):
-        from skillcert.cert.signer import _public_raw_bytes
+        from skillattest.cert.signer import _public_raw_bytes
 
         other = generate_keypair(tmp_path, name="other")
         other_key = load_private_key(other[0])

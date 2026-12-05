@@ -47,7 +47,7 @@ except ImportError:  # pragma: no cover - non-POSIX
     _resource = None
 
 _IGNORE_PATTERNS = shutil.ignore_patterns(
-    ".git", "__pycache__", "node_modules", ".skillcert", ".venv", "*.pyc"
+    ".git", "__pycache__", "node_modules", ".skillattest", ".venv", "*.pyc"
 )
 
 #: Sink proxy used to blackhole traffic when namespace isolation is unavailable.
@@ -144,7 +144,7 @@ def _build_env(policy: SandboxPolicy, sandbox: Path, proxy_fallback: bool) -> di
     env = {key: os.environ[key] for key in policy.env_allowlist if key in os.environ}
     env["HOME"] = str(sandbox)
     env["TMPDIR"] = str(sandbox)
-    env["SKILLCERT_SANDBOX"] = "1"
+    env["SKILLATTEST_SANDBOX"] = "1"
     if sys.platform == "win32":
         env["SYSTEMROOT"] = os.environ.get("SYSTEMROOT", "")
     env.update({str(k): str(v) for k, v in policy.extra_env.items()})

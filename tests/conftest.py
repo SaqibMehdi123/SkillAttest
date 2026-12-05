@@ -1,9 +1,9 @@
-"""Shared fixtures for the SkillCert test suite.
+"""Shared fixtures for the SkillAttest test suite.
 
 Isolation rules for every test:
 * ``HOME`` is redirected to a temp directory so nothing ever touches the
-  developer's real ``~/.skillcert`` keys;
-* all ``SKILLCERT_LLM_*`` variables are cleared so tests run in offline-first
+  developer's real ``~/.skillattest`` keys;
+* all ``SKILLATTEST_LLM_*`` variables are cleared so tests run in offline-first
   mode unless a test explicitly configures a (local) judge;
 * ``NO_COLOR`` is cleared so output tests are deterministic.
 """
@@ -19,7 +19,7 @@ TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parent
 FIXTURES = TESTS_DIR / "fixtures"
 
-# Make "import skillcert" work even without the editable install.
+# Make "import skillattest" work even without the editable install.
 SRC = REPO_ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
@@ -33,12 +33,12 @@ def isolated_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.delenv("NO_COLOR", raising=False)
-    monkeypatch.delenv("SKILLCERT_SANDBOX", raising=False)
+    monkeypatch.delenv("SKILLATTEST_SANDBOX", raising=False)
     for var in (
-        "SKILLCERT_LLM_BASE_URL",
-        "SKILLCERT_LLM_API_KEY",
-        "SKILLCERT_LLM_MODEL",
-        "SKILLCERT_LLM_TIMEOUT",
+        "SKILLATTEST_LLM_BASE_URL",
+        "SKILLATTEST_LLM_API_KEY",
+        "SKILLATTEST_LLM_MODEL",
+        "SKILLATTEST_LLM_TIMEOUT",
     ):
         monkeypatch.delenv(var, raising=False)
     yield home

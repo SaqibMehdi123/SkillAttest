@@ -6,11 +6,11 @@ import json
 
 import pytest
 
-from skillcert.cert.models import verify_certificate
-from skillcert.cert.signer import generate_keypair, load_public_key
-from skillcert.errors import SigningError
-from skillcert.pipeline import BADGE_FILE, CERT_FILE, REPORT_FILE, SARIF_FILE, certify
-from skillcert.security.models import Severity
+from skillattest.cert.models import verify_certificate
+from skillattest.cert.signer import generate_keypair, load_public_key
+from skillattest.errors import SigningError
+from skillattest.pipeline import BADGE_FILE, CERT_FILE, REPORT_FILE, SARIF_FILE, certify
+from skillattest.security.models import Severity
 
 
 @pytest.fixture(scope="module")
@@ -51,16 +51,16 @@ class TestCertifyValidSkill:
         assert warnings == []
         assert result.payload["grade"] == "A"
 
-    def test_default_out_dir_is_skillcert_folder(self, valid_skill, signing_key):
+    def test_default_out_dir_is_skillattest_folder(self, valid_skill, signing_key):
         outcome = certify(valid_skill, key_path=str(signing_key))
         try:
-            expected = valid_skill / ".skillcert"
+            expected = valid_skill / ".skillattest"
             assert outcome.cert_path == expected / CERT_FILE
             assert (expected / CERT_FILE).is_file()
         finally:
             import shutil
 
-            shutil.rmtree(valid_skill / ".skillcert", ignore_errors=True)
+            shutil.rmtree(valid_skill / ".skillattest", ignore_errors=True)
 
     def test_unsigned_mode(self, valid_skill, tmp_path):
         outcome = certify(
@@ -168,7 +168,7 @@ class TestSarifArtifacts:
         sarif = json.loads((out_dir / SARIF_FILE).read_text())
         assert sarif["version"] == "2.1.0"
         assert sarif["$schema"].endswith("sarif-2.1.0.json")
-        assert sarif["runs"][0]["tool"]["driver"]["name"] == "skillcert"
+        assert sarif["runs"][0]["tool"]["driver"]["name"] == "skillattest"
 
 
 class TestTrustedKeyVerification:

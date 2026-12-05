@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 
-from skillcert.security.rules import ScanContext
-from skillcert.security.rules.manifest_rules import (
+from skillattest.security.rules import ScanContext
+from skillattest.security.rules.manifest_rules import (
     BroadToolAccessRule,
     DescriptionQualityRule,
     ManifestValidityRule,
@@ -13,7 +13,7 @@ from skillcert.security.rules.manifest_rules import (
     SymlinkEscapeRule,
     UnexpectedBinaryRule,
 )
-from skillcert.security.rules.mcp_rules import McpDangerousConfigRule
+from skillattest.security.rules.mcp_rules import McpDangerousConfigRule
 from tests.rules_helpers import rule_ids, unit_from_files
 
 VALID_FM = "name: sample-skill\ndescription: A demo skill used by the test suite. It demonstrates the format."

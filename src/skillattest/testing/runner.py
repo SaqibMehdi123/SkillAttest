@@ -190,7 +190,7 @@ def _evaluate(case, result, sandbox: Path, judge) -> tuple[list[CheckResult], di
                 CheckResult(
                     name="judge (LLM)",
                     ok=True,
-                    detail="skipped: no judge configured (set SKILLCERT_LLM_API_KEY to enable)",
+                    detail="skipped: no judge configured (set SKILLATTEST_LLM_API_KEY to enable)",
                 )
             )
         else:
@@ -257,7 +257,7 @@ def run_suite(
             else:
                 import tempfile
 
-                sandbox = Path(tempfile.mkdtemp(prefix="skillcert-case-"))
+                sandbox = Path(tempfile.mkdtemp(prefix="skillattest-case-"))
             prepare_workspace(unit.path, sandbox, case.files)
             result = run_command(case.run, sandbox, case_policy)
         except SandboxError as exc:

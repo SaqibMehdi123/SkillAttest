@@ -9,7 +9,7 @@ dependency). Keys are stored as PEM files:
 Certificates are envelopes: a JSON ``payload`` plus a signature over the
 canonical JSON encoding (sorted keys, compact separators, UTF-8). The raw
 32-byte public key is embedded in the envelope, so a badge consumer can
-verify a certificate without shipping key files; ``skillcert verify`` also
+verify a certificate without shipping key files; ``skillattest verify`` also
 accepts an explicit trusted public key for third-party verification.
 """
 
@@ -47,7 +47,7 @@ def _load_crypto():
     except ImportError:  # pragma: no cover - depends on install
         raise SigningError(
             "the 'cryptography' package is required for certificate signing "
-            "(pip install skillcert)"
+            "(pip install skillattest)"
         ) from None
     return serialization, Ed25519PrivateKey, Ed25519PublicKey
 
@@ -57,7 +57,7 @@ def canonical_json(payload: dict) -> bytes:
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
-def generate_keypair(out_dir: str | os.PathLike[str], name: str = "skillcert", force: bool = False) -> tuple[Path, Path]:
+def generate_keypair(out_dir: str | os.PathLike[str], name: str = "skillattest", force: bool = False) -> tuple[Path, Path]:
     """Generate an Ed25519 keypair as ``<name>.key`` / ``<name>.pub``."""
     serialization, Ed25519PrivateKey, _ = _load_crypto()
     out = Path(out_dir)

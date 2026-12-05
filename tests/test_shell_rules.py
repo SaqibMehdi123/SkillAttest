@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from skillcert.security.rules import ScanContext
-from skillcert.security.rules.shell import (
+from skillattest.security.rules import ScanContext
+from skillattest.security.rules.shell import (
     CredentialHarvestingRule,
     DestructiveCommandRule,
     PersistenceTamperingRule,

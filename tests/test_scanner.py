@@ -6,12 +6,12 @@ import json
 
 import pytest
 
-from skillcert.errors import ConfigError
-from skillcert.formats.base import discover_skills
-from skillcert.security import apply_suppressions, load_custom_rules, scan_units
-from skillcert.security.models import Severity
-from skillcert.security.rules import Rule
-from skillcert.security.scanner import builtin_rules
+from skillattest.errors import ConfigError
+from skillattest.formats.base import discover_skills
+from skillattest.security import apply_suppressions, load_custom_rules, scan_units
+from skillattest.security.models import Severity
+from skillattest.security.rules import Rule
+from skillattest.security.scanner import builtin_rules
 
 
 def scan(path, **kwargs):

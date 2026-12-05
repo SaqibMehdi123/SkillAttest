@@ -1,8 +1,8 @@
 """A dependency-free YAML-subset parser ("YAML-lite").
 
-SkillCert deliberately avoids a hard PyYAML dependency: a trust tool that
+SkillAttest deliberately avoids a hard PyYAML dependency: a trust tool that
 installs zero packages is a trust tool people will actually install, and the
-two places SkillCert reads YAML (test suites and custom rule packs) use a
+two places SkillAttest reads YAML (test suites and custom rule packs) use a
 small, well-defined subset:
 
 * mappings and nested mappings (indentation-based);
@@ -13,7 +13,7 @@ small, well-defined subset:
 * comments (``#``) and blank lines.
 
 If a document needs features outside this subset, write it as JSON — the
-test-suite loader accepts ``skillcert.json`` as a first-class alternative.
+test-suite loader accepts ``skillattest.json`` as a first-class alternative.
 """
 
 from __future__ import annotations

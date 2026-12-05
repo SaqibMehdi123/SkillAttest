@@ -1,6 +1,6 @@
 # Security rules reference
 
-SkillCert ships **22 built-in rules** (rule pack version `2026.12.0`) organized in seven packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets are never printed in full.
+SkillAttest ships **22 built-in rules** (rule pack version `2026.12.0`) organized in seven packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets are never printed in full.
 
 Severity ladder: `critical > high > medium > low > info`. The default policy fails a scan (`--fail-on high`) when findings reach HIGH; grades of F block certification.
 
@@ -200,4 +200,4 @@ Inspect `mcpServers` blocks in `.mcp.json` / `mcp-config.json` / plugin bundles 
 
 ## Internal rule
 
-`ST-INTERNAL-000` (info) marks a rule that raised an exception during scanning. It is reported as a SkillCert bug — please [open an issue](https://github.com/SaqibMehdi123/SkillCert/issues) if you see it. The scan itself never crashes on malicious input.
+`ST-INTERNAL-000` (info) marks a rule that raised an exception during scanning. It is reported as a SkillAttest bug — please [open an issue](https://github.com/SaqibMehdi123/SkillAttest/issues) if you see it. The scan itself never crashes on malicious input.

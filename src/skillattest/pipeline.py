@@ -23,8 +23,8 @@ from .testing.suite import SuiteError, find_suite, load_suite
 
 __all__ = ["BADGE_FILE", "CERT_FILE", "REPORT_FILE", "SARIF_FILE", "CertifyOutcome", "certify"]
 
-CERT_FILE = "skillcert.cert.json"
-BADGE_FILE = "skillcert-badge.svg"
+CERT_FILE = "skillattest.cert.json"
+BADGE_FILE = "skillattest-badge.svg"
 REPORT_FILE = "report.md"
 SARIF_FILE = "scan.sarif"
 
@@ -96,7 +96,7 @@ def certify(
 
     Never raises for skill-level problems (findings, failing tests) - those are
     expressed through :attr:`CertifyOutcome.passed` and the grade. Raises
-    :class:`~skillcert.errors.SkillCertError` only for operational problems
+    :class:`~skillattest.errors.SkillAttestError` only for operational problems
     (unreadable paths, missing keys, malformed suites).
     """
     suppress = list(suppress or [])
@@ -125,7 +125,7 @@ def certify(
         resolved = Path(key_path) if key_path else Path(priv_default)
         if not resolved.is_file():
             raise SigningError(
-                f"no signing key at {resolved}. Run 'skillcert keygen' first, pass "
+                f"no signing key at {resolved}. Run 'skillattest keygen' first, pass "
                 "--key <path>, or use --unsigned for an unsigned certificate."
             )
         private_key = load_private_key(resolved)
@@ -162,7 +162,7 @@ def certify(
         signed = False
 
     # Write artifacts.
-    base = Path(out_dir) if out_dir else Path(path) / ".skillcert"
+    base = Path(out_dir) if out_dir else Path(path) / ".skillattest"
     base.mkdir(parents=True, exist_ok=True)
     import json
 

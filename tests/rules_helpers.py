@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from skillcert.formats.base import SkillUnit
+from skillattest.formats.base import SkillUnit
 
 
 def unit_from_files(

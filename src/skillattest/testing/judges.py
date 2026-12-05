@@ -1,7 +1,7 @@
 """Pluggable LLM-as-judge evaluation.
 
-Offline-first by design: no judge exists unless ``SKILLCERT_LLM_API_KEY`` is
-set, and SkillCert then never contacts the network. When configured, the
+Offline-first by design: no judge exists unless ``SKILLATTEST_LLM_API_KEY`` is
+set, and SkillAttest then never contacts the network. When configured, the
 judge talks to any OpenAI-compatible ``/chat/completions`` endpoint
 (OpenAI, Azure-compatible gateways, vLLM, Ollama with an OpenAI shim,
 LM Studio, ...), which keeps the tool provider-neutral.

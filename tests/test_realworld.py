@@ -1,6 +1,6 @@
 """Integration tests built around real-world user stories.
 
-Each test class is a persona using SkillCert the way real users do, with the
+Each test class is a persona using SkillAttest the way real users do, with the
 same commands, the same fixtures, and the same failure modes they hit.
 """
 
@@ -11,11 +11,11 @@ import json
 import shutil
 import xml.etree.ElementTree as ET
 
-from skillcert.cert.models import verify_certificate
-from skillcert.cert.signer import generate_keypair
-from skillcert.cli import main
-from skillcert.pipeline import CERT_FILE, certify
-from skillcert.testing.hash import vercel_computed_hash
+from skillattest.cert.models import verify_certificate
+from skillattest.cert.signer import generate_keypair
+from skillattest.cli import main
+from skillattest.pipeline import CERT_FILE, certify
+from skillattest.testing.hash import vercel_computed_hash
 
 
 def cli(*argv):
@@ -72,7 +72,7 @@ class TestBobTheSkillAuthorPublishes:
         # 1. copy the skill into a scratch project (never touch the fixture)
         skill = tmp_path / "text-reverser"
         shutil.copytree(fixtures / "text-reverser", skill)
-        (skill / "skillcert.yaml").unlink()  # start without a suite
+        (skill / "skillattest.yaml").unlink()  # start without a suite
 
         # 2. no suite yet: certify produces B, warning-free but capped
         keys = generate_keypair(tmp_path / "keys", name="bob")
@@ -83,9 +83,9 @@ class TestBobTheSkillAuthorPublishes:
 
         # 3. scaffolds a test suite
         assert cli("init", str(skill)) == 0
-        assert (skill / "skillcert.yaml").is_file()
+        assert (skill / "skillattest.yaml").is_file()
         # ...and restores his real suite from the fixture
-        shutil.copy(fixtures / "text-reverser" / "skillcert.yaml", skill / "skillcert.yaml")
+        shutil.copy(fixtures / "text-reverser" / "skillattest.yaml", skill / "skillattest.yaml")
 
         # 4. tests pass -> certify again, now grade A
         assert cli("test", str(skill), "--no-color") == 0
@@ -95,7 +95,7 @@ class TestBobTheSkillAuthorPublishes:
         assert outcome2.passed is True
 
         # 5. badge is embeddable and traceable to the certificate
-        svg = (out2 / "skillcert-badge.svg").read_text()
+        svg = (out2 / "skillattest-badge.svg").read_text()
         root = ET.fromstring(svg)
         title = root.find("{http://www.w3.org/2000/svg}title").text
         assert "A" in title
@@ -117,11 +117,11 @@ class TestBobTheSkillAuthorPublishes:
         md = (out / "report.md").read_text()
         assert "grade **A**" in md
         assert "| `text-reverser` | text-reverser | 5 | 5 | 0 | 0 | 100% |" in md
-        assert "skillcert-badge.svg" in md
+        assert "skillattest-badge.svg" in md
 
 
 class TestCarolRunsSecurityGateInCI:
-    """Carol adds SkillCert to CI: scan must fail the build on HIGH findings,
+    """Carol adds SkillAttest to CI: scan must fail the build on HIGH findings,
     SARIF must upload to GitHub code scanning, exit codes must be stable."""
 
     def test_ci_gate_blocks_malicious(self, malicious_skill):
@@ -150,7 +150,7 @@ class TestCarolRunsSecurityGateInCI:
 
 class TestDaveUsesVercelSkillsCLI:
     """Dave manages skills with the Vercel `skills` CLI. His lock file records
-    a computedHash; SkillCert must agree with it byte-for-byte."""
+    a computedHash; SkillAttest must agree with it byte-for-byte."""
 
     def test_certificate_hash_matches_lock_file_algorithm(self, fixtures, tmp_path):
         skill = fixtures / "vercel-repo" / ".agents" / "skills" / "hello-skill"
@@ -208,7 +208,7 @@ class TestFrankVerifiesAnOldCertificate:
     still the content that was certified?"""
 
     def _certify_in_the_past(self, skill, keys, out, days):
-        from skillcert.pipeline import certify
+        from skillattest.pipeline import certify
 
         return certify(skill, key_path=str(keys[0]), out_dir=str(out), validity_days=days)
 
@@ -247,7 +247,7 @@ class TestFrankVerifiesAnOldCertificate:
 
 
 class TestGraceDoesNotWantCloudCalls:
-    """Grace works in an air-gapped environment. SkillCert must do everything
+    """Grace works in an air-gapped environment. SkillAttest must do everything
     offline: no key, no network, and judge checks degrade to 'skipped'."""
 
     def test_offline_certification_with_judge_case(self, fixtures, tmp_path):
@@ -256,8 +256,8 @@ class TestGraceDoesNotWantCloudCalls:
         skill = tmp_path / "text-reverser"
         shutil.copytree(fixtures / "text-reverser", skill)
         # add a judge case to prove judge checks are skipped, not executed
-        (skill / "skillcert.yaml").write_text(
-            (skill / "skillcert.yaml").read_text()
+        (skill / "skillattest.yaml").write_text(
+            (skill / "skillattest.yaml").read_text()
             + "  - name: judged by llm\n"
             "    run: echo 'nice output'\n"
             "    expect:\n"
@@ -267,7 +267,7 @@ class TestGraceDoesNotWantCloudCalls:
         original_urlopen = urllib.request.urlopen
 
         def explode(*args, **kwargs):
-            raise AssertionError("SkillCert went online in offline mode!")
+            raise AssertionError("SkillAttest went online in offline mode!")
 
         urllib.request.urlopen = explode
         try:
@@ -284,8 +284,8 @@ class TestGraceDoesNotWantCloudCalls:
     def test_offline_test_run_reports_skips(self, fixtures, tmp_path, capsys):
         skill = tmp_path / "text-reverser"
         shutil.copytree(fixtures / "text-reverser", skill)
-        (skill / "skillcert.yaml").write_text(
-            (skill / "skillcert.yaml").read_text()
+        (skill / "skillattest.yaml").write_text(
+            (skill / "skillattest.yaml").read_text()
             + "  - name: judged by llm\n"
             "    run: echo 'nice output'\n"
             "    expect:\n"
@@ -296,7 +296,7 @@ class TestGraceDoesNotWantCloudCalls:
         assert rc == 0
         out = capsys.readouterr().out
         assert "judge skipped: 1" in out
-        assert "SKILLCERT_LLM_API_KEY" in out
+        assert "SKILLATTEST_LLM_API_KEY" in out
 
 
 class TestHanaBringsCompanyRules:
@@ -392,7 +392,7 @@ class TestJadaCertifiesAMcpServerConfig:
 
 
 class TestKwameHitsConfusingErrors:
-    """Kwame points SkillCert at the wrong things; errors must be exit 2 with
+    """Kwame points SkillAttest at the wrong things; errors must be exit 2 with
     a message that tells him what to do, never a traceback."""
 
     def test_not_a_skill_directory(self, tmp_path, capsys):
@@ -412,7 +412,7 @@ class TestKwameHitsConfusingErrors:
         (skill / "SKILL.md").write_text(
             "---\nname: broken-skill\ndescription: A skill whose suite is broken.\n---\nbody\n"
         )
-        (skill / "skillcert.yaml").write_text("cases:\n  - name: n\n")  # no run
+        (skill / "skillattest.yaml").write_text("cases:\n  - name: n\n")  # no run
         assert cli("test", str(skill)) == 2
         assert "'run' is required" in capsys.readouterr().err
 

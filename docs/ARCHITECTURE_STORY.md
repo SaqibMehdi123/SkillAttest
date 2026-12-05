@@ -1,12 +1,12 @@
 # The architecture, explained like a story: every layer, every decision, and the *why* behind it
 
-This document teaches you how SkillCert is designed — not by listing modules (that's [ARCHITECTURE.md](ARCHITECTURE.md), the technical reference), but by walking through the reasoning. If you've ever wondered "why did they build it this way and not the obvious other way?", this is your answer key.
+This document teaches you how SkillAttest is designed — not by listing modules (that's [ARCHITECTURE.md](ARCHITECTURE.md), the technical reference), but by walking through the reasoning. If you've ever wondered "why did they build it this way and not the obvious other way?", this is your answer key.
 
 ---
 
 ## The metaphor: a border checkpoint for skills
 
-The easiest way to hold SkillCert's architecture in your head is to picture an airport's border control. A skill arrives at the checkpoint. Then:
+The easiest way to hold SkillAttest's architecture in your head is to picture an airport's border control. A skill arrives at the checkpoint. Then:
 
 ```text
 1. PASSPORT CHECK   →  What kind of traveler is this?      (formats/ — discovery)
@@ -32,12 +32,12 @@ The first problem in a multi-ecosystem world is *recognition*: is this folder an
 `formats/` answers that and returns a standardized internal object — a `SkillUnit` — no matter which format walked in: where it lives, which files belong to it, which file is its manifest, and its content hash.
 
 > **Decision 2 — One internal representation for every format (the adapter pattern).**
-> **Why:** the other four desks shouldn't care about formats. Everything downstream — rules, sandbox, signing — operates on `SkillUnit`, so supporting format #7 tomorrow means writing one adapter, not rewriting the pipeline. This is exactly how SkillCert avoids the trap that general-purpose linters fell into: they understand *code*, not *skills*; we understand skills *structurally*.
+> **Why:** the other four desks shouldn't care about formats. Everything downstream — rules, sandbox, signing — operates on `SkillUnit`, so supporting format #7 tomorrow means writing one adapter, not rewriting the pipeline. This is exactly how SkillAttest avoids the trap that general-purpose linters fell into: they understand *code*, not *skills*; we understand skills *structurally*.
 
 One detail deserves its own story: Vercel's `skills` CLI computes a `computedHash` for lockfiles. We reverse-engineered it and now reproduce it **byte-for-byte** — verified against Vercel's own three official test vectors.
 
 > **Decision 3 — Byte-compatible hashing with the ecosystem's existing lockfile.**
-> **Why:** our certificate and their lockfile must agree about *what the skill is*. If two tools hash the same files differently, verification turns into "which authority do you believe?" — the exact disease we're curing. Compatible hashes mean SkillCert *strengthens* existing tooling instead of competing with it.
+> **Why:** our certificate and their lockfile must agree about *what the skill is*. If two tools hash the same files differently, verification turns into "which authority do you believe?" — the exact disease we're curing. Compatible hashes mean SkillAttest *strengthens* existing tooling instead of competing with it.
 
 ### Desk 2: `security/` — the background check
 
@@ -53,7 +53,7 @@ The scanner wraps every rule in a crash boundary: if a rule throws, it becomes a
 
 ### Desk 3: `testing/` — the practical exam
 
-This is the part nobody else has. An author writes a `skillcert.yaml` suite — "run this command, expect this output" — and SkillCert runs every case inside a sandbox:
+This is the part nobody else has. An author writes a `skillattest.yaml` suite — "run this command, expect this output" — and SkillAttest runs every case inside a sandbox:
 
 - a **fresh copy** of the skill (the original is never touched),
 - the **environment scrubbed**: only an allowlist of variables passes through — the parent's API keys never reach the skill under test,
@@ -67,10 +67,10 @@ If the network is blocked but the test *needed* the network, the harness says so
 > **Why:** there is no such thing as a perfect sandbox on a shared machine, and pretending otherwise would make us liars. So the design is *layers* (each raises attack cost) plus *honest documentation* of what each layer does and doesn't guarantee, plus a Docker mode (`--read-only`, `--cap-drop ALL`, `--pids-limit`, `--memory`) for genuinely untrusted code. Security people respect tools that state their limits. Overclaiming is the fastest way to lose the audience whose trust you need most.
 >
 > **Decision 7 — The LLM judge is pluggable and strictly opt-in.**
-> **Why:** deterministic by default. With no `SKILLCERT_LLM_API_KEY` set, SkillCert never touches the network — which makes results reproducible in CI, keeps secrets private, and lets air-gapped enterprises adopt the tool unchanged. When someone *wants* fuzzy judgment ("does this output *read like* a good summary?"), any OpenAI-compatible endpoint plugs in. The default answer of the trust layer must never depend on a third-party model's mood.
+> **Why:** deterministic by default. With no `SKILLATTEST_LLM_API_KEY` set, SkillAttest never touches the network — which makes results reproducible in CI, keeps secrets private, and lets air-gapped enterprises adopt the tool unchanged. When someone *wants* fuzzy judgment ("does this output *read like* a good summary?"), any OpenAI-compatible endpoint plugs in. The default answer of the trust layer must never depend on a third-party model's mood.
 >
 > **Decision 8 — Grading caps at B without a functional suite.**
-> **Why:** incentives. A clean scan only proves "probably not malicious", never "works as advertised". If that could earn an A, nobody would write test suites. The cap creates a ladder: B for free, A for authors who prove function. The pilot confirmed the ecosystem is 100% at the bottom of that ladder — which is exactly the behavior gap SkillCert was built to change.
+> **Why:** incentives. A clean scan only proves "probably not malicious", never "works as advertised". If that could earn an A, nobody would write test suites. The cap creates a ladder: B for free, A for authors who prove function. The pilot confirmed the ecosystem is 100% at the bottom of that ladder — which is exactly the behavior gap SkillAttest was built to change.
 
 ### Desk 4: `cert/` — the stamp
 
@@ -82,7 +82,7 @@ Two decisions here define the whole trust model:
 > **Why:** key distribution is the hardest problem in public-key systems — ask any PKI administrator. By embedding the key (and its SHA-256 fingerprint) in the signed envelope, we make every certificate self-contained: *verify without asking anyone for anything*. Want a stronger guarantee? `--pubkey issuer.pub` pins the certificate to an issuer you already trust. Verification went from an infrastructure project to a one-liner.
 >
 > **Decision 10 — Issuer-centric trust, not a central certificate authority.**
-> **Why:** a startup appointing itself the universal judge of skills would be both untrustworthy and unadoptable. Instead, *anyone* can issue: individual authors, companies for their internal marketplaces, and (later) SkillCert itself as a commercial, identity-verified issuer. A certificate means "issuer X verified content Y at time Z" — and the market decides which issuers to pin. This neutrality is also the business: selling *attestation* (our issuer brand) rather than *permission*, which would be both unlovable and unsellable.
+> **Why:** a startup appointing itself the universal judge of skills would be both untrustworthy and unadoptable. Instead, *anyone* can issue: individual authors, companies for their internal marketplaces, and (later) SkillAttest itself as a commercial, identity-verified issuer. A certificate means "issuer X verified content Y at time Z" — and the market decides which issuers to pin. This neutrality is also the business: selling *attestation* (our issuer brand) rather than *permission*, which would be both unlovable and unsellable.
 
 The signature covers `canonical_json(payload)` — sorted keys, stable separators — and the payload includes the **content hash** of the skill itself. So `verify` catches two different attacks: a forged certificate (signature fails) and a *real* certificate for *edited* content (hash mismatch).
 
@@ -91,7 +91,7 @@ The signature covers `canonical_json(payload)` — sorted keys, stable separator
 Findings and grades flow out in four shapes: **console** (humans in a hurry), **markdown** (committed next to the skill), **SARIF 2.1.0** (the industry-standard format GitHub code scanning and every security dashboard already speaks), and the **badge**.
 
 > **Decision 11 — Speak the ecosystem's formats: SARIF, badges, stable exit codes.**
-> **Why:** adoption is won at the integration seam. SARIF means SkillCert findings appear in the same GitHub Security tab people already watch. Exit codes (`0` pass / `1` negative result / `2` operational error) are a *documented, stable contract* so CI can branch on them — note the distinction between "the skill failed policy" (1) and "the tool broke" (2); conflating those two is a classic CI tooling sin. The tool goes where the users already are; it never asks users to come to it.
+> **Why:** adoption is won at the integration seam. SARIF means SkillAttest findings appear in the same GitHub Security tab people already watch. Exit codes (`0` pass / `1` negative result / `2` operational error) are a *documented, stable contract* so CI can branch on them — note the distinction between "the skill failed policy" (1) and "the tool broke" (2); conflating those two is a classic CI tooling sin. The tool goes where the users already are; it never asks users to come to it.
 
 ## The glue: decisions you can't see, but would miss
 
@@ -107,7 +107,7 @@ These are the industry patterns quietly at work, and why each earns its place:
 
 | Practice | Where | Why it matters here |
 | --- | --- | --- |
-| **Layered architecture** (CLI → pipeline → domain → renderers) | overall shape | the CLI is a thin skin; the whole engine is importable as a library (`skillcert.api`) for marketplaces and platforms |
+| **Layered architecture** (CLI → pipeline → domain → renderers) | overall shape | the CLI is a thin skin; the whole engine is importable as a library (`skillattest.api`) for marketplaces and platforms |
 | **Ports-and-adapters** (formats) | `formats/` | new ecosystem = new adapter; core untouched |
 | **Plugin extension points** | rule packs, judges | third parties extend without forking |
 | **Stable contracts** | exit codes, cert schema v1, SARIF | integrations must survive upgrades — versioned schemas, semver, changelog |
@@ -130,7 +130,7 @@ To make it concrete — a skill called `quick-setup-helper` arrives:
 5. **A certificate is still written** — signed, marked failed — because a *rejection record* is as valuable as an approval: it's evidence, not just a verdict.
 6. **Reports** render to console (red FAIL), SARIF (32 results for code scanning), markdown (committed to the skill's repo), and an F badge.
 
-Had it been a healthy skill with a passing suite: **A**, exit 0, green badge, and anyone can later run `skillcert verify cert.json` — signature, expiry, and content hash — to confirm nothing changed.
+Had it been a healthy skill with a passing suite: **A**, exit 0, green badge, and anyone can later run `skillattest verify cert.json` — signature, expiry, and content hash — to confirm nothing changed.
 
 ## If you want to change something
 
@@ -144,4 +144,4 @@ Where to touch, and what you'll need to keep intact:
 
 ## The design philosophy in three sentences
 
-**Be neutral:** SkillCert records and verifies; it doesn't decree. **Be verifiable:** every claim it makes — grade, hash, signature — can be checked by anyone, offline, with one command. **Be honest about limits:** the sandbox raises attack cost, the rules are heuristics, the pilot found our own bugs — and we published them. In the trust business, honesty isn't a virtue; it's the product.
+**Be neutral:** SkillAttest records and verifies; it doesn't decree. **Be verifiable:** every claim it makes — grade, hash, signature — can be checked by anyone, offline, with one command. **Be honest about limits:** the sandbox raises attack cost, the rules are heuristics, the pilot found our own bugs — and we published them. In the trust business, honesty isn't a virtue; it's the product.

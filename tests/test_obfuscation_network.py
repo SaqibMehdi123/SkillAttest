@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import base64
 
-from skillcert.security.rules import ScanContext
-from skillcert.security.rules.network import NetworkCapableScriptRule, SuspiciousEndpointRule
-from skillcert.security.rules.obfuscation import HiddenUnicodeRule, ObfuscatedPayloadRule
+from skillattest.security.rules import ScanContext
+from skillattest.security.rules.network import NetworkCapableScriptRule, SuspiciousEndpointRule
+from skillattest.security.rules.obfuscation import HiddenUnicodeRule, ObfuscatedPayloadRule
 from tests.rules_helpers import rule_ids, unit_from_files
 
 OBFUS = ObfuscatedPayloadRule()

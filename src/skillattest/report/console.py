@@ -105,6 +105,8 @@ def print_test_summaries(summaries, color: bool = True, judge_available: bool = 
                 icon, code = "PASS", _GREEN
             elif result.status == "fail":
                 icon, code = "FAIL", _RED
+            elif result.status == "skipped":
+                icon, code = "SKIP", _YELLOW
             else:
                 icon, code = "ERROR", _RED + _BOLD
             line = f"    {_c(icon.ljust(5), code, color)} {result.name}  {_c(f'{result.duration_ms} ms', _DIM, color)}"
@@ -121,7 +123,7 @@ def print_test_summaries(summaries, color: bool = True, judge_available: bool = 
         _echo(
             f"    Total: {summary.total}  passed: {_c(str(summary.passed), _GREEN, color)}  "
             f"failed: {_c(str(summary.failed), _RED if summary.failed else '', color)}  "
-            f"errored: {summary.errored}{judge_note}"
+            f"errored: {summary.errored}  skipped: {summary.skipped}{judge_note}"
         )
         _echo()
 

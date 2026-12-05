@@ -116,7 +116,7 @@ class TestBobTheSkillAuthorPublishes:
         certify(skill, key_path=str(keys[0]), out_dir=str(out))
         md = (out / "report.md").read_text()
         assert "grade **A**" in md
-        assert "| `text-reverser` | text-reverser | 5 | 5 | 0 | 0 | 100% |" in md
+        assert "| `text-reverser` | text-reverser | 5 | 5 | 0 | 0 | 0 | 100% |" in md
         assert "skillattest-badge.svg" in md
 
 

@@ -28,8 +28,10 @@ Schema (v1) — full documentation in docs/CERTIFICATE_SPEC.md::
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from ..security.models import ScanReport, Severity
 from ..testing.hash import canonical_tree_hash, vercel_computed_hash
@@ -61,8 +63,9 @@ def compute_unit_grade(findings: list, summary: RunSummary | None) -> UnitGrade:
     Rules:
     * any HIGH or CRITICAL finding -> F (not certifiable);
     * security score: 100 - 8*medium - 3*low - 1*info (floor 40);
-    * functional score: suite pass rate; without a suite the unit caps at B;
-    * a suite with failures caps at B;
+    * functional score: suite pass rate over the cases that actually ran;
+      without a suite (or with every case skipped) the unit caps at B;
+    * a suite with failures or skipped cases caps at B;
     * final score blends 50/50 security and functional (no suite: security*0.9);
     * grades: A >= 90, B >= 75, C >= 60, else F.
     """
@@ -81,13 +84,21 @@ def compute_unit_grade(findings: list, summary: RunSummary | None) -> UnitGrade:
     security_score = max(40, 100 - 8 * counts["medium"] - 3 * counts["low"] - counts["info"])
 
     has_suite = summary is not None and summary.total > 0
-    if has_suite:
+    has_effective_suite = has_suite and summary.judged > 0
+    if has_effective_suite:
         test_score = summary.pass_rate * 100
         score = 0.5 * security_score + 0.5 * test_score
         if summary.pass_rate < 1.0:
             reasons.append("test suite has failing or erroring cases")
-        if summary.judge_skipped:
-            reasons.append(f"{summary.judge_skipped} judge case(s) skipped (no LLM configured)")
+        if summary.judge_skipped or summary.skipped:
+            reasons.append(
+                f"{summary.judge_skipped} judge case(s) skipped (no LLM configured)"
+            )
+    elif has_suite:
+        # Every case was skipped (judge-only with no LLM): nothing was
+        # actually proven, so the suite earns no credit.
+        score = security_score * 0.9
+        reasons.append("all test cases skipped (judge cases with no LLM configured); suite earns no credit")
     else:
         score = security_score * 0.9
         reasons.append("no functional test suite (grade capped at B)")
@@ -101,14 +112,17 @@ def compute_unit_grade(findings: list, summary: RunSummary | None) -> UnitGrade:
     else:
         grade = "F"
     # Enforce the documented caps: an A requires a full suite that fully
-    # passes; anything less tops out at B.
+    # passes with nothing skipped; anything less tops out at B.
     if grade == "A":
-        if not has_suite:
+        if not has_effective_suite:
             grade = "B"
-            reasons.append("A requires a functional test suite; capped at B")
+            reasons.append("A requires functional tests that actually ran; capped at B")
         elif summary.pass_rate < 1.0:
             grade = "B"
             reasons.append("A requires all test cases to pass; capped at B")
+        elif summary.judge_skipped or summary.skipped:
+            grade = "B"
+            reasons.append("A requires no skipped judge cases; capped at B")
     if grade == "F":
         reasons.append("composite score below 60")
     return UnitGrade(grade, round(score, 1), reasons)
@@ -143,9 +157,23 @@ def build_payload(
     judge_used: bool,
     llm_model: str | None,
     suppressed_rules: list[str],
+    target_root: str | os.PathLike[str] | None = None,
+    evaluation_policy: dict | None = None,
+    collection_hash: str | None = None,
 ) -> dict:
     now = _now()
     expires = now + timedelta(days=validity_days)
+
+    root = Path(target_root).resolve() if target_root is not None else None
+
+    def _unit_rel(unit) -> str:
+        if root is None:
+            return unit.name
+        try:
+            rel = Path(unit.path).resolve().relative_to(root)
+            return rel.as_posix() if str(rel) != "." else "."
+        except ValueError:
+            return unit.name
 
     skills = []
     for unit in units:
@@ -153,7 +181,7 @@ def build_payload(
         counts = {s.name.lower(): 0 for s in Severity}
         for f in unit_findings:
             counts[f.severity.label] += 1
-        summary = summaries.get(unit.name)
+        summary = summaries.get(str(unit.path))
         try:
             content_hash = canonical_tree_hash(unit.path)
         except (OSError, ValueError):
@@ -167,6 +195,7 @@ def build_payload(
         skills.append(
             {
                 "name": unit.name,
+                "path": _unit_rel(unit),
                 "format": unit.format_id,
                 "content_hash": content_hash,
                 "hash_algorithm": "skillattest-tree-sha256",
@@ -180,6 +209,7 @@ def build_payload(
                         "passed": summary.passed,
                         "failed": summary.failed,
                         "errored": summary.errored,
+                        "skipped": summary.skipped,
                         "pass_rate": round(summary.pass_rate, 4),
                     }
                     if summary
@@ -195,7 +225,14 @@ def build_payload(
     suites = sum(1 for s in summaries.values() if s.total > 0)
     pass_rate = (passed_cases / total_cases) if total_cases else 0.0
 
-    return {
+    evaluation = {
+        "mode": "deterministic+llm-judge" if judge_used else "deterministic",
+        "llm_model": llm_model if judge_used else None,
+    }
+    if evaluation_policy:
+        evaluation.update(evaluation_policy)
+
+    payload: dict = {
         "schema": "skillattest-certificate/v1",
         "issued_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "expires_at": expires.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -205,10 +242,7 @@ def build_payload(
         "score": grade.score,
         "grade_reasons": grade.reasons,
         "policy": {"fail_on": report.fail_on.label, "suppressed_rules": sorted(set(suppressed_rules))},
-        "evaluation": {
-            "mode": "deterministic+llm-judge" if judge_used else "deterministic",
-            "llm_model": llm_model if judge_used else None,
-        },
+        "evaluation": evaluation,
         "security": {
             "passed": report.passed,
             "counts": report.counts,
@@ -226,6 +260,9 @@ def build_payload(
         },
         "skills": skills,
     }
+    if collection_hash:
+        payload["collection_hash"] = collection_hash
+    return payload
 
 
 def verify_certificate(
@@ -234,10 +271,11 @@ def verify_certificate(
     public_key=None,
     check_expiry: bool = True,
 ) -> tuple[VerifyResult, list[str]]:
-    """Full certificate verification: signature, schema, expiry, content hash.
+    """Full certificate verification: signature, schema, expiry, content.
 
-    Returns ``(signer result, semantic warnings)``; warnings cover expiry and
-    content drift (non-fatal for signature validity but reported).
+    Returns ``(signer result, semantic warnings)``. Hard failures (signature,
+    schema, content drift, skills added after certification) set
+    ``result.valid = False``; expiry and removed skills are warnings.
     """
     result = verify_envelope(envelope, public_key=public_key)
     warnings: list[str] = []
@@ -268,15 +306,81 @@ def verify_certificate(
         except Exception as exc:
             warnings.append(f"cannot re-discover skills at {skill_path}: {exc}")
             return result, warnings
-        for skill in payload.get("skills", []):
-            unit = next((u for u in units if u.name == skill.get("name")), None)
+
+        root = Path(skill_path)
+        try:
+            root = root.resolve()
+        except OSError:
+            pass
+
+        def _unit_rel(unit) -> str:
+            try:
+                rel = Path(unit.path).resolve().relative_to(root)
+                return rel.as_posix() if str(rel) != "." else "."
+            except ValueError:
+                return ""
+
+        cert_skills = list(payload.get("skills", []))
+        matched_unit_indices: set[int] = set()
+        matched_any = False
+        for skill in cert_skills:
+            name = skill.get("name")
+            rel = str(skill.get("path") or "")
+            unit = None
+            for idx, u in enumerate(units):
+                if idx in matched_unit_indices:
+                    continue
+                if rel and rel != "." and _unit_rel(u) == rel:
+                    unit = u
+                    matched_unit_indices.add(idx)
+                    break
             if unit is None:
-                warnings.append(f"skill {skill.get('name')!r} from certificate not found at {skill_path}")
+                for idx, u in enumerate(units):
+                    if idx in matched_unit_indices:
+                        continue
+                    if u.name == name:
+                        unit = u
+                        matched_unit_indices.add(idx)
+                        break
+            if unit is None:
+                warnings.append(f"skill {name!r} from certificate not found at {skill_path}")
                 continue
+            matched_any = True
             actual = canonical_tree_hash(unit.path)
             expected = str(skill.get("content_hash", ""))
             if expected and actual != expected:
-                warnings.append(
-                    f"content hash mismatch for {skill.get('name')!r}: certificate was issued for different content"
+                result.valid = False
+                result.errors.append(
+                    f"content hash mismatch for {name!r}: the certificate was issued "
+                    "for different content (tampered or drifted)"
+                )
+        # Skills present on disk but not covered by the certificate mean
+        # files were added after certification - reject. (Only when the
+        # certificate actually belongs to this directory; a totally
+        # different directory is reported via the warnings above.)
+        if matched_any:
+            for idx, u in enumerate(units):
+                if idx in matched_unit_indices:
+                    continue
+                covered = any(
+                    str(s.get("path") or "") not in ("", ".") and _unit_rel(u) == str(s.get("path"))
+                    for s in cert_skills
+                ) or any(s.get("name") == u.name for s in cert_skills)
+                if not covered:
+                    result.valid = False
+                    result.errors.append(
+                        f"skill {u.name!r} at {_unit_rel(u) or u.path} is not covered by "
+                        "the certificate (added after certification?)"
+                    )
+        # Collection-level hash: catches files added outside any unit
+        # (e.g. a root install.sh) even when every unit still matches.
+        expected_collection = str(payload.get("collection_hash") or "")
+        if matched_any and expected_collection and root.is_dir():
+            actual_collection = canonical_tree_hash(root)
+            if actual_collection != expected_collection:
+                result.valid = False
+                result.errors.append(
+                    "collection hash mismatch: the target contains files that were "
+                    "not present when the certificate was issued"
                 )
     return result, warnings

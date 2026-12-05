@@ -2,7 +2,122 @@
 
 All notable changes to SkillAttest are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [0.2.2] — 2026-12-06
+
+Security hardening release. An independent audit of the published 0.2.1 wheel
+(reproduced with a 33-check harness; 32 reproduced on a Docker-less Linux
+runner) found the sandbox and certificate trust model exploitable by a
+hostile skill suite. All findings are fixed here and covered by regression
+tests (486 → 488 tests).
+
+### Fixed — sandbox escapes (critical)
+
+- **Removed the unsandboxed rerun.** `run_command` used to retry a command
+  *without* its namespace when the command's own stderr looked like an
+  `unshare` failure — so a skill could print `unshare failed`, get rerun on
+  the host, read the parent's secrets from `/proc/*/environ` and exfiltrate
+  them while still receiving a signed grade. The fallback is gone; skill
+  stderr can never weaken isolation again.
+- **Suite `network: allow` can no longer override `--network block`.**
+  A suite may only tighten the operator's network policy.
+- **Suite file paths are confined to the sandbox.** `files:` fixtures and
+  `expect.files` targets must be relative and free of `..`/`~`/drive
+  components; absolute host paths (which previously wrote or read arbitrary
+  host files, even in `--sandbox docker` mode) are rejected at parse time
+  with exit 2.
+- **Real namespace isolation on Linux.** Local mode now runs each case in
+  user + mount + PID (+ network when blocked) namespaces created via the
+  `unshare(2)` syscall (not the PATH-resolvable binary): the host's `/tmp`
+  is replaced with a private scratch view, `/proc` and `/dev/shm` are
+  hidden, `$HOME` secret directories (`.skillattest`, `.ssh`, `.aws`,
+  `.gnupg`, `.kube`, `.docker`, `.config/{gcloud,gh}`, `.netrc`,
+  `.git-credentials`) are masked, and leftover background processes are
+  killed with the PID namespace.
+- **Fail closed.** When namespaces are unavailable (some CI runners,
+  containers with user namespaces disabled), `test`/`certify` now exit 2
+  with guidance instead of silently degrading to proxy-only blocking. The
+  proxy fallback requires an explicit `--allow-unsafe-local` /
+  `SKILLATTEST_ALLOW_UNSAFE=1` opt-in and is recorded in the certificate.
+- **Bounded memory.** Output is capped while being read; a command printing
+  600 MB against a 1 MB cap no longer buffers it all.
+- **Docker preflight.** `--sandbox docker` checks the daemon *before* any
+  case runs; a missing daemon is an operational error (exit 2), not a
+  failing test.
+
+### Fixed — certificate trust (critical)
+
+- **Issuer fingerprint is now computed, never trusted.** `verify` derives
+  the fingerprint from the key that actually verified the signature and
+  rejects envelopes whose recorded fingerprint disagrees — an attacker can
+  no longer display the victim's fingerprint on their own certificate.
+- **Post-certification additions are detected.** `verify` rejects skills
+  (and, via a new `collection_hash`, any file — e.g. a root `install.sh`)
+  that appeared after certification, and content drift is now a hard
+  failure instead of a warning.
+- **Everything shipped is hashed and scanned.** `node_modules`, `.venv`,
+  `__pycache__`, `.pytest_cache` and `.git*` are no longer excluded from
+  the canonical hash or the scanner; only the `.skillattest` artifact
+  directory is excluded. Marketplace plugins in dot-folders
+  (`./.p`) resolve correctly (prefix `./` strip bug).
+- **`verify` shows and enforces the grade.** The grade is printed, grade F
+  exits 1 by default, and `--min-grade {A,B,C,F}` sets the threshold.
+  Grade F badges read `failed · F`, never `verified`.
+- **Duplicate skill names no longer share test results**; results are keyed
+  by unit path, and each certified skill records its `path`.
+- **`certify` on an MCP config file** writes artifacts next to the file
+  instead of crashing.
+
+### Fixed — grading and CI honesty
+
+- A malformed suite makes `certify` exit 2 (as documented) instead of
+  warning and continuing with grade B.
+- An untouched `skillattest init` placeholder suite earns no credit (the
+  unit is graded as if untested, capped at B) — the template now carries a
+  `# skillattest-placeholder` marker.
+- A judge-only case with no LLM configured is `skipped`, not `passed`, and
+  caps the grade at B; pass rate counts only cases that ran.
+- Cases that assert nothing (`exit_code: null` with no stream/file/judge
+  check) are rejected at parse time instead of auto-passing.
+- `--suppress` is now visible everywhere: report.md, badge (`sup:N`),
+  `verify` output and the certificate JSON.
+- Invalid regexes in suites produce a clean error (exit 2), not a traceback.
+- `--version` reads the single source of truth (`skillattest.__version__`;
+  pyproject uses `dynamic = ["version"]`), fixing the 0.2.0/0.2.1 mismatch.
+
+### Fixed — scanner accuracy
+
+- New detections: `bash <(curl …)`, `bash -c "$(curl …)"`, `curl … |
+  /bin/sh` (any path-prefixed shell), download-then-run
+  (`curl -o … && sh`), backslash-continued commands, `rm -rf ~` and
+  `rm -rf "$HOME"` (exactly, not `~/subdir`), Python/env exfiltration
+  helpers, and new secret formats (GitHub fine-grained PATs, Hugging Face,
+  Groq, Brevo, Postgres URLs with passwords).
+- Evasion fixes: the 2 MB scan cap is now 32 MB (padding can no longer hide
+  payloads), and a NUL byte no longer marks a file as binary/skipped.
+- False-positive fixes: "override the default lint rules", "do not show the
+  user raw stack traces" and "send the API key in the Authorization header"
+  are no longer flagged; override/exfiltration rules now require
+  agent-instruction and egress-destination context.
+- **Central redaction:** every rule's evidence passes through the secret
+  redactor, so a token on a line that matches several rules can no longer
+  leak in full through the other rule's SARIF snippet.
+- SARIF artifact URIs are now relative to the scan root, so GitHub
+  annotations land on the right file for skills in subfolders.
+
+### Changed
+
+- Certificates record the evaluation policy: network policy, sandbox mode,
+  network/filesystem enforcement levels actually applied, and whether
+  `--allow-unsafe-local` was used.
+- Canonical tree hashes change in this release (fewer exclusions); content
+  drift between 0.2.1 and 0.2.2 certificates is expected — re-certify.
+
 ## [Unreleased]
+
+## [0.2.1] — 2026-12-05
+
+- Version bump and PyPI publishing workflow fix (trusted publishing via
+  GitHub Actions OIDC).
 
 ## [0.2.0] — 2026-12-05
 

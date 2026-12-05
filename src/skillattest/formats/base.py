@@ -57,9 +57,14 @@ __all__ = [
 ]
 
 #: Directories never included when collecting unit files.
-EXCLUDED_DIRS = frozenset(
-    {".git", "__pycache__", "node_modules", ".skillattest", ".venv", "__pypackages__", ".pytest_cache"}
-)
+#
+# Security fix (0.2.2): previously ``.git``, ``node_modules``, ``.venv``,
+# ``__pycache__`` and ``.pytest_cache`` were excluded from scanning and
+# hashing, so payloads hidden there passed both. Only SkillAttest's own
+# artifact directory is excluded now - everything a skill ships gets
+# scanned and hashed (Vercel-hash compatibility is unaffected: that
+# algorithm keeps its own, spec-mandated exclusions).
+EXCLUDED_DIRS = frozenset({".skillattest"})
 
 #: Skill name pattern from the Agent Skills specification.
 SKILL_NAME_RE = r"^[a-z0-9][a-z0-9-]*$"
@@ -131,7 +136,7 @@ def _collect_files(root: Path) -> tuple[list[str], list[str]]:
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
         keep: list[str] = []
         for d in sorted(dirnames):
-            if d in EXCLUDED_DIRS or d.startswith(".git"):
+            if d in EXCLUDED_DIRS:
                 continue
             full = Path(dirpath) / d
             if full.is_symlink():
@@ -286,7 +291,15 @@ def _units_from_marketplace(root: Path) -> list[SkillUnit]:
             source = str(entry.get("source", "")).strip()
             if not source:
                 continue
-            plugin_dir = (root / source.lstrip("./")).resolve()
+            # Strip a leading "./" (or ".") as a *prefix* only: the old
+            # ``lstrip("./")`` mangled dot-folders such as "./.p" into "p",
+            # silently skipping marketplace plugins in hidden directories.
+            rel_source = source
+            while rel_source.startswith("./"):
+                rel_source = rel_source[2:]
+            if rel_source in (".", "..") or rel_source.startswith("../"):
+                continue
+            plugin_dir = (root / rel_source).resolve()
             if plugin_dir.is_dir() and plugin_dir != root:
                 units.append(_load_claude_plugin(plugin_dir))
     return units

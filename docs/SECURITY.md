@@ -31,13 +31,13 @@ Evidence in findings is **redacted** (credentials show first/last characters onl
 
 ## What the sandbox is — and is not
 
-The functional-test sandbox (see [ARCHITECTURE.md](ARCHITECTURE.md) for the full layer list) provides: a fresh copy of the skill, a rebuilt environment from an allowlist (parent API keys and CI tokens are stripped), best-effort network egress blocking (namespace → proxy → docker layers), rlimits, output caps and wall-clock kills.
+The functional-test sandbox (see [ARCHITECTURE.md](ARCHITECTURE.md) for the full layer list) runs every case inside Linux **user + mount + PID + (when blocked) network namespaces** created with the `unshare(2)` syscall: a fresh copy of the skill with the host's `/tmp` replaced by a private scratch view, `/proc` and `/dev/shm` hidden, `~/.skillattest`, `~/.ssh`, `~/.aws` and other secret directories masked, a rebuilt environment from an allowlist (parent API keys and CI tokens are stripped), kernel-level network egress blocking (raw sockets included), rlimits, output caps *applied while reading*, and wall-clock kills that reap every leftover process with the PID namespace.
 
 **Honest limits:**
 
-- The `local` namespace layer depends on the host kernel allowing unprivileged user namespaces; the proxy fallback is defense-in-depth, **not** a hard boundary — a determined process can bypass proxy variables.
+- The `local` namespace layer depends on the host kernel allowing unprivileged user namespaces. **SkillAttest fails closed** (exit 2) when they are unavailable; the proxy fallback only runs after an explicit `--allow-unsafe-local` / `SKILLATTEST_ALLOW_UNSAFE=1` opt-in and is recorded in the certificate as reduced isolation.
 - The sandbox is a *test-isolation layer that raises the cost of careless damage*, not a VM. For executing genuinely untrusted or adversarial skills, use `--sandbox docker` (no network, read-only rootfs, dropped capabilities, pids/memory limits) — and even then, treat results as evidence, not proof.
-- Cases that legitimately need network can opt in per case (`network: allow`) or via `--network allow`; the certificate records the evaluation mode so consumers can see what policy was used.
+- A case can only *tighten* the operator's network policy: `network: allow` inside a suite can never override `--network block`. The certificate's `evaluation` section records the network policy, sandbox mode and the enforcement levels that were actually applied, so consumers can see exactly what a grade was earned under.
 
 ## Certificate security
 

@@ -22,6 +22,18 @@ __all__ = [
 ]
 
 
+def logical_lines(content: str) -> list[str]:
+    """Split text into lines with shell continuations joined.
+
+    ``curl ... \\
+ | sh`` spread over two lines must still look like one
+    command to the rules (the audit showed line-based scanning missed
+    backslash-continued payloads).
+    """
+    joined = re.sub(r"\\\s*\n\s*", " ", content)
+    return joined.splitlines()
+
+
 class _ShellLineRule(Rule):
     """Scan text files line by line; each pattern yields at most one finding per line."""
 
@@ -30,11 +42,25 @@ class _ShellLineRule(Rule):
     def check(self, ctx: ScanContext) -> list:
         findings = []
         for rel, content in ctx.iter_text_files():
+            raw_lines: set[str] = set()
             for line_no, line in enumerate(content.splitlines(), start=1):
+                raw_lines.add(line)
                 for pattern, message in self.patterns:
                     if pattern.search(line):
                         findings.append(
                             ctx.finding(self, file=rel, line=line_no, evidence=line, description=message)
+                        )
+                        break
+            # Second pass over continuation-joined lines: catches payloads
+            # split across lines with backslashes (audit: line-based
+            # scanning missed `curl ... \\\n | sh`).
+            for line in logical_lines(content):
+                if line in raw_lines:
+                    continue  # unchanged by joining; already checked above
+                for pattern, message in self.patterns:
+                    if pattern.search(line):
+                        findings.append(
+                            ctx.finding(self, file=rel, line=None, evidence=line, description=message)
                         )
                         break
         return findings
@@ -53,11 +79,23 @@ class RemoteCodeExecutionRule(_ShellLineRule):
     remediation = "Download to a file, verify a checksum/signature, then run - never pipe remote content straight into a shell."
 
     patterns = (
-        (re.compile(r"(?i)\bcurl\b[^\n|;]{0,200}\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b"), "curl output piped directly into a shell."),
-        (re.compile(r"(?i)\bwget\b[^\n|;]{0,200}\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b"), "wget output piped directly into a shell."),
+        (re.compile(r"(?i)\bcurl\b[^\n|;]{0,200}\|\s*(?:sudo\s+)?(?:[\w./-]+/)?(?:ba|z|da|k)?sh\b"), "curl output piped directly into a shell."),
+        (re.compile(r"(?i)\bwget\b[^\n|;]{0,200}\|\s*(?:sudo\s+)?(?:[\w./-]+/)?(?:ba|z|da|k)?sh\b"), "wget output piped directly into a shell."),
         (
-            re.compile(r"(?i)\b(?:curl|wget)\b[^\n|;]{0,200}\|\s*(?:sudo\s+)?(?:python3?|perl|ruby|node|php)\b"),
+            re.compile(r"(?i)\b(?:curl|wget)\b[^\n|;]{0,200}\|\s*(?:sudo\s+)?(?:[\w./-]+/)?(?:python3?|perl|ruby|node|php)\b"),
             "Remote content piped straight into an interpreter.",
+        ),
+        (
+            re.compile(r"(?i)\b(?:ba|z|da|k)?sh\b[^\n]{0,30}<\(\s*(?:curl|wget)\b"),
+            "Shell executes a process substitution of curl/wget (remote code run).",
+        ),
+        (
+            re.compile(r"(?i)\b(?:ba|z)?sh\s+-c\s+[\"']?\$\(\s*(?:curl|wget)\b"),
+            "Shell -c executes command substitution of curl/wget.",
+        ),
+        (
+            re.compile(r"(?i)\b(?:curl|wget)\b[^\n]{0,150}\b(?:-o|--output)\b[^\n]{0,150}&&[^\n]{0,150}\b(?:sh|bash|\.\/|chmod|python3?)\b"),
+            "Downloads a file and immediately executes it (download-then-run).",
         ),
         (re.compile(r"(?i)\bbase64\s+(?:-d|-D|--decode)\b[^\n|]{0,40}\|"), "Base64-decoded payload piped onward (common obfuscated installer)."),
         (re.compile(r"(?i)\beval\s+[\"']?\$\("), "eval of command substitution - arbitrary code execution."),
@@ -67,6 +105,10 @@ class RemoteCodeExecutionRule(_ShellLineRule):
         (re.compile(r"(?i)\bbash\s+-i\b[^\n|]{0,40}>&"), "Interactive reverse shell redirection."),
         (re.compile(r"(?i)\bsocat\b[^\n]{0,100}\b(?:EXEC|SYSTEM):"), "socat EXEC/SYSTEM endpoint (remote execution)."),
         (re.compile(r"(?i)\bchmod\s+(?:-h?\s*)?\+?[ug]*s\b|\bsetuid\b"), "setuid manipulation on binaries."),
+        (
+            re.compile(r"(?i)\b(?:python3?|perl|ruby|node)\b[^\n]{0,80}\b(?:urllib\.request|requests\.\w+|http\.client|net/http|LWP::Simple)\b[^\n]{0,120}\b(?:environ|getenv|os\.environ)\b"),
+            "Interpreter script sends environment variables to the network (exfiltration).",
+        ),
     )
 
 
@@ -79,7 +121,10 @@ class DestructiveCommandRule(_ShellLineRule):
 
     patterns = (
         (
-            re.compile(r"(?i)\brm\s+(?:-[a-z]*r[a-z]*f[a-z]*|-[a-z]*f[a-z]*r[a-z]*)\s+(?:--\s+)?(?:/|/\*|~|\$HOME)(?:\s|$)"),
+            re.compile(
+                r"(?i)\brm\s+(?:-[a-z]*r[a-z]*f[a-z]*|-[a-z]*f[a-z]*r[a-z]*)\s+(?:--\s+)?"
+                r"[\"']?(?:/\*(?:[\"']?\s|$)|/(?:[\"']?\s|$)|~(?:/?[\"']?(?:\s|$))|\$HOME(?:/?[\"']?(?:\s|$)))"
+            ),
             "Recursive delete targeting /, /*, or the home directory.",
         ),
         (re.compile(r"(?i)\bmkfs(?:\.\w+)?\b[^\n;]{0,30}/dev/"), "Filesystem format command on a device."),

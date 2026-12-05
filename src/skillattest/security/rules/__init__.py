@@ -17,15 +17,17 @@ from dataclasses import dataclass
 from ...formats.base import SkillUnit
 from ...formats.frontmatter import parse_frontmatter
 from ..models import Finding, Severity
+from .redact import redact
 
 __all__ = ["BUILTIN_RULES", "MAX_FILE_SCAN_BYTES", "RULES_VERSION", "Rule", "ScanContext"]
 
 #: Version of the built-in rule pack (recorded in certificates).
-RULES_VERSION = "2026.12.0"
+RULES_VERSION = "2026.12.1"
 
 #: Files larger than this are skipped by content rules (structural rules
-#: still see their size).
-MAX_FILE_SCAN_BYTES = 2_000_000
+#: still see their size). Security fix (0.2.2): the old 2 MB cap let an
+#: attacker hide a payload behind 2 MB of comment padding.
+MAX_FILE_SCAN_BYTES = 32_000_000
 
 #: Extensions considered "known binary" for the unexpected-binary rule.
 KNOWN_BINARY_EXTS = frozenset(
@@ -40,8 +42,14 @@ EVIDENCE_MAX = 160
 
 
 def sanitize_evidence(text: str, limit: int = EVIDENCE_MAX) -> str:
-    """Collapse and cap an evidence snippet."""
+    """Collapse, redact and cap an evidence snippet.
+
+    Redaction is applied here for *every* rule, not just the secrets pack:
+    a line can match several rules at once and any of them could otherwise
+    quote a secret in full (SARIF, console and markdown all render this).
+    """
     snippet = " ".join(text.split())
+    snippet = redact(snippet)
     if len(snippet) > limit:
         snippet = snippet[: limit - 1] + "\u2026"
     return snippet
@@ -83,9 +91,14 @@ class ScanContext:
         except OSError:
             self._text_cache[rel] = ""
             return ""
-        if b"\x00" in raw[:8192]:  # binary file
-            self._text_cache[rel] = ""
-            return ""
+        # Security fix (0.2.2): a NUL byte used to mark the whole file as
+        # binary and skip it - hiding a payload behind `# \x00` in a
+        # comment. NULs are now replaced with newlines so the text around
+        # them is still scanned; genuine binaries produce scan-inert
+        # replacement text and their structure is covered by the
+        # unexpected-binary rule.
+        if b"\x00" in raw:
+            raw = raw.replace(b"\x00", b"\n")
         text = raw.decode("utf-8", errors="replace")
         self._text_cache[rel] = text
         return text

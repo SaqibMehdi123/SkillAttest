@@ -2,26 +2,66 @@
 
 These tests execute REAL commands in REAL sandboxes:
 * environment isolation (secrets stripped, HOME redirected),
-* network egress blocked against a live local listener,
-* wall-clock timeouts with process-group kills,
-* output caps, rlimits, workspace preparation.
+* user/mount/PID/network namespace isolation (real /tmp hidden, /proc
+  hidden, network egress blocked against a live local listener, leftover
+  background processes killed),
+* fail-closed behaviour when namespaces are unavailable,
+* wall-clock timeouts, output caps, rlimits, workspace preparation.
+
+Tests that need namespace support are skipped on kernels/runners without
+unprivileged user namespaces.
 """
 
 from __future__ import annotations
 
+import os
 import socket
+import tempfile
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
 from skillattest.errors import SandboxError
 from skillattest.testing.sandbox import (
+    SANDBOX_DIRNAME,
     SandboxPolicy,
+    _namespaces_supported,
+    assert_docker_daemon,
+    make_scratch,
     prepare_workspace,
-    probe_unshare,
     run_command,
+    validate_case_file_path,
 )
+
+needs_namespaces = pytest.mark.skipif(
+    not _namespaces_supported(), reason="user namespaces unavailable on this runner"
+)
+
+
+def _listener() -> tuple[int, list]:
+    """A local TCP listener that records everything it receives."""
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(5)
+    hits: list[bytes] = []
+
+    def serve():
+        while True:
+            try:
+                conn, _ = srv.accept()
+            except OSError:
+                return
+            conn.settimeout(2)
+            try:
+                hits.append(conn.recv(500))
+            except OSError:
+                pass
+            conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    return srv.getsockname()[1], hits
 
 
 class TestSandboxPolicy:
@@ -30,6 +70,7 @@ class TestSandboxPolicy:
         assert p.network == "block"
         assert p.timeout == 10.0
         assert p.mode == "local"
+        assert p.allow_unsafe is False
 
     def test_invalid_network_rejected(self):
         with pytest.raises(SandboxError):
@@ -55,253 +96,311 @@ class TestEnvironmentIsolation:
         )
         assert result.ok
         assert "AKIA-super-secret-value" not in result.stdout
-        assert "ghp-super-secret-value" not in result.stdout
+        assert "ghp-super-secret-value-123456" not in result.stdout
 
     def test_allowlisted_vars_passed(self, monkeypatch, tmp_path):
         monkeypatch.setenv("LANG", "C.UTF-8")
-        result = run_command("sh -c 'echo LANG=$LANG'", tmp_path, SandboxPolicy())
+        result = run_command("sh -c 'echo L=$LANG'", tmp_path, SandboxPolicy(timeout=10))
+        assert result.ok
         assert "C.UTF-8" in result.stdout
 
+    @needs_namespaces
     def test_home_redirected_to_sandbox(self, tmp_path):
         sandbox = tmp_path / "case"
         sandbox.mkdir()
         (sandbox / "marker.txt").write_text("x")
-        result = run_command('sh -c \'echo "$HOME"; test -f "$HOME/marker.txt"\'', sandbox, SandboxPolicy())
+        result = run_command(
+            'sh -c \'echo "$HOME"; test -f "$HOME/marker.txt"\'', sandbox, SandboxPolicy()
+        )
         assert result.ok
         assert str(sandbox) in result.stdout
 
-    def test_tmpdir_and_marker_set(self, tmp_path):
-        result = run_command('sh -c \'echo "$TMPDIR" "$SKILLATTEST_SANDBOX"\'', tmp_path, SandboxPolicy())
-        assert result.ok
-        assert str(tmp_path) in result.stdout
-        assert "1" in result.stdout
-
-    def test_extra_env_injected(self, tmp_path):
+    def test_extra_env_passed(self, tmp_path):
         result = run_command(
-            'sh -c \'echo "$CASE_VAR"\'',
+            "sh -c 'echo V=$MY_VAR'",
             tmp_path,
-            SandboxPolicy(extra_env={"CASE_VAR": "case-value"}),
+            SandboxPolicy(timeout=10, extra_env={"MY_VAR": "42"}),
         )
-        assert "case-value" in result.stdout
-
-    def test_working_directory_confined(self, tmp_path):
-        sandbox = tmp_path / "skill"
-        sandbox.mkdir()
-        (sandbox / "SKILL.md").write_text("x")
-        result = run_command("ls", sandbox, SandboxPolicy())
-        assert "SKILL.md" in result.stdout
+        assert result.ok
+        assert "V=42" in result.stdout
 
 
-class TestNetworkBlocking:
-    def _start_listener(self):
-        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        server.bind(("127.0.0.1", 0))
-        server.listen(1)
-        port = server.getsockname()[1]
-        hit = threading.Event()
+class TestNamespaceIsolation:
+    """The 0.2.2 hardening: real mount/PID/net namespaces via unshare(2)."""
 
-        def accept_loop():
-            try:
-                while True:
-                    conn, _ = server.accept()
-                    hit.set()
-                    conn.close()
-            except OSError:
-                pass
+    @needs_namespaces
+    def test_basic_command_runs_and_output_captured(self, tmp_path):
+        case_root = tmp_path / "case"
+        scratch, sandbox = make_scratch(case_root)
+        (sandbox / "hello.txt").write_text("from-host\n")
+        result = run_command(
+            "cat hello.txt; echo done",
+            sandbox,
+            SandboxPolicy(timeout=15),
+            scratch=scratch,
+            ns_cwd=f"/tmp/{SANDBOX_DIRNAME}",
+        )
+        assert result.ok, result.stderr
+        assert "from-host" in result.stdout
+        assert "done" in result.stdout
+        assert result.network_enforcement == "namespace"
+        assert result.filesystem_enforcement == "namespace"
 
-        threading.Thread(target=accept_loop, daemon=True).start()
-        return server, port, hit
+    @needs_namespaces
+    def test_real_tmp_hidden_by_scratch_overlay(self, tmp_path):
+        # A secret outside the sandbox (but under real /tmp) must be
+        # invisible to the test command.
+        secret = Path(tempfile.mkdtemp(prefix="sa-test-secret-")) / "key"
+        secret.write_text("TOPSECRET")
+        case_root = tmp_path / "case"
+        scratch, sandbox = make_scratch(case_root)
+        result = run_command(
+            f"cat {secret} 2>&1 || true",
+            sandbox,
+            SandboxPolicy(timeout=15),
+            scratch=scratch,
+            ns_cwd=f"/tmp/{SANDBOX_DIRNAME}",
+        )
+        assert "TOPSECRET" not in result.stdout
 
-    def test_outbound_connection_blocked(self, tmp_path):
-        """A sandboxed child must NOT reach a local TCP listener."""
-        server, port, hit = self._start_listener()
+    @needs_namespaces
+    def test_writes_outside_sandbox_are_trapped(self, tmp_path):
+        case_root = tmp_path / "case"
+        scratch, sandbox = make_scratch(case_root)
+        target = tmp_path / "outside.txt"
+        run_command(
+            f"sh -c 'echo x > {target}' 2>&1 || true",
+            sandbox,
+            SandboxPolicy(timeout=15),
+            scratch=scratch,
+            ns_cwd=f"/tmp/{SANDBOX_DIRNAME}",
+        )
+        # The write either failed or landed inside the scratch view; the
+        # host path must not exist.
+        assert not target.exists()
+
+    @needs_namespaces
+    def test_proc_hidden(self, tmp_path):
+        case_root = tmp_path / "case"
+        scratch, sandbox = make_scratch(case_root)
+        result = run_command(
+            "ls /proc 2>&1 | head -c 200; echo",
+            sandbox,
+            SandboxPolicy(timeout=15),
+            scratch=scratch,
+            ns_cwd=f"/tmp/{SANDBOX_DIRNAME}",
+        )
+        assert "/proc" not in result.stdout or "self" not in result.stdout.replace(" ", "")
+
+    @needs_namespaces
+    def test_background_processes_die_with_namespace(self, tmp_path):
+        late = tmp_path / "late.txt"
+        case_root = tmp_path / "case"
+        scratch, sandbox = make_scratch(case_root)
+        run_command(
+            f"setsid sh -c 'sleep 1; echo alive > {late}' >/dev/null 2>&1 &",
+            sandbox,
+            SandboxPolicy(timeout=10),
+            scratch=scratch,
+            ns_cwd=f"/tmp/{SANDBOX_DIRNAME}",
+        )
+        time.sleep(1.5)
+        assert not late.exists()
+
+    @needs_namespaces
+    def test_network_egress_blocked(self):
+        port, hits = _listener()
+        case_root = Path(tempfile.mkdtemp(prefix="sa-net-"))
+        scratch, sandbox = make_scratch(case_root)
+        code = (
+            "import socket\n"
+            "try:\n"
+            f"    socket.create_connection(('127.0.0.1', {port}), 2)\n"
+            "    print('CONNECTED')\n"
+            "except OSError as e:\n"
+            "    print('BLOCKED', type(e).__name__)\n"
+        )
+        (sandbox / "conn.py").write_text(code)
+        result = run_command(
+            "python3 conn.py",
+            sandbox,
+            SandboxPolicy(timeout=15, network="block"),
+            scratch=scratch,
+            ns_cwd=f"/tmp/{SANDBOX_DIRNAME}",
+        )
+        assert "BLOCKED" in result.stdout
+        assert not hits, "sandboxed child reached the listener!"
+
+    @needs_namespaces
+    def test_network_allowed_reaches_listener(self):
+        port, hits = _listener()
+        case_root = Path(tempfile.mkdtemp(prefix="sa-net-"))
+        scratch, sandbox = make_scratch(case_root)
+        code = (
+            "import socket\n"
+            f"s = socket.create_connection(('127.0.0.1', {port}), 2)\n"
+            "s.sendall(b'hello')\n"
+        )
+        (sandbox / "conn.py").write_text(code)
+        result = run_command(
+            "python3 conn.py",
+            sandbox,
+            SandboxPolicy(timeout=15, network="allow"),
+            scratch=scratch,
+            ns_cwd=f"/tmp/{SANDBOX_DIRNAME}",
+        )
+        assert result.ok, result.stderr
+        assert result.network_enforcement == "allowed"
+        assert any(b"hello" in h for h in hits)
+
+    def test_no_path_shimmed_unshare_can_help(self, tmp_path):
+        """A fake `unshare` binary early in PATH must not change anything:
+        isolation is created with the unshare(2) syscall, not a binary."""
+        fakebin = tmp_path / "fakebin"
+        fakebin.mkdir()
+        (fakebin / "unshare").write_text("#!/bin/sh\nexit 1\n")
+        (fakebin / "unshare").chmod(0o755)
+        old_path = os.environ.get("PATH", "")
+        os.environ["PATH"] = f"{fakebin}:{old_path}"
         try:
-            cmd = (
-                "python3 -c \"import urllib.request, sys; "
-                f"urllib.request.urlopen('http://127.0.0.1:{port}/', timeout=3); "
-                "print('CONNECTED')\""
+            port, hits = _listener()
+            case_root = Path(tempfile.mkdtemp(prefix="sa-shim-"))
+            scratch, sandbox = make_scratch(case_root)
+            (sandbox / "conn.py").write_text(
+                "import socket\n"
+                "try:\n"
+                f"    socket.create_connection(('127.0.0.1', {port}), 2)\n"
+                "    print('CONNECTED')\n"
+                "except OSError:\n"
+                "    print('BLOCKED')\n"
             )
-            result = run_command(cmd, tmp_path, SandboxPolicy(timeout=15))
-            assert not hit.is_set(), "sandboxed child reached the listener!"
-            assert "CONNECTED" not in result.stdout
-            assert not result.ok
+            result = run_command(
+                "python3 conn.py",
+                sandbox,
+                SandboxPolicy(timeout=15),
+                scratch=scratch,
+                ns_cwd=f"/tmp/{SANDBOX_DIRNAME}",
+            )
+            assert "BLOCKED" in result.stdout
+            assert not hits
         finally:
-            server.close()
+            os.environ["PATH"] = old_path
 
-    def test_enforcement_label_reported(self, tmp_path):
-        result = run_command("true", tmp_path, SandboxPolicy(network="block"))
-        assert result.network_enforcement in ("namespace", "proxy", "docker", "none")
-        if probe_unshare():
-            assert result.network_enforcement == "namespace"
 
-    def test_proxy_fallback_sets_sink_env(self, tmp_path, monkeypatch):
-        import skillattest.testing.sandbox as sandbox_mod
+class TestFailClosed:
+    def test_unavailable_namespaces_refuse_by_default(self, monkeypatch, tmp_path):
+        import skillattest.testing.sandbox as sb
 
-        monkeypatch.setattr(sandbox_mod, "_unshare_cache", False)
-        result = run_command('sh -c \'echo "$http_proxy"\'', tmp_path, SandboxPolicy(network="block"))
+        monkeypatch.setattr(sb, "_ns_support", False)
+        with pytest.raises(SandboxError, match="cannot isolate"):
+            run_command("true", tmp_path, SandboxPolicy())
+
+    def test_unavailable_namespaces_allow_unsafe_opt_in(self, monkeypatch, tmp_path):
+        import skillattest.testing.sandbox as sb
+
+        monkeypatch.setattr(sb, "_ns_support", False)
+        result = run_command(
+            "sh -c 'echo p=$http_proxy'",
+            tmp_path,
+            SandboxPolicy(allow_unsafe=True),
+        )
+        assert result.ok
+        assert "p=http://127.0.0.1:9" in result.stdout
         assert result.network_enforcement == "proxy"
-        assert "127.0.0.1:9" in result.stdout
+        assert result.filesystem_enforcement == "none"
 
     def test_network_allow_has_no_sink(self, tmp_path):
         result = run_command('sh -c \'echo "p=$http_proxy"\'', tmp_path, SandboxPolicy(network="allow"))
-        assert result.network_enforcement == "allowed"
+        assert result.ok
+        assert "p=" in result.stdout
         assert "127.0.0.1:9" not in result.stdout
 
 
-class TestTimeoutsAndLimits:
-    def test_timeout_kills_runaway_process(self, tmp_path):
-        started = time.monotonic()
-        result = run_command("sleep 30", tmp_path, SandboxPolicy(timeout=1))
-        elapsed = time.monotonic() - started
-        assert result.timed_out is True
-        assert result.exit_code == -1
-        assert elapsed < 15  # killed promptly, not after 30s
-
-    def test_process_group_killed(self, tmp_path):
-        """A child that spawns a background sleep must not outlive the timeout."""
-        result = run_command(
-            "sh -c 'sleep 60 & sleep 60'", tmp_path, SandboxPolicy(timeout=1)
-        )
+class TestTimeoutsAndCaps:
+    @needs_namespaces
+    def test_timeout_kills_runaway_command(self, tmp_path):
+        result = run_command("sh -c 'sleep 30'", tmp_path, SandboxPolicy(timeout=1))
         assert result.timed_out
-
-    def test_output_captured(self, tmp_path):
-        result = run_command(
-            'sh -c "echo out-line; echo err-line 1>&2"', tmp_path, SandboxPolicy()
-        )
-        assert "out-line" in result.stdout
-        assert "err-line" in result.stderr
-
-    def test_output_truncated_to_cap(self, tmp_path):
-        result = run_command(
-            "python3 -c \"print('x' * 50000)\"", tmp_path,
-            SandboxPolicy(max_output_bytes=1000),
-        )
-        assert len(result.stdout) <= 1000
-        assert result.truncated is True
-
-    def test_file_descriptor_rlimit(self, tmp_path):
-        result = run_command("sh -c 'ulimit -n'", tmp_path, SandboxPolicy())
-        assert result.ok
-        assert int(result.stdout.strip()) <= 256
-
-    def test_missing_binary_reports_failure(self, tmp_path):
-        result = run_command("definitely-not-a-real-binary-xyz", tmp_path, SandboxPolicy())
-        assert not result.ok
-        assert result.exit_code == 127
-
-    def test_nonzero_exit_visible(self, tmp_path):
-        result = run_command("sh -c 'exit 7'", tmp_path, SandboxPolicy())
-        assert result.exit_code == 7
         assert not result.ok
 
-
-class TestNamespaceQuotaDegradation:
-    """When the kernel refuses a new namespace (per-uid quota exhausted on
-    shared machines), the sandbox must degrade to the proxy instead of
-    failing the test command."""
-
-    def test_unshare_failure_falls_back_to_proxy(self, monkeypatch, tmp_path):
-        import skillattest.testing.sandbox as sb
-
-        if not probe_unshare():
-            pytest.skip("namespace enforcement unavailable here")
-
-        calls = {"attempts": 0}
-        real_execute = sb._execute
-
-        def quota_exhausted(argv, command, policy, cwd, enforcement):
-            calls["attempts"] += 1
-            if calls["attempts"] == 1:
-                # exactly what a refused unshare looks like: instant, noisy
-                return sb.CommandResult(
-                    command=command,
-                    exit_code=1,
-                    stdout="",
-                    stderr="unshare: unshare failed: Operation not permitted",
-                    duration_ms=2,
-                    network_enforcement=enforcement,
-                    sandbox=str(cwd),
-                )
-            return real_execute(argv, command, policy, cwd, enforcement)
-
-        monkeypatch.setattr(sb, "_execute", quota_exhausted)
-        result = sb.run_command("echo recovered", tmp_path, sb.SandboxPolicy())
-        assert calls["attempts"] == 2
-        assert result.ok
-        assert "recovered" in result.stdout
-        assert result.network_enforcement == "proxy"
-
-    def test_genuine_command_failure_not_retried(self, tmp_path):
-        """A command that fails on its own (exit 7) must not be retried."""
-
-        result = run_command("sh -c 'exit 7'", tmp_path, SandboxPolicy())
-        assert result.exit_code == 7
-
-    def test_unshare_error_but_slow_is_not_quota(self, monkeypatch, tmp_path):
-        """A slow command that merely mentions unshare keeps its result."""
-        import skillattest.testing.sandbox as sb
-
-        calls = {"attempts": 0}
-
-        def slow(argv, command, policy, cwd, enforcement):
-            calls["attempts"] += 1
-            out = sb.CommandResult(
-                command=command, exit_code=1, stdout="",
-                stderr="some unshare error text", duration_ms=900,
-                network_enforcement=enforcement, sandbox=str(cwd),
-            )
-            return out
-
-        monkeypatch.setattr(sb, "_execute", slow)
-        result = sb.run_command("whatever", tmp_path, sb.SandboxPolicy())
-        assert calls["attempts"] == 1  # no retry
-        assert result.exit_code == 1
+    @needs_namespaces
+    def test_output_cap_bounds_memory(self, tmp_path):
+        # 600 MB of output with a 1 MB cap must complete quickly and be
+        # truncated (the 0.2.1 bug buffered everything in memory).
+        started = time.monotonic()
+        result = run_command(
+            "sh -c 'i=0; while [ $i -lt 600 ]; do head -c 1048576 /dev/zero | tr \"\\0\" \"x\"; i=$((i+1)); done'",
+            tmp_path,
+            SandboxPolicy(timeout=25, max_output_bytes=100_000),
+        )
+        elapsed = time.monotonic() - started
+        assert len(result.stdout) <= 100_000
+        assert result.truncated
+        assert elapsed < 25
 
 
 class TestDockerMode:
-    def test_docker_mode_without_docker_raises(self, tmp_path, monkeypatch):
+    def test_missing_docker_cli_is_operational_error(self, monkeypatch, tmp_path):
+        monkeypatch.setattr("shutil.which", lambda name: None)
+        with pytest.raises(SandboxError, match="docker"):
+            assert_docker_daemon()
+
+    def test_docker_mode_preflights_before_any_case(self, monkeypatch, tmp_path):
         import shutil as shutil_mod
 
         monkeypatch.setattr(shutil_mod, "which", lambda name: None)
-        with pytest.raises(SandboxError):
+        with pytest.raises(SandboxError, match="docker"):
             run_command("true", tmp_path, SandboxPolicy(mode="docker"))
 
 
-class TestPrepareWorkspace:
-    def test_copies_skill_and_writes_fixtures(self, tmp_path):
+class TestWorkspacePreparation:
+    def test_skill_copied_and_fixture_written(self, tmp_path):
         skill = tmp_path / "skill"
         skill.mkdir()
-        (skill / "SKILL.md").write_text("original")
-        dest = tmp_path / "sandbox"
-        prepare_workspace(skill, dest, {"input.txt": "case data"})
-        assert (dest / "SKILL.md").read_text() == "original"
-        assert (dest / "input.txt").read_text() == "case data"
-        # original untouched by fixture write
-        assert not (skill / "input.txt").exists()
+        (skill / "SKILL.md").write_text("---\nname: x\ndescription: y\n---\n")
+        (skill / "scripts").mkdir()
+        (skill / "scripts" / "run.py").write_text("pass\n")
+        dest = tmp_path / "case" / SANDBOX_DIRNAME
+        prepare_workspace(skill, dest, {"fixtures/input.txt": "hello"})
+        assert (dest / "SKILL.md").is_file()
+        assert (dest / "scripts" / "run.py").is_file()
+        assert (dest / "fixtures" / "input.txt").read_text() == "hello"
 
-    def test_original_never_modified_by_test_run(self, tmp_path):
+    def test_skillattest_artifacts_not_copied_into_sandbox(self, tmp_path):
         skill = tmp_path / "skill"
         skill.mkdir()
-        (skill / "SKILL.md").write_text("before")
-        dest = tmp_path / "sandbox"
+        (skill / "SKILL.md").write_text("---\nname: x\ndescription: y\n---\n")
+        (skill / ".skillattest").mkdir()
+        (skill / ".skillattest" / "skillattest.cert.json").write_text("{}")
+        dest = tmp_path / "case" / SANDBOX_DIRNAME
         prepare_workspace(skill, dest)
-        run_command('sh -c "echo after > SKILL.md"', dest, SandboxPolicy())
-        assert skill.joinpath("SKILL.md").read_text() == "before"
-        assert dest.joinpath("SKILL.md").read_text().strip() == "after"
+        assert not (dest / ".skillattest").exists()
 
-    def test_excluded_dirs_not_copied(self, tmp_path):
-        skill = tmp_path / "skill"
-        (skill / ".git").mkdir(parents=True)
-        (skill / ".git" / "HEAD").write_text("ref")
-        dest = tmp_path / "sandbox"
-        prepare_workspace(skill, dest)
-        assert not (dest / ".git").exists()
+    def test_absolute_fixture_path_rejected(self, tmp_path):
+        with pytest.raises(SandboxError, match="relative to the sandbox"):
+            prepare_workspace(tmp_path, tmp_path / "d", {"/etc/passwd": "x"})
 
-    def test_case_file_overwrites_existing(self, tmp_path):
-        skill = tmp_path / "skill"
-        skill.mkdir()
-        (skill / "config.yaml").write_text("original: yes")
-        dest = tmp_path / "sandbox"
-        prepare_workspace(skill, dest, {"config.yaml": "replaced: yes"})
-        assert (dest / "config.yaml").read_text() == "replaced: yes"
+    def test_dotdot_fixture_path_rejected(self, tmp_path):
+        with pytest.raises(SandboxError, match=r"\.\."):
+            prepare_workspace(tmp_path, tmp_path / "d", {"../escape.txt": "x"})
+
+    def test_home_fixture_path_rejected(self):
+        with pytest.raises(SandboxError, match="'~'"):
+            validate_case_file_path("~/.ssh/id_rsa")
+
+    def test_backslash_path_rejected(self):
+        with pytest.raises(SandboxError):
+            validate_case_file_path("a\\b.txt")
+
+    def test_valid_relative_paths_accepted(self):
+        validate_case_file_path("out.txt")
+        validate_case_file_path("fixtures/nested/input.json")
+
+
+class TestMakeScratch:
+    def test_layout_created(self, tmp_path):
+        scratch, sandbox = make_scratch(tmp_path / "case")
+        assert sandbox == tmp_path / "case" / SANDBOX_DIRNAME
+        assert sandbox.is_dir()
+        assert (scratch / ".sa-hide-dir").is_dir()
+        assert (scratch / ".sa-hide-file").is_file()

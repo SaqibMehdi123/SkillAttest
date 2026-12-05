@@ -122,7 +122,11 @@ def scan_units(
     report = ScanReport(fail_on=fail_on, scanner_version=__version__)
     started = time.perf_counter()
     for unit in units:
-        unit_scan = UnitScan(unit_name=unit.name, format_id=unit.format_id)
+        unit_scan = UnitScan(
+            unit_name=unit.name,
+            format_id=unit.format_id,
+            unit_path=str(unit.path),
+        )
         ctx = ScanContext(unit)
         for rule in rules:
             try:

@@ -43,7 +43,7 @@ SkillAttest fills that gap: **one tool, every major skill format, one signed ans
 ## Highlights
 
 - **22 security rules in 7 packs** — secrets, prompt injection, shell RCE/destruction/persistence, credential harvesting, obfuscation, suspicious endpoints, manifest hygiene, MCP configuration. Custom packs load from JSON/YAML.
-- **Sandboxed functional testing** — the skill's own `skillattest.yaml` suite runs in a fresh copy: network blocked, environment allowlisted (your API keys never reach the skill), rlimits and wall-clock timeouts.
+- **Sandboxed functional testing** — the skill's own `skillattest.yaml` suite runs inside Linux user/mount/PID/network namespaces: network egress blocked at the kernel level, environment allowlisted (parent API keys never pass through), `/proc` and `/dev/shm` hidden, `~/.skillattest` and other secret dirs masked, background processes killed with the namespace, rlimits and wall-clock timeouts. When the kernel refuses namespaces, SkillAttest fails closed (exit 2) instead of running unisolated; opt in explicitly with `--allow-unsafe-local` or use `--sandbox docker`.
 - **Ed25519-signed certificates** — grade, score, findings, content hash and expiry in a portable JSON envelope; the public key is embedded, so verification needs no key distribution.
 - **Every skill format** — Agent Skills (`SKILL.md`), Vercel skills (byte-compatible `computedHash`), Claude plugins and marketplaces, MCP configs, generic packages.
 - **Offline-first** — with no `SKILLATTEST_LLM_API_KEY` set, SkillAttest never touches the network. The LLM judge is strictly opt-in and pluggable.
@@ -178,7 +178,7 @@ The engine has been pointed at the real ecosystem, not just fixtures — **2,138
 - Grades: 84.8% B · 14.2% F · 1.0% C — F concentrated in offensive-security collections, exactly where it should be
 - 8,235 findings analyzed; 3 rule bugs found by the pilot and fixed with regression tests
 
-Full methodology and analysis: [docs/REALWORLD_PILOT.md](docs/REALWORLD_PILOT.md).
+Full methodology and analysis: [docs/REALWORLD_PILOT.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/REALWORLD_PILOT.md).
 
 ## GitHub Action
 
@@ -215,11 +215,12 @@ The action outputs `grade`, `score`, `passed`, artifact paths, uploads the certi
 2. **Format-neutral** — one pipeline, every major skill packaging; new formats are one adapter away.
 3. **Crash-bounded** — a broken or malicious file becomes a finding, never a scanner crash.
 4. **Minimal footprint** — one runtime dependency; YAML parsing is a built-in dependency-free subset.
-5. **Honest limits** — the sandbox is documented as *test isolation that raises attack cost*, not a VM boundary; use Docker mode for genuinely untrusted code. See [docs/SECURITY.md](docs/SECURITY.md).
+5. **Honest limits** — the sandbox is documented as *test isolation that raises attack cost*, not a VM boundary; use Docker mode for genuinely untrusted code. See [docs/SECURITY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md).
 
 ## Roadmap
 
-- [ ] PyPI release and GitHub Marketplace listing
+- [x] PyPI release ([skillattest on PyPI](https://pypi.org/project/skillattest/))
+- [ ] GitHub Marketplace listing
 - [ ] Context-aware severity (downgrade findings in docs/test fixtures)
 - [ ] Bounded recursive collection discovery (deeply nested `plugins/*/*/skills/`)
 - [ ] Verification portal (static site + badge API) and revocation
@@ -228,7 +229,7 @@ The action outputs `grade`, `score`, `passed`, artifact paths, uploads the certi
 ## FAQ
 
 **Is the sandbox a hard security boundary?**
-No — and the docs say so plainly. Local mode (namespace + rlimits + env allowlist) is *test isolation that raises attack cost*. For genuinely untrusted code, use `--sandbox docker` with a locked-down image. The threat model is in [docs/SECURITY.md](docs/SECURITY.md).
+No — and the docs say so plainly. Local mode (namespace + rlimits + env allowlist) is *test isolation that raises attack cost*. For genuinely untrusted code, use `--sandbox docker` with a locked-down image. The threat model is in [docs/SECURITY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md).
 
 **Does SkillAttest need the network or an AI account?**
 No. With no `SKILLATTEST_LLM_API_KEY` set, it never makes a network call. The LLM judge is opt-in and works with any OpenAI-compatible endpoint.
@@ -246,21 +247,21 @@ The CLI is free to use, including in CI. See [LICENSE](LICENSE) for redistributi
 
 | Document | Contents |
 | --- | --- |
-| [docs/RESEARCH.md](docs/RESEARCH.md) | Gap analysis: why no existing tool answers "is this skill safe?" |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Module map, dataflow, sandbox layers, invariants |
-| [docs/RULES.md](docs/RULES.md) | All 22 security rules (ST-SEC-001 … ST-SEC-023), severities, evidence, remediation |
-| [docs/SECURITY.md](docs/SECURITY.md) | Threat model, sandbox guarantees and limits, key handling, reporting vulnerabilities |
-| [docs/CERTIFICATE_SPEC.md](docs/CERTIFICATE_SPEC.md) | Certificate schema v1, canonical JSON, signatures, verification algorithm |
-| [docs/TEST_SUITE_SPEC.md](docs/TEST_SUITE_SPEC.md) | `skillattest.yaml` functional test format |
-| [docs/REALWORLD_PILOT.md](docs/REALWORLD_PILOT.md) | At-scale validation: 2,138 live skills certified, 0 crashes, rule-bug analysis |
-| [docs/GO_TO_MARKET.md](docs/GO_TO_MARKET.md) | Distribution plan and monetization roadmap |
-| [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) | Sequenced + parallel execution plan (what to do next) |
-| [docs/MONETIZATION_PLAYBOOK.md](docs/MONETIZATION_PLAYBOOK.md) | Step-by-step guide to making money with SkillAttest |
-| [docs/PROJECT_JOURNEY.md](docs/PROJECT_JOURNEY.md) | The full story of how SkillAttest was built |
-| [docs/ARCHITECTURE_STORY.md](docs/ARCHITECTURE_STORY.md) | Architecture and design decisions explained in plain language |
-| [docs/NAMING.md](docs/NAMING.md) | Why the project renamed from SkillCert to SkillAttest — cross-platform name audit, competitor map, reservation checklist |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Release history |
-| [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | Development setup, adding rules and formats |
+| [docs/RESEARCH.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RESEARCH.md) | Gap analysis: why no existing tool answers "is this skill safe?" |
+| [docs/ARCHITECTURE.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/ARCHITECTURE.md) | Module map, dataflow, sandbox layers, invariants |
+| [docs/RULES.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RULES.md) | All 22 security rules (ST-SEC-001 … ST-SEC-023), severities, evidence, remediation |
+| [docs/SECURITY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md) | Threat model, sandbox guarantees and limits, key handling, reporting vulnerabilities |
+| [docs/CERTIFICATE_SPEC.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CERTIFICATE_SPEC.md) | Certificate schema v1, canonical JSON, signatures, verification algorithm |
+| [docs/TEST_SUITE_SPEC.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/TEST_SUITE_SPEC.md) | `skillattest.yaml` functional test format |
+| [docs/REALWORLD_PILOT.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/REALWORLD_PILOT.md) | At-scale validation: 2,138 live skills certified, 0 crashes, rule-bug analysis |
+| [docs/GO_TO_MARKET.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/GO_TO_MARKET.md) | Distribution plan and monetization roadmap |
+| [docs/EXECUTION_PLAN.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/EXECUTION_PLAN.md) | Sequenced + parallel execution plan (what to do next) |
+| [docs/MONETIZATION_PLAYBOOK.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/MONETIZATION_PLAYBOOK.md) | Step-by-step guide to making money with SkillAttest |
+| [docs/PROJECT_JOURNEY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/PROJECT_JOURNEY.md) | The full story of how SkillAttest was built |
+| [docs/ARCHITECTURE_STORY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/ARCHITECTURE_STORY.md) | Architecture and design decisions explained in plain language |
+| [docs/NAMING.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/NAMING.md) | Why the project renamed from SkillCert to SkillAttest — cross-platform name audit, competitor map, reservation checklist |
+| [docs/CHANGELOG.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CHANGELOG.md) | Release history |
+| [docs/CONTRIBUTING.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CONTRIBUTING.md) | Development setup, adding rules and formats |
 
 ## Development
 
@@ -277,7 +278,7 @@ The suite covers unit tests per module, integration tests over the bundled fixtu
 
 ## Contributing & support
 
-Contributions are welcome — how to add rules, formats and tests is documented in [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). Bugs and ideas go to [GitHub Issues](https://github.com/SaqibMehdi123/SkillAttest/issues); security vulnerabilities are handled per [docs/SECURITY.md](docs/SECURITY.md).
+Contributions are welcome — how to add rules, formats and tests is documented in [docs/CONTRIBUTING.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CONTRIBUTING.md). Bugs and ideas go to [GitHub Issues](https://github.com/SaqibMehdi123/SkillAttest/issues); security vulnerabilities are handled per [docs/SECURITY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md).
 
 ## License
 

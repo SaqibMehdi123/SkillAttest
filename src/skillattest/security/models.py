@@ -77,12 +77,14 @@ class UnitScan:
 
     unit_name: str
     format_id: str
+    unit_path: str = ""
     findings: list[Finding] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
             "unit": self.unit_name,
             "format": self.format_id,
+            "unit_path": self.unit_path,
             "findings": [f.to_dict() for f in self.findings],
         }
 
@@ -97,6 +99,14 @@ class ScanReport:
     scanner_version: str = ""
     duration_ms: int = 0
     started_at: float = field(default_factory=time.time)
+    #: Root path that was scanned (used for SARIF artifact URIs).
+    scan_root: str = ""
+
+    def scan_root_to_uri(self) -> str:
+        """The scan root as a file:// URI, or "" when unknown."""
+        if not self.scan_root:
+            return ""
+        return "file://" + self.scan_root
 
     @property
     def findings(self) -> list[Finding]:
@@ -129,4 +139,5 @@ class ScanReport:
             "rules_run": self.rules_run,
             "scanner_version": self.scanner_version,
             "duration_ms": self.duration_ms,
+            "scan_root": self.scan_root,
         }

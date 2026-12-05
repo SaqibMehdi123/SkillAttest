@@ -78,9 +78,19 @@ def _add_exec_options(parser: argparse.ArgumentParser) -> None:
         "--sandbox",
         choices=["local", "docker"],
         default="local",
-        help="sandbox mode (default: local; docker adds hard isolation)",
+        help="sandbox mode (default: local namespace isolation; docker adds container isolation)",
     )
     parser.add_argument("--docker-image", default="python:3.12-slim", help="image for docker sandbox mode")
+    parser.add_argument(
+        "--allow-unsafe-local",
+        action="store_true",
+        help=(
+            "EXPLICIT OPT-IN: run tests without namespace isolation when the "
+            "kernel refuses it (proxy-only network blocking, NO filesystem or "
+            "process isolation). Recorded in the certificate. Prefer "
+            "--sandbox docker for untrusted skills."
+        ),
+    )
 
 
 def _add_output_options(parser: argparse.ArgumentParser) -> None:
@@ -123,6 +133,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_verify.add_argument("path", nargs="?", help="optional skill path for content-hash verification")
     p_verify.add_argument("--pubkey", help="trusted public key (overrides the embedded key)")
     p_verify.add_argument("--no-expiry-check", action="store_true", help="skip the expiry check")
+    p_verify.add_argument(
+        "--min-grade",
+        choices=["A", "B", "C", "F"],
+        default="C",
+        help="exit 1 when the certified grade is below this (default: C, i.e. F fails)",
+    )
     _add_output_options(p_verify)
 
     p_keygen = sub.add_parser("keygen", help="generate an Ed25519 signing keypair")
@@ -175,18 +191,33 @@ def _cmd_scan(args) -> int:
 
 
 def _sandbox_policy(args) -> SandboxPolicy:
+    import os as _os
+
+    allow_unsafe = bool(getattr(args, "allow_unsafe_local", False)) or bool(
+        _os.environ.get("SKILLATTEST_ALLOW_UNSAFE")
+    )
     return SandboxPolicy(
         timeout=args.timeout,
         network=args.network,
         mode=args.sandbox,
         docker_image=args.docker_image,
+        allow_unsafe=allow_unsafe,
     )
+
+
+def _preflight_sandbox(policy: SandboxPolicy) -> None:
+    """Operational checks that must fail BEFORE any case runs (exit 2)."""
+    if policy.mode == "docker":
+        from .testing.sandbox import assert_docker_daemon
+
+        assert_docker_daemon()
 
 
 def _cmd_test(args) -> int:
     units = discover_skills(args.path)
     judge = get_judge()
     policy = _sandbox_policy(args)
+    _preflight_sandbox(policy)
     summaries = []
     for unit in units:
         suite_path = find_suite(unit.path)
@@ -210,6 +241,8 @@ def _cmd_test(args) -> int:
 
 def _cmd_certify(args) -> int:
     judge = get_judge()
+    policy = _sandbox_policy(args)
+    _preflight_sandbox(policy)
     outcome = certify(
         args.path,
         fail_on=Severity.parse(args.fail_on),
@@ -221,7 +254,7 @@ def _cmd_certify(args) -> int:
         validity_days=args.validity_days,
         issuer_name=args.issuer_name,
         judge=judge,
-        base_policy=_sandbox_policy(args),
+        base_policy=policy,
         write_sarif=True,
     )
     if args.sarif and outcome.sarif_path:
@@ -274,6 +307,11 @@ def _cmd_verify(args) -> int:
         public_key=public_key,
         check_expiry=not args.no_expiry_check,
     )
+    payload = result.payload or {}
+    grade = str(payload.get("grade") or "?")
+    grade_order = ["A", "B", "C", "F"]
+    grade_failed = grade not in grade_order or grade_order.index(grade) > grade_order.index(args.min_grade)
+    suppressed = list(payload.get("policy", {}).get("suppressed_rules") or [])
     if args.json:
         _emit_json(
             {
@@ -281,12 +319,23 @@ def _cmd_verify(args) -> int:
                 "errors": result.errors,
                 "warnings": warnings,
                 "fingerprint": result.fingerprint,
+                "grade": grade,
+                "grade_below_min": grade_failed,
+                "min_grade": args.min_grade,
+                "suppressed_rules": suppressed,
             },
             None,
         )
     else:
         print_verify_result(result, warnings, color=use_color())
-    return EXIT_OK if result.valid and not warnings else EXIT_NEGATIVE
+        print(
+            f"  Grade:    {grade}"
+            + (f"  (below the --min-grade {args.min_grade} threshold)" if grade_failed else "")
+        )
+        if suppressed:
+            print(f"  Suppressed rules: {', '.join(suppressed)}")
+        print()
+    return EXIT_OK if result.valid and not warnings and not grade_failed else EXIT_NEGATIVE
 
 
 def _cmd_keygen(args) -> int:
@@ -312,6 +361,7 @@ description: Functional tests proving {name} works as documented.
 # SkillAttest runs each case in an isolated sandbox: a temporary copy of this
 # skill directory. The original files are never modified.
 # Docs: https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/TEST_SUITE_SPEC.md
+# skillattest-placeholder: replace with real checks
 
 cases:
   - name: smoke test - replace with a real check

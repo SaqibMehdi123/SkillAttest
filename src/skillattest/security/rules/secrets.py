@@ -2,7 +2,10 @@
 
 Evidence is always redacted before it enters a finding: only the first six
 and last four characters of a detected secret are shown. A full secret is
-never written to reports, JSON, SARIF or certificates.
+never written to reports, JSON, SARIF or certificates. Since 0.2.2 the
+redaction patterns live in :mod:`skillattest.security.rules.redact` and are
+applied to *every* rule's evidence, so a secret on a line that matches
+several rules can no longer leak through the other rule's snippet.
 """
 
 from __future__ import annotations
@@ -11,34 +14,9 @@ import re
 
 from ..models import Severity
 from . import Rule, ScanContext, find_line
+from .redact import SECRET_PATTERNS, redact
 
 __all__ = ["ExposedCredentialRule", "SensitiveFileRule"]
-
-
-def redact(text: str) -> str:
-    """Redact anything that looks like a secret inside an evidence line."""
-    redacted = text
-    for pattern in _REDACT_PATTERNS:
-        redacted = pattern.sub(lambda m: m.group(0)[:6] + "\u2026" + m.group(0)[-4:], redacted)
-    return redacted
-
-
-_SPECIFIC_SECRET_PATTERNS: list[tuple[str, str, str]] = [
-    # (label, regex, remediation hint)
-    ("AWS access key ID", r"\bAKIA[0-9A-Z]{16}\b", "rotate the key and move it to environment configuration"),
-    ("GitHub token", r"\bgh[pousr]_[A-Za-z0-9]{36,255}\b", "revoke the token and load it from the environment"),
-    ("OpenAI or Anthropic API key", r"\bsk-(?:ant-api03-|proj-)?[A-Za-z0-9_\-]{20,}\b", "rotate the API key"),
-    ("Google API key", r"\bAIza[0-9A-Za-z_\-]{35}\b", "remove the key and restrict it in the cloud console"),
-    ("Slack token", r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b", "revoke the Slack token"),
-    ("Stripe live key", r"\b[sr]k_live_[0-9a-zA-Z]{20,}\b", "roll the Stripe key immediately"),
-    ("Twilio API key", r"\bSK[0-9a-f]{32}\b", "rotate the Twilio credentials"),
-    ("SendGrid key", r"\bSG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}\b", "rotate the SendGrid key"),
-    ("Telegram bot token", r"\b[0-9]{8,10}:AA[A-Za-z0-9_\-]{33}\b", "revoke the bot token via BotFather"),
-    ("JSON web token", r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,}\b", "issue a new token; JWTs are credentials"),
-    ("private key block", r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY-----", "remove the private key and rotate the keypair"),
-]
-
-_REDACT_PATTERNS = [re.compile(src) for _, src, _ in _SPECIFIC_SECRET_PATTERNS]
 
 _GENERIC_ASSIGNMENT_RE = re.compile(
     r"(?i)\b(?:api[_-]?key|apikey|secret(?:[_-]?key)?|access[_-]?token|auth[_-]?token|"
@@ -70,7 +48,7 @@ class ExposedCredentialRule(Rule):
         findings = []
         for rel, content in ctx.iter_text_files():
             lines = content.splitlines()
-            for label, pattern, hint in _SPECIFIC_SECRET_PATTERNS:
+            for label, pattern, hint in SECRET_PATTERNS:
                 for match in re.finditer(pattern, content):
                     line_no = content.count("\n", 0, match.start()) + 1
                     evidence = redact(lines[line_no - 1] if line_no <= len(lines) else match.group(0))

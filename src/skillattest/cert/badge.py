@@ -43,16 +43,21 @@ def render_badge(
     signed: bool = True,
     subtitle: str = "",
     cert_digest: str = "",
+    suppressed: int = 0,
 ) -> str:
     """Render a flat SVG badge.
 
     ``grade`` in {"A","B","C","F"}; ``None`` renders an "unverified" badge.
-    ``cert_digest`` (hex) is folded into the SVG ``<title>`` so the badge is
-    traceable to its certificate even as a bare image.
+    Grade F is labelled **failed**, never "verified". ``suppressed`` (> 0)
+    appends a visible marker so suppressed rules cannot hide from badge
+    consumers. ``cert_digest`` (hex) is folded into the SVG ``<title>``.
     """
     grade = grade.upper() if isinstance(grade, str) else None
     if grade in _GRADE_COLORS:
-        value = f"verified \u00b7 {grade}"
+        if grade == "F":
+            value = "failed \u00b7 F"
+        else:
+            value = f"verified \u00b7 {grade}"
         color = _GRADE_COLORS[grade]
         if not signed:
             value = f"grade {grade} \u00b7 unsigned"
@@ -60,6 +65,8 @@ def render_badge(
     else:
         value = subtitle or "unverified"
         color = _GRAY
+    if suppressed:
+        value += f" \u00b7 sup:{suppressed}"
 
     label_width = round(len(_LABEL) * _CHAR_WIDTH + 2 * _PADDING)
     value_width = round(len(value) * _CHAR_WIDTH + 2 * _PADDING)
@@ -92,6 +99,9 @@ def render_badge_from_certificate(envelope: dict) -> str:
     signed = envelope.get("signature") is not None if isinstance(envelope, dict) else False
     grade = payload.get("grade") if isinstance(payload, dict) else None
     digest = ""
-    if isinstance(payload, dict) and payload.get("issuer", {}).get("key_fingerprint"):
-        digest = str(payload["issuer"]["key_fingerprint"])
-    return render_badge(grade, signed=signed, cert_digest=digest)
+    suppressed = 0
+    if isinstance(payload, dict):
+        if payload.get("issuer", {}).get("key_fingerprint"):
+            digest = str(payload["issuer"]["key_fingerprint"])
+        suppressed = len(payload.get("policy", {}).get("suppressed_rules") or [])
+    return render_badge(grade, signed=signed, cert_digest=digest, suppressed=suppressed)

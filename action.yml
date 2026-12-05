@@ -33,6 +33,13 @@ inputs:
     description: 'Image for docker sandbox mode'
     required: false
     default: 'python:3.12-slim'
+  allow-unsafe-local:
+    description: >-
+      EXPLICIT OPT-IN: allow the proxy-only fallback when the runner's kernel
+      refuses user namespaces (recorded in the certificate as reduced
+      isolation). Prefer sandbox: docker for untrusted skills.
+    required: false
+    default: 'false'
   validity-days:
     description: 'Certificate validity window in days'
     required: false
@@ -101,6 +108,7 @@ runs:
         SC_NETWORK: ${{ inputs.network }}
         SC_SANDBOX: ${{ inputs.sandbox }}
         SC_DOCKER_IMAGE: ${{ inputs.docker-image }}
+        SC_ALLOW_UNSAFE: ${{ inputs.allow-unsafe-local }}
         SC_VALIDITY_DAYS: ${{ inputs.validity-days }}
         SC_ISSUER_NAME: ${{ inputs.issuer-name }}
         SC_UNSIGNED: ${{ inputs.unsigned }}
@@ -123,6 +131,7 @@ runs:
               --sandbox "$SC_SANDBOX"
               --docker-image "$SC_DOCKER_IMAGE"
               --validity-days "$SC_VALIDITY_DAYS"
+              ${SC_ALLOW_UNSAFE:+--allow-unsafe-local}
               --issuer-name "$ISSUER"
               --out "$OUT_DIR"
               --json)

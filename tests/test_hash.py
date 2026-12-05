@@ -110,13 +110,16 @@ class TestCanonicalTreeHash:
         assert canonical_tree_hash(tmp_path) != before
 
     def test_extra_exclusions(self, tmp_path):
+        # 0.2.2 security fix: only .skillattest is excluded. node_modules
+        # and dot-folders change the hash (they are shipped content).
         (tmp_path / "SKILL.md").write_text("a\n")
         before = canonical_tree_hash(tmp_path)
-        (tmp_path / "node_modules").mkdir()
-        (tmp_path / "node_modules" / "x.js").write_text("x")
         (tmp_path / ".skillattest").mkdir()
         (tmp_path / ".skillattest" / "cert.json").write_text("{}")
-        assert canonical_tree_hash(tmp_path) == before
+        assert canonical_tree_hash(tmp_path) == before  # artifacts excluded
+        (tmp_path / "node_modules").mkdir()
+        (tmp_path / "node_modules" / "x.js").write_text("x")
+        assert canonical_tree_hash(tmp_path) != before  # shipped content hashed
 
     def test_framing_prevents_boundary_confusion(self, tmp_path):
         a = tmp_path / "a"

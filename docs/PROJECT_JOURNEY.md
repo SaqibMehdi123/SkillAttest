@@ -104,13 +104,37 @@ The latest chapter: we audited SkillAttest against industry best practices, the 
 - **README:** rebuilt against research into the best open-source READMEs (Standard Readme spec, high-star project patterns) — hero block, badges, real visuals, quickstart-first structure, FAQ, roadmap.
 - **Everything re-verified:** 486/486 tests, end-to-end smoke (certify → verify → tamper → fail), exit codes exact.
 
+## Act 11: The name that was already taken
+
+The product was ready for the world — and the world's package registry said no.
+
+The first PyPI upload came back rejected: `skillcert` already belonged to
+someone else. Worse, PyPI never releases names — not even deleted projects
+give theirs back. A quick look around showed the old name was crowded
+everywhere: a GitHub organization, several training companies, and a dozen
+similar-sounding tools.
+
+So we did what a trust product should do — audited before acting. Sixteen
+candidate names were checked across PyPI, npm, GitHub, Docker Hub and the
+domain registries, and every obvious one — *skillseal, skillsign,
+skillguard, skillstamp, skillnotary, skilltrust, skillmark* — turned out to
+be an active competitor in the same space. The full audit survives in
+[NAMING.md](NAMING.md), complete with the commands to re-run it.
+
+The winner was **SkillAttest**: free on every platform checked, and
+*attestation* is the industry's own word for signed evidence — exactly what
+the tool produces. One `git mv`, 71 rewritten files, one reversed-string
+fixture bug caught by the smoke test, and a green 486-test run later, v0.2.0
+shipped under the new name. The lesson the project now teaches by example:
+**check the name before you build the brand** — names are supply chains too.
+
 ## Where we are now
 
 ```text
-13 commits · 2 days · 1 developer + AI pair
+16 commits · 2 days · 1 developer + AI pair
 ~5,600 lines of Python · 61 files · 486 tests · 91% branch coverage
 22 security rules · 6 skill formats · 2,138 real skills certified · 0 crashes
-v0.1.0 released · CI green · PyPI-ready · Action ready
+v0.2.0 released as SkillAttest · CI green · PyPI-ready · Action ready
 ```
 
 The trust layer exists, it works, and it has already survived the real world once.

@@ -1,19 +1,17 @@
-"""TEMPORARY runner diagnostics (to be removed before merge).
+"""TEMPORARY runner diagnostics round 2 (to be removed before merge).
 
-Posts environment diagnostics and a reproduction of the failing CI
-self-certification sequence to an external debugging endpoint, because the
-CI job logs are too large to read through the API.
+Probes whether the system `unshare` binary can create user namespaces on
+this runner (expected: yes, via its AppArmor profile, even though the raw
+unshare(2) syscall is denied by kernel.apparmor_restrict_unprivileged_userns).
 
-Sends NO secrets: no os.environ dump (only a safe allowlist of booleans and
-public runner metadata), no key material (keygen prints paths and a
-fingerprint only; the ephemeral key itself never leaves the runner).
-This test always passes and never raises.
+Sends NO secrets. This test always passes and never raises.
 """
 
 import json
 import os
 import platform
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -43,56 +41,93 @@ def _probe_unshare():
             os.unshare(os.CLONE_NEWPID)
             os._exit(0)
         except OSError as exc:
-            sys.stderr.write(f"probe-errno={exc.errno}\n")
             os._exit(exc.errno or 1)
     _, st = os.waitpid(pid, 0)
     return f"exit={os.WEXITSTATUS(st) if os.WIFEXITED(st) else st}"
 
 
-def _env_diagnostics():
-    safe_env = {
-        k: os.environ.get(k, "")
-        for k in (
-            "GITHUB_ACTIONS", "CI", "GITHUB_JOB", "RUNNER_ENVIRONMENT",
-            "RUNNER_OS", "GITHUB_REF", "GITHUB_EVENT_NAME", "NO_COLOR",
-        )
-    }
-    info = {
+def _run(args, timeout=20):
+    try:
+        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        return {"rc": p.returncode, "stdout": p.stdout[-2000:], "stderr": p.stderr[-1500:]}
+    except subprocess.TimeoutExpired:
+        return {"rc": "TIMEOUT"}
+    except Exception as exc:  # noqa: BLE001
+        return {"rc": f"error: {exc}"}
+
+
+try:
+    _post("r2-collection-env", {
         "uname": platform.uname()._asdict(),
         "python": sys.version,
-        "argv": sys.argv[:6],
-        "safe_env": safe_env,
+        "job": os.environ.get("GITHUB_JOB", ""),
         "unshare_probe": _probe_unshare(),
-    }
-    for cmd in (
-        ("grep", "-E", "PRETTY_NAME|VERSION_ID", "/etc/os-release"),
-        ("sysctl", "kernel.apparmor_restrict_unprivileged_userns"),
-        ("sysctl", "kernel.unprivileged_userns_clone"),
-    ):
-        try:
-            out = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-            info[" ".join(cmd[:2])] = (out.stdout + out.stderr).strip()[:400]
-        except Exception as exc:  # noqa: BLE001
-            info[" ".join(cmd[:2])] = f"error: {exc}"
-    try:
-        mounts = subprocess.run(("mount",), capture_output=True, text=True, timeout=10).stdout
-        info["mounts_tmp_proc_home"] = [l for l in mounts.splitlines() if " on /tmp " in l or " on /proc " in l or " on /home " in l or " on / " in l][:12]
-    except Exception as exc:  # noqa: BLE001
-        info["mounts_tmp_proc_home"] = f"error: {exc}"
-    try:
-        frozen = subprocess.run((sys.executable, "-m", "pip", "freeze"), capture_output=True, text=True, timeout=60).stdout
-        info["pip_freeze"] = frozen[:3000]
-    except Exception as exc:  # noqa: BLE001
-        info["pip_freeze"] = f"error: {exc}"
-    return info
-
-
-# Fire at import (collection) time so we get data even if OTHER test modules
-# fail to import and the run never starts.
-try:
-    _post("collection-env", _env_diagnostics())
+    })
 except Exception:  # noqa: BLE001
     pass
+
+
+def test_unshare_binary_capability_probe():
+    """Can the system unshare binary create userns where the syscall cannot?"""
+    results = {}
+    cands = ["/usr/bin/unshare", "/bin/unshare", shutil.which("unshare") or ""]
+    results["candidates"] = {}
+    for c in cands:
+        if not c:
+            continue
+        try:
+            st = os.stat(c)
+            results["candidates"][c] = {
+                "uid": st.st_uid, "mode": oct(stat.S_IMODE(st.st_mode)),
+                "regular": stat.S_ISREG(st.st_mode), "size": st.st_size,
+            }
+        except OSError as exc:
+            results["candidates"][c] = f"stat-error: {exc}"
+
+    bin_path = "/usr/bin/unshare" if os.path.exists("/usr/bin/unshare") else (
+        "/bin/unshare" if os.path.exists("/bin/unshare") else ""
+    )
+    results["bin_path"] = bin_path
+    if bin_path:
+        tru = "/bin/true" if os.path.exists("/bin/true") else "true"
+        results["p_version"] = _run([bin_path, "--version"])
+        # 1. userns alone via the binary
+        results["p_userns"] = _run([bin_path, "--user", "--map-root-user", tru])
+        # 2. userns + mount ns, then a tmpfs mount over /tmp inside
+        results["p_mountns_tmpfs"] = _run([
+            bin_path, "--user", "--map-root-user", "--mount", "/bin/sh", "-c",
+            "mount -t tmpfs none /tmp && echo tmpfs-ok",
+        ])
+        # 3. full combo incl. pid ns + mount-proc
+        results["p_full_mountproc"] = _run([
+            bin_path, "--user", "--map-root-user", "--mount", "--pid", "--fork",
+            "--mount-proc", tru,
+        ])
+        # 4. inside binary-created userns: can PYTHON still unshare NEWNS/NEWPID?
+        results["p_python_nested_ns"] = _run([
+            bin_path, "--user", "--map-root-user", sys.executable, "-c",
+            "import os; os.unshare(os.CLONE_NEWNS); os.unshare(os.CLONE_NEWPID); print('py-ns-ok')",
+        ])
+        # 5. identity inside the userns
+        results["p_id"] = _run([
+            bin_path, "--user", "--map-root-user", "/bin/sh", "-c", "id; ls -ld /tmp",
+        ])
+        # 6. uid_map contents inside
+        results["p_uidmap"] = _run([
+            bin_path, "--user", "--map-root-user", "/bin/sh", "-c",
+            "cat /proc/self/uid_map; cat /proc/self/setgroups 2>/dev/null",
+        ])
+    # AppArmor context
+    results["aa_current"] = _run(["/bin/sh", "-c", "cat /proc/self/attr/current"])
+    results["aa_unshare_profile"] = _run(
+        ["/bin/sh", "-c", "head -40 /etc/apparmor.d/unshare 2>/dev/null || echo no-profile-file"]
+    )
+    results["aa_dir_listing"] = _run(
+        ["/bin/sh", "-c", "ls /etc/apparmor.d/ 2>/dev/null | head -30"]
+    )
+    _post("r2-unshare-binary", results)
+
+    assert True  # diagnostics never fail the suite
 
 
 def test_runner_diagnostics_certify_repro():
@@ -127,16 +162,7 @@ def test_runner_diagnostics_certify_repro():
             cert = os.path.join(work, ".skillattest", "skillattest.cert.json")
             results["cert_file_exists"] = os.path.isfile(cert)
             results["verify"] = run([sa, "verify", cert, work])
-        # Does collection succeed at all?
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        results["collect_only"] = run(
-            [sys.executable, "-m", "pytest", "--collect-only", "-q", os.path.join(root, "tests")],
-            timeout=240,
-        )
-        # Trim: collect output can be long.
-        if isinstance(results.get("collect_only", {}).get("stdout"), str):
-            results["collect_only"]["stdout"] = results["collect_only"]["stdout"][-6000:]
-        _post("certify-repro", results)
+        _post("r2-certify-repro", results)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

@@ -1,10 +1,7 @@
-name: 'SkillAttest Certify'
+name: 'SkillAttest'
 description: >-
-  Security-scan, sandbox-test and certify AI agent skills (SKILL.md, Vercel
-  skills, Claude plugins, MCP configs, generic packages). Produces an Ed25519
-  certificate, an SVG badge, a markdown report and a SARIF 2.1.0 report;
-  uploads artifacts and (optionally) posts findings to GitHub code scanning.
-  Fails the workflow when the certification policy fails.
+  Security-scan, sandbox-test and certify AI agent skills in CI. Signed
+  certificates, badges, SARIF for code scanning.
 
 author: 'SaqibMehdi123'
 branding:

@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import re
 
-__all__ = ["loads", "YAMLiteError"]
+__all__ = ["YAMLiteError", "loads"]
 
 
 class YAMLiteError(ValueError):
@@ -169,7 +169,7 @@ def loads(text: str):
         lines.append((indent, content, lineno))
     if not lines:
         return None
-    value, next_i = _parse_block(_LineStream(lines), 0, lines[0][0])
+    value, _ = _parse_block(_LineStream(lines), 0, lines[0][0])
     return value
 
 

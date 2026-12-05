@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from skillcert.formats.base import SkillUnit
-from skillcert.security.rules import ScanContext
 
 
 def unit_from_files(

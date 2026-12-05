@@ -38,7 +38,6 @@ class TestKeypairGeneration:
         assert pub.name == "test-signer.pub"
 
     def test_private_key_permissions_0600(self, keypair):
-        import os
         import stat
 
         mode = stat.S_IMODE(keypair[0].stat().st_mode)

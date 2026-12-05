@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from skillcert.formats.base import discover_skills
 from skillcert.testing.runner import run_suite
 from skillcert.testing.sandbox import SandboxPolicy

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import re
 
-from . import ScanContext, Rule
 from ..models import Severity
+from . import Rule, ScanContext
 
-__all__ = ["SuspiciousEndpointRule", "NetworkCapableScriptRule"]
+__all__ = ["NetworkCapableScriptRule", "SuspiciousEndpointRule"]
 
 
 class SuspiciousEndpointRule(Rule):

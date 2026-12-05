@@ -9,11 +9,11 @@ from ..cert.signer import VerifyResult
 from ..security.models import ScanReport, Severity
 
 __all__ = [
-    "use_color",
+    "print_cert_info",
     "print_scan_report",
     "print_test_summaries",
-    "print_cert_info",
     "print_verify_result",
+    "use_color",
 ]
 
 _RESET = "\033[0m"

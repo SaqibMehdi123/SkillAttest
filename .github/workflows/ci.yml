@@ -26,16 +26,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - name: Install
         run: |
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet -e .[dev]
-      - name: Run tests (offline)
-        run: python -m pytest tests/
-      - name: Show coverage of the demo fixtures
+      - name: Run tests (offline, with coverage)
         run: |
-          python -m skillcert.cli formats
-          python -m skillcert.cli --version
+          python -m coverage run -m pytest tests/
+          python -m coverage report
 
   self-certify:
     name: Self-certification demo

@@ -12,7 +12,7 @@ from ..formats.base import SkillUnit
 from .sandbox import SandboxPolicy, prepare_workspace, run_command
 from .suite import TestSuite
 
-__all__ = ["CheckResult", "TestResult", "RunSummary", "run_suite"]
+__all__ = ["CheckResult", "RunSummary", "TestResult", "run_suite"]
 
 
 @dataclass(frozen=True)

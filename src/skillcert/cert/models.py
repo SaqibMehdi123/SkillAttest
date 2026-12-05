@@ -31,19 +31,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from ..errors import VerificationError
 from ..security.models import ScanReport, Severity
 from ..testing.hash import canonical_tree_hash, vercel_computed_hash
 from ..testing.runner import RunSummary
-from ..testing.suite import find_suite
 from .signer import VerifyResult, verify_envelope
 
 __all__ = [
     "GRADE_ORDER",
     "UnitGrade",
+    "build_payload",
     "compute_unit_grade",
     "overall_grade",
-    "build_payload",
     "verify_certificate",
 ]
 
@@ -267,7 +265,7 @@ def verify_certificate(
 
         try:
             units = discover_skills(skill_path)
-        except Exception as exc:  # noqa: BLE001 - surface as warning text
+        except Exception as exc:
             warnings.append(f"cannot re-discover skills at {skill_path}: {exc}")
             return result, warnings
         for skill in payload.get("skills", []):

@@ -9,11 +9,9 @@ These tests execute REAL commands in REAL sandboxes:
 
 from __future__ import annotations
 
-import os
 import socket
 import threading
 import time
-from pathlib import Path
 
 import pytest
 
@@ -236,7 +234,6 @@ class TestNamespaceQuotaDegradation:
 
     def test_genuine_command_failure_not_retried(self, tmp_path):
         """A command that fails on its own (exit 7) must not be retried."""
-        import skillcert.testing.sandbox as sb
 
         result = run_command("sh -c 'exit 7'", tmp_path, SandboxPolicy())
         assert result.exit_code == 7
@@ -246,7 +243,6 @@ class TestNamespaceQuotaDegradation:
         import skillcert.testing.sandbox as sb
 
         calls = {"attempts": 0}
-        real_execute = sb._execute
 
         def slow(argv, command, policy, cwd, enforcement):
             calls["attempts"] += 1

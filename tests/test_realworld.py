@@ -11,10 +11,8 @@ import json
 import shutil
 import xml.etree.ElementTree as ET
 
-import pytest
-
 from skillcert.cert.models import verify_certificate
-from skillcert.cert.signer import generate_keypair, load_private_key
+from skillcert.cert.signer import generate_keypair
 from skillcert.cli import main
 from skillcert.pipeline import CERT_FILE, certify
 from skillcert.testing.hash import vercel_computed_hash

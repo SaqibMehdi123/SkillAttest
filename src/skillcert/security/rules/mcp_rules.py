@@ -11,9 +11,8 @@ from __future__ import annotations
 import os
 import re
 
-from ...errors import FormatError
-from . import ScanContext, Rule
 from ..models import Severity
+from . import Rule, ScanContext
 from .secrets import _GENERIC_ASSIGNMENT_RE, _SPECIFIC_SECRET_PATTERNS
 
 __all__ = ["McpDangerousConfigRule"]

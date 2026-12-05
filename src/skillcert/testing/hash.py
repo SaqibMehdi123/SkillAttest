@@ -22,7 +22,7 @@ import hashlib
 import os
 from pathlib import Path
 
-__all__ = ["vercel_computed_hash", "canonical_tree_hash", "VERCEL_EXCLUDED_DIRS"]
+__all__ = ["VERCEL_EXCLUDED_DIRS", "canonical_tree_hash", "vercel_computed_hash"]
 
 #: Exclusions mandated by the Vercel skills lock-file specification.
 VERCEL_EXCLUDED_DIRS = frozenset({".git", "__pycache__", "__pypackages__"})

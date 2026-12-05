@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from skillcert.security.rules import ScanContext
 from skillcert.security.rules.shell import (
     CredentialHarvestingRule,
     DestructiveCommandRule,
@@ -9,7 +10,6 @@ from skillcert.security.rules.shell import (
     RemoteCodeExecutionRule,
     SudoUsageRule,
 )
-from skillcert.security.rules import ScanContext
 from tests.rules_helpers import rule_ids, unit_from_files
 
 RCE = RemoteCodeExecutionRule()

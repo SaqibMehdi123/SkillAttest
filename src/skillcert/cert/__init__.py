@@ -22,21 +22,21 @@ from .signer import (
 )
 
 __all__ = [
-    "render_badge",
-    "render_badge_from_certificate",
     "GRADE_ORDER",
     "UnitGrade",
-    "build_payload",
-    "compute_unit_grade",
-    "overall_grade",
-    "verify_certificate",
     "VerifyResult",
+    "build_payload",
     "canonical_json",
+    "compute_unit_grade",
     "fingerprint_of_public_bytes",
     "generate_keypair",
     "key_fingerprint",
     "load_private_key",
     "load_public_key",
+    "overall_grade",
+    "render_badge",
+    "render_badge_from_certificate",
     "sign_payload",
+    "verify_certificate",
     "verify_envelope",
 ]

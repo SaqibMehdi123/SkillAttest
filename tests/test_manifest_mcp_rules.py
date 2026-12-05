@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 
 from skillcert.security.rules import ScanContext
 from skillcert.security.rules.manifest_rules import (

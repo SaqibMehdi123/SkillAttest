@@ -10,7 +10,7 @@ from skillcert.errors import ConfigError
 from skillcert.formats.base import discover_skills
 from skillcert.security import apply_suppressions, load_custom_rules, scan_units
 from skillcert.security.models import Severity
-from skillcert.security.rules import Rule, ScanContext
+from skillcert.security.rules import Rule
 from skillcert.security.scanner import builtin_rules
 
 

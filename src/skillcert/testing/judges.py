@@ -66,7 +66,9 @@ class LLMJudge:
             ],
         }
         body = json.dumps(payload).encode("utf-8")
-        request = urllib.request.Request(
+        # S310: base_url is operator configuration (config file / env), the same
+        # trust level as any API client SDK; it is never derived from skill input.
+        request = urllib.request.Request(  # noqa: S310
             f"{self.config.base_url}/chat/completions",
             data=body,
             headers={
@@ -76,7 +78,9 @@ class LLMJudge:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.config.timeout) as response:
+            with urllib.request.urlopen(  # noqa: S310 - operator-configured endpoint
+                request, timeout=self.config.timeout
+            ) as response:
                 raw = response.read().decode("utf-8", errors="replace")
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:300]

@@ -28,7 +28,6 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,7 +35,7 @@ from pathlib import Path
 from ..config import DEFAULT_ENV_ALLOWLIST
 from ..errors import SandboxError
 
-__all__ = ["SandboxPolicy", "CommandResult", "run_command", "prepare_workspace", "probe_unshare"]
+__all__ = ["CommandResult", "SandboxPolicy", "prepare_workspace", "probe_unshare", "run_command"]
 
 _IS_POSIX = os.name == "posix"
 
@@ -65,7 +64,9 @@ _unshare_cache: list[str] | bool | None = None
 
 def probe_unshare() -> list[str] | None:
     """Return the working ``unshare`` prefix (cached), or None."""
-    global _unshare_cache
+    # PLW0603: module-level probe cache; tests monkeypatch ``_unshare_cache``
+    # directly, so the global pattern is load-bearing.
+    global _unshare_cache  # noqa: PLW0603
     if _unshare_cache is not None:
         return _unshare_cache if isinstance(_unshare_cache, list) else None
     if not _IS_POSIX:
@@ -74,7 +75,7 @@ def probe_unshare() -> list[str] | None:
     for prefix in (["unshare", "-rn", "--"], ["unshare", "-n", "--"]):
         try:
             result = subprocess.run(
-                prefix + ["true"],
+                [*prefix, "true"],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=5,
@@ -135,7 +136,7 @@ def _apply_rlimits():
         _resource.setrlimit(_resource.RLIMIT_FSIZE, (32 * 1024 * 1024, 32 * 1024 * 1024))
         # Keep RLIMIT_AS generous: modern interpreters reserve lots of virtual memory.
         _resource.setrlimit(_resource.RLIMIT_AS, (2 * 1024 * 1024 * 1024, 2 * 1024 * 1024 * 1024))
-    except Exception:  # noqa: BLE001 - limits are opportunistic
+    except Exception:
         pass
 
 
@@ -171,7 +172,8 @@ def _wrap_argv(command: str, policy: SandboxPolicy, sandbox: Path) -> tuple[list
             argv += ["--network", "none"]
         argv += [
             "--read-only",
-            "--tmpfs", "/tmp:rw,size=64m",
+            # S108: this is a Docker tmpfs *mount spec*, not a file path.
+            "--tmpfs", "/tmp:rw,size=64m",  # noqa: S108
             "--cap-drop", "ALL",
             "--security-opt", "no-new-privileges",
             "--pids-limit", "64",
@@ -186,7 +188,7 @@ def _wrap_argv(command: str, policy: SandboxPolicy, sandbox: Path) -> tuple[list
     if _IS_POSIX:
         prefix = probe_unshare()
         if policy.network == "block" and prefix:
-            return prefix + ["sh", "-c", command], "namespace"
+            return [*prefix, "sh", "-c", command], "namespace"
         return ["sh", "-c", command], ("proxy" if policy.network == "block" else "none")
     # Windows: no namespace isolation, proxy env-vars only.
     return ["cmd", "/c", command], ("proxy" if policy.network == "block" else "none")

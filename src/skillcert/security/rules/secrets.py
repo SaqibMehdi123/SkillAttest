@@ -9,9 +9,8 @@ from __future__ import annotations
 
 import re
 
-from . import ScanContext, Rule, find_line
-from ...formats.frontmatter import as_list
 from ..models import Severity
+from . import Rule, ScanContext, find_line
 
 __all__ = ["ExposedCredentialRule", "SensitiveFileRule"]
 

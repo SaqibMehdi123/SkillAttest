@@ -5,17 +5,17 @@ from __future__ import annotations
 import re
 
 from ...formats.base import SKILL_NAME_RE
-from . import ARCHIVE_EXTS, EXECUTABLE_EXTS, KNOWN_BINARY_EXTS, ScanContext, Rule, find_line
 from ...formats.frontmatter import as_list, parse_frontmatter
 from ..models import Severity
+from . import ARCHIVE_EXTS, EXECUTABLE_EXTS, Rule, ScanContext
 
 __all__ = [
-    "ManifestValidityRule",
+    "BroadToolAccessRule",
     "DescriptionQualityRule",
+    "ManifestValidityRule",
+    "OversizedSkillRule",
     "SymlinkEscapeRule",
     "UnexpectedBinaryRule",
-    "OversizedSkillRule",
-    "BroadToolAccessRule",
 ]
 
 _SKILL_FORMATS = frozenset({"agent-skills", "vercel-skills"})

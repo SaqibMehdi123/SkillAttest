@@ -22,18 +22,18 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..errors import SigningError, VerificationError
+from ..errors import SigningError
 
 __all__ = [
+    "VerifyResult",
+    "canonical_json",
+    "fingerprint_of_public_bytes",
     "generate_keypair",
+    "key_fingerprint",
     "load_private_key",
     "load_public_key",
-    "fingerprint_of_public_bytes",
-    "key_fingerprint",
-    "canonical_json",
     "sign_payload",
     "verify_envelope",
-    "VerifyResult",
 ]
 
 

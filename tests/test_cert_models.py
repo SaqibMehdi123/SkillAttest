@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import re
 from datetime import datetime, timedelta, timezone
-
-import pytest
 
 from skillcert.cert.models import (
     GRADE_ORDER,
@@ -19,8 +16,8 @@ from skillcert.cert.signer import generate_keypair, load_private_key, sign_paylo
 from skillcert.formats.base import discover_skills
 from skillcert.security import scan_units
 from skillcert.security.models import Finding, Severity
-from skillcert.testing.runner import RunSummary, TestResult
 from skillcert.testing.hash import canonical_tree_hash
+from skillcert.testing.runner import RunSummary, TestResult
 
 
 def finding(sev: Severity, rule="ST-TEST-1"):

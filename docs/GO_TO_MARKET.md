@@ -10,7 +10,8 @@ it) and the business plan (every feasible way to monetize, in realistic order).
 
 ## 1. Launch readiness (already done)
 
-- [x] Public repo, MIT-style permissive license, CI green on 3 Python versions
+- [x] Public repo, source-available license (community use free; commercial
+      redistribution reserved), CI green on 3 Python versions
 - [x] `action.yml` composite GitHub Action with signing, artifacts and SARIF
 - [x] PyPI-installable package (`pip install skillcert`), zero heavy dependencies
 - [x] 486 offline tests; real-world validation (`docs/REALWORLD_PILOT.md`)

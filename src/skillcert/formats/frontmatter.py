@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-__all__ = ["Frontmatter", "parse_frontmatter", "as_list"]
+__all__ = ["Frontmatter", "as_list", "parse_frontmatter"]
 
 _KEY_RE = re.compile(r"^([A-Za-z0-9_.-]+)\s*:\s*(.*)$")
 _QUOTED_RE = re.compile(r"^(\"[^\"]*\"|'[^']*')\s*(?:#.*)?$")

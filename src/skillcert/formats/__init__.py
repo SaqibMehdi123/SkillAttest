@@ -14,10 +14,10 @@ __all__ = [
     "EXCLUDED_DIRS",
     "FORMAT_LABELS",
     "SKILL_NAME_RE",
+    "Frontmatter",
     "SkillUnit",
+    "as_list",
     "discover_skills",
     "list_formats",
-    "Frontmatter",
     "parse_frontmatter",
-    "as_list",
 ]

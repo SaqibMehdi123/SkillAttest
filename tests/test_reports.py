@@ -7,13 +7,13 @@ import re
 import xml.etree.ElementTree as ET
 
 from skillcert.cert.badge import render_badge, render_badge_from_certificate
+from skillcert.cert.signer import VerifyResult
 from skillcert.formats.base import discover_skills
 from skillcert.report import scan_to_sarif, use_color
 from skillcert.report.console import print_scan_report, print_test_summaries, print_verify_result
 from skillcert.report.markdown import render_markdown_report
 from skillcert.security import scan_units
 from skillcert.security.models import Severity
-from skillcert.cert.signer import VerifyResult
 
 
 class TestBadge:
@@ -71,7 +71,7 @@ class TestSarif:
         return scan_to_sarif(report, "0.1.0"), report
 
     def test_sarif_structure(self, malicious_skill):
-        sarif, report = self._sarif(malicious_skill)
+        sarif, _ = self._sarif(malicious_skill)
         assert sarif["version"] == "2.1.0"
         assert sarif["$schema"].endswith("sarif-2.1.0.json")
         run = sarif["runs"][0]

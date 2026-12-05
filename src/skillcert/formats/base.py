@@ -48,9 +48,9 @@ from ..errors import FormatError
 from .frontmatter import Frontmatter, parse_frontmatter
 
 __all__ = [
-    "SkillUnit",
     "FORMAT_LABELS",
     "SKILL_NAME_RE",
+    "SkillUnit",
     "discover_skills",
     "list_formats",
     "parse_frontmatter",

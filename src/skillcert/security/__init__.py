@@ -10,13 +10,13 @@ from .scanner import (
 )
 
 __all__ = [
+    "RULES_VERSION",
     "Finding",
+    "Rule",
+    "ScanContext",
     "ScanReport",
     "Severity",
     "UnitScan",
-    "RULES_VERSION",
-    "Rule",
-    "ScanContext",
     "apply_suppressions",
     "builtin_rules",
     "load_custom_rules",

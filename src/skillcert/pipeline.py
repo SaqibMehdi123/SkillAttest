@@ -8,7 +8,7 @@ from pathlib import Path
 from . import __version__
 from .cert.badge import render_badge_from_certificate
 from .cert.models import UnitGrade, build_payload, compute_unit_grade, overall_grade
-from .cert.signer import generate_keypair, key_fingerprint, load_private_key, sign_payload
+from .cert.signer import key_fingerprint, load_private_key, sign_payload
 from .config import default_key_paths
 from .errors import SigningError
 from .formats.base import SkillUnit, discover_skills
@@ -17,12 +17,11 @@ from .report.sarif import scan_to_sarif
 from .security import RULES_VERSION, apply_suppressions, load_custom_rules, scan_units
 from .security.models import ScanReport, Severity
 from .security.scanner import builtin_rules
-from .testing.judges import get_judge
 from .testing.runner import RunSummary, run_suite
 from .testing.sandbox import SandboxPolicy
 from .testing.suite import SuiteError, find_suite, load_suite
 
-__all__ = ["CertifyOutcome", "certify", "CERT_FILE", "BADGE_FILE", "REPORT_FILE", "SARIF_FILE"]
+__all__ = ["BADGE_FILE", "CERT_FILE", "REPORT_FILE", "SARIF_FILE", "CertifyOutcome", "certify"]
 
 CERT_FILE = "skillcert.cert.json"
 BADGE_FILE = "skillcert-badge.svg"

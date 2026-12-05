@@ -14,14 +14,14 @@ from __future__ import annotations
 
 import re
 
-from . import ScanContext, Rule
 from ..models import Severity
+from . import Rule, ScanContext
 
 __all__ = [
-    "InstructionOverrideRule",
-    "ExfiltrationInstructionRule",
     "ConcealmentRule",
+    "ExfiltrationInstructionRule",
     "HiddenInstructionRule",
+    "InstructionOverrideRule",
 ]
 
 

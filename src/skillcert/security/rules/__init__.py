@@ -9,17 +9,16 @@ subclassing :class:`Rule`.
 
 from __future__ import annotations
 
+import json
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Iterator
 
-from ... import __version__
 from ...formats.base import SkillUnit
 from ...formats.frontmatter import parse_frontmatter
 from ..models import Finding, Severity
 
-__all__ = ["Rule", "ScanContext", "BUILTIN_RULES", "RULES_VERSION", "MAX_FILE_SCAN_BYTES"]
+__all__ = ["BUILTIN_RULES", "MAX_FILE_SCAN_BYTES", "RULES_VERSION", "Rule", "ScanContext"]
 
 #: Version of the built-in rule pack (recorded in certificates).
 RULES_VERSION = "2026.12.0"
@@ -98,7 +97,7 @@ class ScanContext:
         data = None
         if text:
             try:
-                parsed = __import__("json").loads(text)
+                parsed = json.loads(text)
                 data = parsed if isinstance(parsed, dict) else None
             except ValueError:
                 data = None
@@ -126,7 +125,7 @@ class ScanContext:
 
     def finding(
         self,
-        rule: "Rule",
+        rule: Rule,
         file: str = "",
         line: int | None = None,
         evidence: str = "",

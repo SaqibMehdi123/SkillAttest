@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 
 from skillcert.cert.models import verify_certificate
-from skillcert.cert.signer import generate_keypair, load_private_key, load_public_key
+from skillcert.cert.signer import generate_keypair, load_public_key
 from skillcert.errors import SigningError
 from skillcert.pipeline import BADGE_FILE, CERT_FILE, REPORT_FILE, SARIF_FILE, certify
 from skillcert.security.models import Severity
@@ -17,7 +16,7 @@ from skillcert.security.models import Severity
 @pytest.fixture(scope="module")
 def signing_key(tmp_path_factory):
     d = tmp_path_factory.mktemp("pipeline-keys")
-    priv, pub = generate_keypair(d, name="pipeline")
+    priv, _ = generate_keypair(d, name="pipeline")
     return priv
 
 
@@ -70,7 +69,7 @@ class TestCertifyValidSkill:
         assert outcome.signed is False
         envelope = json.loads((tmp_path / "out" / CERT_FILE).read_text())
         assert envelope["signature"] is None
-        result, warnings = verify_certificate(envelope, skill_path=valid_skill)
+        result, _ = verify_certificate(envelope, skill_path=valid_skill)
         assert result.valid is False
         assert "unsigned" in result.errors[0]
 

@@ -4,6 +4,34 @@ All notable changes to SkillCert are documented here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added — founder pack (2026-12-05)
+
+- `docs/EXECUTION_PLAN.md` — sequenced + parallel-track plan for the next 90 days.
+- `docs/MONETIZATION_PLAYBOOK.md` — stage-by-stage instructions for making money
+  (sponsors → services → paid certification → SaaS → enterprise), with templates
+  and revenue math.
+- `docs/PROJECT_JOURNEY.md` — the story of the project from first question to
+  today, in plain language.
+- `docs/ARCHITECTURE_STORY.md` — the architecture and every major design
+  decision explained with the reasoning behind it.
+- README redesigned against open-source README research (Standard Readme spec,
+  high-star project patterns): hero block, badge visuals, quickstart-first
+  structure, collapsible session transcript, FAQ, roadmap, support section.
+
+### Changed — engineering-quality pass (2026-12-05)
+
+- Lint: added `ruff` configuration (E/W/F/I/UP/B/RUF/S/PLW) and fixed all 91
+  findings — 83 auto-fixed (unused imports, import order, `__all__` sorting,
+  quoted annotations), the rest fixed by hand with documented `noqa`
+  justifications where the pattern is intentional (sandbox probe cache,
+  operator-configured judge endpoint, Docker tmpfs spec).
+- CI: pip dependency caching and a real coverage report on every run
+  (90.9% branch coverage); Dependabot weekly updates for pip and GitHub Actions.
+- Dev extras now include `coverage` and `ruff`; fixtures' helper scripts are
+  executable; `rules/__init__.py` uses a normal `json` import.
+- Corrected GO_TO_MARKET.md to describe the license accurately (source-available,
+  not MIT-style).
+
 ### Fixed — precision bugs found by the 2,138-skill real-world pilot (2026-12-05)
 
 - **ST-SEC-011** no longer flags base64-embedded assets: payloads starting with known

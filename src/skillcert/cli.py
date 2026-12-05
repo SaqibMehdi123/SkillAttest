@@ -15,7 +15,6 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .cert.badge import render_badge
 from .cert.models import verify_certificate
 from .cert.signer import (
     generate_keypair,
@@ -23,10 +22,10 @@ from .cert.signer import (
     load_private_key,
     load_public_key,
 )
-from .config import default_key_paths, judge_config_from_env
-from .errors import ConfigError, SkillCertError
+from .config import default_key_paths
+from .errors import SkillCertError
 from .formats.base import discover_skills, list_formats
-from .pipeline import BADGE_FILE, CERT_FILE, certify
+from .pipeline import certify
 from .report import (
     print_cert_info,
     print_scan_report,

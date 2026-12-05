@@ -36,13 +36,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..errors import SuiteError
-from ..yamlite import YAMLiteError, loads as yamlite_loads
+from ..yamlite import YAMLiteError
+from ..yamlite import loads as yamlite_loads
 
 __all__ = [
-    "FileExpect",
-    "StreamExpect",
-    "JudgeExpect",
     "Expectation",
+    "FileExpect",
+    "JudgeExpect",
+    "StreamExpect",
     "TestCase",
     "TestSuite",
     "find_suite",
@@ -82,7 +83,7 @@ class StreamExpect:
     matches: tuple[str, ...] = ()
 
     @staticmethod
-    def from_mapping(data, where: str) -> "StreamExpect":
+    def from_mapping(data, where: str) -> StreamExpect:
         if data is None:
             return StreamExpect()
         if isinstance(data, str):
@@ -108,7 +109,7 @@ class FileExpect:
     matches: tuple[str, ...] = ()
 
     @staticmethod
-    def from_mapping(data, where: str) -> "FileExpect":
+    def from_mapping(data, where: str) -> FileExpect:
         if data is None or data is True:
             return FileExpect()
         if isinstance(data, str):
@@ -131,7 +132,7 @@ class JudgeExpect:
     threshold: float = 0.8
 
     @staticmethod
-    def from_mapping(data, where: str) -> "JudgeExpect":
+    def from_mapping(data, where: str) -> JudgeExpect:
         if not isinstance(data, dict) or not str(data.get("criterion", "")).strip():
             raise SuiteError(f"{where}: judge requires a non-empty 'criterion'")
         try:
@@ -152,7 +153,7 @@ class Expectation:
     judge: JudgeExpect | None = None
 
     @staticmethod
-    def from_mapping(data, where: str) -> "Expectation":
+    def from_mapping(data, where: str) -> Expectation:
         if data is None:
             return Expectation()
         if not isinstance(data, dict):
@@ -191,7 +192,7 @@ class TestCase:
     expect: Expectation = field(default_factory=Expectation)
 
     @staticmethod
-    def from_mapping(data, index: int, source: Path) -> "TestCase":
+    def from_mapping(data, index: int, source: Path) -> TestCase:
         where = f"{source.name}: case #{index + 1}"
         if not isinstance(data, dict):
             raise SuiteError(f"{where}: each case must be a mapping")

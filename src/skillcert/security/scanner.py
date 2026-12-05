@@ -9,16 +9,17 @@ from pathlib import Path
 
 from .. import __version__
 from ..errors import ConfigError
-from ..yamlite import YAMLiteError, loads as yamlite_loads
+from ..yamlite import YAMLiteError
+from ..yamlite import loads as yamlite_loads
 from .models import Finding, ScanReport, Severity, UnitScan
 from .rules import BUILTIN_RULES, RULES_VERSION, Rule, ScanContext
 
 __all__ = [
+    "RULES_VERSION",
+    "apply_suppressions",
     "builtin_rules",
     "load_custom_rules",
     "scan_units",
-    "apply_suppressions",
-    "RULES_VERSION",
 ]
 
 
@@ -126,7 +127,7 @@ def scan_units(
         for rule in rules:
             try:
                 unit_scan.findings.extend(rule.check(ctx))
-            except Exception as exc:  # noqa: BLE001 - scanner resilience
+            except Exception as exc:
                 unit_scan.findings.append(
                     Finding(
                         rule_id="ST-INTERNAL-000",

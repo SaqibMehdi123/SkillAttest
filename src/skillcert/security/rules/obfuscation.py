@@ -6,10 +6,10 @@ import base64
 import binascii
 import re
 
-from . import ScanContext, Rule
 from ..models import Severity
+from . import Rule, ScanContext
 
-__all__ = ["ObfuscatedPayloadRule", "HiddenUnicodeRule"]
+__all__ = ["HiddenUnicodeRule", "ObfuscatedPayloadRule"]
 
 
 class ObfuscatedPayloadRule(Rule):

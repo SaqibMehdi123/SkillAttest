@@ -15,7 +15,7 @@ __all__ = [
     "print_scan_report",
     "print_test_summaries",
     "print_verify_result",
-    "use_color",
     "render_markdown_report",
     "scan_to_sarif",
+    "use_color",
 ]

@@ -84,7 +84,7 @@ runs:
   using: 'composite'
   steps:
     - name: Set up Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: '3.12'
 
@@ -216,7 +216,7 @@ runs:
 
     - name: Upload certification artifacts
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: skillattest-certificate
         path: ${{ steps.certify.outputs.out-dir }}
@@ -224,6 +224,6 @@ runs:
 
     - name: Upload SARIF to code scanning
       if: always() && inputs.upload-sarif == 'true' && steps.certify.outputs.sarif != ''
-      uses: github/codeql-action/upload-sarif@v3
+      uses: github/codeql-action/upload-sarif@v4
       with:
         sarif_file: ${{ steps.certify.outputs.sarif }}

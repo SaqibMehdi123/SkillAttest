@@ -22,8 +22,8 @@ jobs:
       matrix:
         python: ['3.10', '3.12', '3.13']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -44,7 +44,7 @@ jobs:
       contents: read
       security-events: write   # SARIF upload to code scanning
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Enable unprivileged user namespaces (Ubuntu 24.04+ runners)
         run: |
           # GitHub's Ubuntu 24.04+ runners deny unshare(CLONE_NEWUSER) to
@@ -56,7 +56,7 @@ jobs:
           if [ -r "$SYSCTL" ] && [ "$(cat "$SYSCTL")" = "1" ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install SkillAttest
@@ -116,13 +116,13 @@ jobs:
 
       - name: Upload SARIF to code scanning
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: /tmp/malicious.sarif
 
       - name: Upload certificate artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: skillattest-self-certification
           path: tests/fixtures/text-reverser/.skillattest/
@@ -134,7 +134,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Certify via the composite action (unsigned)
         id: certify
         uses: ./

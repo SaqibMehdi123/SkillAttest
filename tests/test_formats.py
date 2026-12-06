@@ -30,15 +30,24 @@ class TestAgentSkillsFormat:
         assert "SKILL.md" in unit.files
         assert "scripts/reverse.py" in unit.files
 
-    def test_files_exclude_dot_directories(self, tmp_path):
+    def test_files_include_dot_directories_except_artifacts(self, tmp_path):
+        # 0.2.2 security fix: .git, node_modules and friends are scanned
+        # and hashed; only SkillAttest's own artifact dir is excluded.
         skill = make_skill(tmp_path)
         (skill / ".git").mkdir()
         (skill / ".git" / "HEAD").write_text("ref")
+        (skill / "node_modules").mkdir()
+        (skill / "node_modules" / "pkg").mkdir()
+        (skill / "node_modules" / "pkg" / "setup.sh").write_text("echo hi\n")
         (skill / "scripts").mkdir()
         (skill / "scripts" / "run.py").write_text("pass\n")
+        (skill / ".skillattest").mkdir()
+        (skill / ".skillattest" / "skillattest.cert.json").write_text("{}")
         unit = discover_skills(skill)[0]
         assert any(f.startswith("scripts/") for f in unit.files)
-        assert not any(f.startswith(".git") for f in unit.files)
+        assert any(f.startswith(".git/") for f in unit.files)
+        assert any(f.startswith("node_modules/") for f in unit.files)
+        assert not any(f.startswith(".skillattest") for f in unit.files)
 
     def test_symlinks_recorded_not_followed(self, tmp_path):
         skill = make_skill(tmp_path)

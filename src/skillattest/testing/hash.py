@@ -6,14 +6,17 @@ Two hash algorithms live here:
     A byte-exact implementation of the algorithm the Vercel ``skills`` CLI
     documents for ``skills-lock.json`` (v2) ``computedHash`` values - including
     its published test vectors - so SkillAttest certificates can be cross-checked
-    against lock files in the ``.agents`` ecosystem.
+    against lock files in the ``.agents`` ecosystem. Its exclusions are fixed
+    by the spec and must not change.
 
 ``canonical_tree_hash``
-    SkillAttest's own hash used inside certificates. Same streaming construction
-    (path + NUL + length + NUL + content, sorted by path bytes), but it covers
-    every file of the unit (with Vercel's exclusions plus ``node_modules`` and
-    ``.skillattest``) and normalizes CRLF so a certificate survives checkouts on
-    different platforms.
+    SkillAttest's own hash used inside certificates. Security fix (0.2.2):
+    it now covers **every file** of the unit, excluding only the
+    ``.skillattest`` artifact directory. Previously ``node_modules``,
+    ``.venv``, ``__pycache__``, ``.pytest_cache`` and ``.git`` were skipped,
+    so files added there after certification went unnoticed by ``verify``.
+    CRLF is still normalized so a certificate survives checkouts on different
+    platforms.
 """
 
 from __future__ import annotations
@@ -27,19 +30,32 @@ __all__ = ["VERCEL_EXCLUDED_DIRS", "canonical_tree_hash", "vercel_computed_hash"
 #: Exclusions mandated by the Vercel skills lock-file specification.
 VERCEL_EXCLUDED_DIRS = frozenset({".git", "__pycache__", "__pypackages__"})
 
-#: Additional exclusions for SkillAttest's canonical hash.
-_CANONICAL_EXTRA_EXCLUDED = frozenset({"node_modules", ".skillattest", ".venv", ".pytest_cache"})
+#: Exclusions for SkillAttest's canonical hash: our own artifact directory
+#: only. Everything else shipped in a skill is hashed.
+_CANONICAL_EXCLUDED = frozenset({".skillattest"})
+
+
+def _is_within(child: Path, parent: Path) -> bool:
+    """True when ``child`` is ``parent`` or inside it (no string-prefix bugs)."""
+    try:
+        child.relative_to(parent)
+        return True
+    except ValueError:
+        return False
 
 
 def _iter_files(
-    root: Path, excluded_dirs: frozenset[str], follow_inside_symlinks: bool = True
+    root: Path,
+    excluded_dirs: frozenset[str],
+    follow_inside_symlinks: bool = True,
+    skip_metadata_json: bool = True,
 ):
     """Yield ``(relative_posix_path, content_bytes)`` for files under ``root``.
 
-    Implements the lock-file rules: files named ``metadata.json`` are skipped;
-    symlinks are followed only when they resolve inside the root; broken,
-    looping or escaping symlinks are skipped. A visited-set guards against
-    symlink loops.
+    Implements the lock-file rules: files named ``metadata.json`` are skipped
+    when ``skip_metadata_json`` is set (Vercel spec); symlinks are followed
+    only when they resolve inside the root; broken, looping or escaping
+    symlinks are skipped. A visited-set guards against symlink loops.
     """
     root_real = root.resolve()
     visited: set[Path] = {root_real}
@@ -53,7 +69,7 @@ def _iter_files(
         for entry in entries:
             rel = (Path(entry.path).relative_to(base)).as_posix()
             if entry.is_dir(follow_symlinks=False):
-                if entry.name in excluded_dirs or entry.name.startswith(".git"):
+                if entry.name in excluded_dirs:
                     continue
                 real = Path(entry.path).resolve()
                 if real in visited:
@@ -65,11 +81,11 @@ def _iter_files(
                 # A symlink to a directory shows up here via is_file() == False.
                 if entry.is_symlink() and follow_inside_symlinks:
                     target = Path(os.path.realpath(entry.path))
-                    if target.is_dir() and str(target).startswith(str(root_real)) and target not in visited:
+                    if target.is_dir() and _is_within(target, root_real) and target not in visited:
                         visited.add(target)
                         stack.append((target, base))
                 continue
-            if entry.name == "metadata.json":
+            if skip_metadata_json and entry.name == "metadata.json":
                 continue
             path = Path(entry.path)
             if entry.is_symlink():
@@ -79,7 +95,7 @@ def _iter_files(
                     target = path.resolve()
                 except OSError:
                     continue
-                if not str(target).startswith(str(root_real)) or not target.exists():
+                if not _is_within(target, root_real) or not target.exists():
                     continue
                 if target in visited:
                     continue
@@ -118,19 +134,22 @@ def vercel_computed_hash(skill_dir: str | os.PathLike[str]) -> str:
         raise ValueError(f"not a directory: {root}")
     entries = [
         (rel, _normalize_text(content))
-        for rel, content in _iter_files(root, VERCEL_EXCLUDED_DIRS)
+        for rel, content in _iter_files(root, VERCEL_EXCLUDED_DIRS, skip_metadata_json=True)
     ]
     return _streaming_hash(entries)
 
 
 def canonical_tree_hash(unit_dir: str | os.PathLike[str]) -> str:
-    """Compute SkillAttest's canonical content hash for a skill directory."""
+    """Compute SkillAttest's canonical content hash for a skill directory.
+
+    Covers every file (only the ``.skillattest`` artifact directory is
+    excluded), including ``metadata.json``, ``node_modules`` and dot-folders.
+    """
     root = Path(unit_dir)
     if not root.is_dir():
         raise ValueError(f"not a directory: {root}")
-    excluded = VERCEL_EXCLUDED_DIRS | _CANONICAL_EXTRA_EXCLUDED
     entries = [
         (rel, _normalize_text(content))
-        for rel, content in _iter_files(root, excluded)
+        for rel, content in _iter_files(root, _CANONICAL_EXCLUDED, skip_metadata_json=False)
     ]
     return _streaming_hash(entries)

@@ -13,7 +13,8 @@ import re
 
 from ..models import Severity
 from . import Rule, ScanContext
-from .secrets import _GENERIC_ASSIGNMENT_RE, _SPECIFIC_SECRET_PATTERNS
+from .redact import SECRET_PATTERNS
+from .secrets import _GENERIC_ASSIGNMENT_RE
 
 __all__ = ["McpDangerousConfigRule"]
 
@@ -36,7 +37,7 @@ _DANGEROUS_ARG_RE = re.compile(
 
 
 def _secret_in_text(text: str) -> str | None:
-    for label, pattern, _ in _SPECIFIC_SECRET_PATTERNS:
+    for label, pattern, _ in SECRET_PATTERNS:
         if re.search(pattern, text):
             return label
     for match in _GENERIC_ASSIGNMENT_RE.finditer(text):

@@ -19,9 +19,12 @@ def render_markdown_report(
     cert_file: str = "skillattest.cert.json",
     badge_file: str = ".skillattest/skillattest-badge.svg",
     signed: bool = True,
+    payload: dict | None = None,
 ) -> str:
     lines: list[str] = []
     status = "verified" if signed else "unsigned"
+    if grade == "F":
+        status = "failed"
     lines.append(f"![SkillAttest](./{badge_file})")
     lines.append("")
     lines.append(f"## SkillAttest report - grade **{grade}** ({score}) - {status}")
@@ -32,16 +35,24 @@ def render_markdown_report(
     count_parts = [f"{v} {k}" for k, v in counts.items() if v] or ["no findings"]
     lines.append(f"- Findings: {', '.join(count_parts)}")
     lines.append(f"- Policy: fail on `{report.fail_on.label}+` - **{'PASS' if report.passed else 'FAIL'}**")
+    suppressed = []
+    if payload is not None:
+        suppressed = list(payload.get("policy", {}).get("suppressed_rules") or [])
+    if suppressed:
+        lines.append(
+            f"- Suppressed rules: {', '.join(f'`{r}`' for r in suppressed)} "
+            "(findings for these rules are excluded from the grade)"
+        )
     lines.append("")
 
     lines.append("### Functional tests")
     if summaries:
-        lines.append("| skill | suite | cases | passed | failed | errored | pass rate |")
-        lines.append("|---|---|---|---|---|---|---|")
+        lines.append("| skill | suite | cases | passed | failed | errored | skipped | pass rate |")
+        lines.append("|---|---|---|---|---|---|---|---|")
         for s in summaries:
             lines.append(
                 f"| `{s.skill_name}` | {s.suite_name} | {s.total} | {s.passed} | {s.failed} | "
-                f"{s.errored} | {s.pass_rate:.0%} |"
+                f"{s.errored} | {s.skipped} | {s.pass_rate:.0%} |"
             )
         if any(s.judge_skipped for s in summaries):
             skipped = sum(s.judge_skipped for s in summaries)
@@ -52,6 +63,22 @@ def render_markdown_report(
             )
     else:
         lines.append("_No functional test suite found - add a `skillattest.yaml` to prove the skill works._")
+    lines.append("")
+
+    lines.append("### Evaluation policy")
+    if payload is not None:
+        evaluation = payload.get("evaluation", {})
+        network = evaluation.get("network", "?")
+        sandbox = evaluation.get("sandbox", "?")
+        net_enf = ", ".join(evaluation.get("network_enforcement", []) or ["not-run"])
+        fs_enf = ", ".join(evaluation.get("filesystem_enforcement", []) or ["not-run"])
+        unsafe = evaluation.get("unsafe_local_allowed", False)
+        lines.append(f"- Network: `{network}` (enforced: {net_enf})")
+        lines.append(f"- Sandbox: `{sandbox}` (filesystem enforcement: {fs_enf})")
+        if unsafe:
+            lines.append(
+                "- WARNING: `--allow-unsafe-local` was used - tests ran with reduced isolation."
+            )
     lines.append("")
 
     lines.append("### Verification")

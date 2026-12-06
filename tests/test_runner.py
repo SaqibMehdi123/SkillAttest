@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from skillattest.formats.base import discover_skills
 from skillattest.testing.runner import run_suite
 from skillattest.testing.sandbox import SandboxPolicy
@@ -129,14 +131,18 @@ class TestExpectationEvaluators:
         summary = run_skill_suite(skill)
         assert summary.results[0].status == "pass"
 
-    def test_null_exit_code_skips_check(self, tmp_path):
+    def test_null_exit_code_without_assertions_rejected(self, tmp_path):
+        # 0.2.2: a case that asserts nothing (exit_code: null, no stream,
+        # file or judge checks) is an authoring error, not an auto-pass.
+        from skillattest.errors import SuiteError
+
         skill = make_probe_skill(
             tmp_path,
             "cases:\n  - name: r\n    run: sh -c 'exit 3'\n"
             "    expect:\n      exit_code: null\n",
         )
-        summary = run_skill_suite(skill)
-        assert summary.results[0].status == "pass"
+        with pytest.raises(SuiteError, match="asserts nothing"):
+            run_skill_suite(skill)
 
     def test_timeout_case_fails(self, tmp_path):
         skill = make_probe_skill(
@@ -160,8 +166,9 @@ class TestJudgeIntegration:
         summary = run_skill_suite(skill)
         assert summary.judge_skipped == 1
         assert summary.judge_used is False
-        # skipped judge does not fail the case
-        assert summary.results[0].status == "pass"
+        # 0.2.2: a judge-only case with no LLM is "skipped", not "pass":
+        # nothing was actually verified.
+        assert summary.results[0].status == "skipped"
         assert any("judge" in c.name for c in summary.results[0].checks)
 
     def test_judge_high_score_passes(self, tmp_path):

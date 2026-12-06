@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -40,6 +41,7 @@ from ..yamlite import YAMLiteError
 from ..yamlite import loads as yamlite_loads
 
 __all__ = [
+    "PLACEHOLDER_MARKER",
     "Expectation",
     "FileExpect",
     "JudgeExpect",
@@ -47,8 +49,14 @@ __all__ = [
     "TestCase",
     "TestSuite",
     "find_suite",
+    "is_placeholder_suite",
     "load_suite",
 ]
+
+#: Marker comment written by ``skillattest init``. A suite that still
+#: contains it (or that matches the pre-0.2.2 template verbatim) is an
+#: untouched placeholder and earns no grading credit.
+PLACEHOLDER_MARKER = "# skillattest-placeholder: replace with real checks"
 
 SUITE_LOCATIONS: tuple[str, ...] = (
     "skillattest.yaml",
@@ -76,6 +84,44 @@ def _as_str_map(value, where: str) -> dict[str, str]:
     return {str(k): str(v) for k, v in value.items()}
 
 
+def _validate_suite_path(name: str, where: str) -> str:
+    """Suite paths must be relative and confined to the sandbox.
+
+    Absolute paths, ``~``, Windows drive letters and ``..`` components
+    are rejected: a suite is authored by the skill and must never be able
+    to touch or read files outside its sandbox copy.
+    """
+    raw = str(name)
+    if not raw.strip():
+        raise SuiteError(f"{where}: file path must not be empty")
+    if "\\" in raw:
+        raise SuiteError(f"{where}: file path must use forward slashes, got {raw!r}")
+    if raw.startswith("~"):
+        raise SuiteError(f"{where}: file path must not start with '~': {raw!r}")
+    posix = raw.replace("\\", "/")
+    if posix.startswith("/"):
+        raise SuiteError(
+            f"{where}: file path must be relative to the skill sandbox, got absolute path {raw!r}"
+        )
+    if len(posix) >= 2 and posix[1] == ":":
+        raise SuiteError(f"{where}: file path must not be a drive path: {raw!r}")
+    parts = [p for p in posix.split("/") if p not in ("", ".")]
+    if not parts:
+        raise SuiteError(f"{where}: file path must name a file, got {raw!r}")
+    if any(p == ".." for p in parts):
+        raise SuiteError(f"{where}: file path must not contain '..': {raw!r}")
+    return raw
+
+
+def _validate_regexes(patterns: tuple[str, ...], where: str) -> None:
+    """Compile every ``matches`` pattern now so bad regexes fail cleanly."""
+    for pattern in patterns:
+        try:
+            re.compile(pattern, re.MULTILINE)
+        except re.error as exc:
+            raise SuiteError(f"{where}: invalid regex /{pattern}/: {exc}") from None
+
+
 @dataclass(frozen=True)
 class StreamExpect:
     contains: tuple[str, ...] = ()
@@ -90,11 +136,13 @@ class StreamExpect:
             return StreamExpect(contains=(data,))
         if not isinstance(data, dict):
             raise SuiteError(f"{where}: expected a mapping or string")
-        return StreamExpect(
+        expect = StreamExpect(
             contains=tuple(_as_list(data.get("contains"))),
             not_contains=tuple(_as_list(data.get("not_contains"))),
             matches=tuple(_as_list(data.get("matches"))),
         )
+        _validate_regexes(expect.matches, where)
+        return expect
 
     @property
     def is_empty(self) -> bool:
@@ -116,14 +164,16 @@ class FileExpect:
             return FileExpect(contains=(data,))
         if data is False:
             return FileExpect(exists=False)
-        if not isinstance(data, dict):
-            raise SuiteError(f"{where}: expected a mapping, string or bool")
-        return FileExpect(
-            exists=bool(data.get("exists", True)),
-            contains=tuple(_as_list(data.get("contains"))),
-            not_contains=tuple(_as_list(data.get("not_contains"))),
-            matches=tuple(_as_list(data.get("matches"))),
-        )
+        if isinstance(data, dict):
+            expect = FileExpect(
+                exists=bool(data.get("exists", True)),
+                contains=tuple(_as_list(data.get("contains"))),
+                not_contains=tuple(_as_list(data.get("not_contains"))),
+                matches=tuple(_as_list(data.get("matches"))),
+            )
+            _validate_regexes(expect.matches, where)
+            return expect
+        raise SuiteError(f"{where}: expected a mapping, string or bool")
 
 
 @dataclass(frozen=True)
@@ -169,16 +219,33 @@ class Expectation:
         if not isinstance(raw_files, dict):
             raise SuiteError(f"{where}: 'files' must be a mapping")
         for name, spec in raw_files.items():
+            _validate_suite_path(str(name), f"{where}.files")
             files[str(name)] = FileExpect.from_mapping(spec, f"{where}.files[{name}]")
         judge_raw = data.get("judge")
         judge = JudgeExpect.from_mapping(judge_raw, f"{where}.judge") if judge_raw else None
-        return Expectation(
+        expect = Expectation(
             exit_code=exit_code,
             stdout=StreamExpect.from_mapping(data.get("stdout"), f"{where}.stdout"),
             stderr=StreamExpect.from_mapping(data.get("stderr"), f"{where}.stderr"),
             files=files,
             judge=judge,
         )
+        # A case that asserts nothing must not be able to "pass" by
+        # default: exit_code null with no stream/file/judge assertion is
+        # an authoring error. (No 'expect' at all defaults to exit_code 0,
+        # which is a real assertion.)
+        if (
+            exit_code is None
+            and expect.stdout.is_empty
+            and expect.stderr.is_empty
+            and not expect.files
+            and expect.judge is None
+        ):
+            raise SuiteError(
+                f"{where}: case asserts nothing - set 'exit_code', a stream/file "
+                "expectation, or a judge criterion"
+            )
+        return expect
 
 
 @dataclass(frozen=True)
@@ -217,7 +284,10 @@ class TestCase:
             name=name,
             run=run,
             env=_as_str_map(data.get("env"), f"{where}: 'env'"),
-            files=_as_str_map(data.get("files"), f"{where}: 'files'"),
+            files={
+                _validate_suite_path(k, f"{where}: 'files'"): v
+                for k, v in _as_str_map(data.get("files"), f"{where}: 'files'").items()
+            },
             timeout=timeout,
             network=str(network) if network else None,
             expect=Expectation.from_mapping(data.get("expect"), f"{where}: 'expect'"),
@@ -241,6 +311,26 @@ def find_suite(skill_dir: str | os.PathLike[str]) -> Path | None:
         if candidate.is_file():
             return candidate
     return None
+
+
+#: Signatures of the ``skillattest init`` template that must not earn
+#: grading credit until the author replaces them with real checks.
+_PLACEHOLDER_SIGNATURES = (
+    "smoke test - replace with a real check",
+    'echo "replace this with a real command from your skill"',
+)
+
+
+def is_placeholder_suite(suite_path: str | os.PathLike[str]) -> bool:
+    """True when the suite is an untouched ``skillattest init`` scaffold."""
+    path = Path(suite_path)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    if PLACEHOLDER_MARKER in text:
+        return True
+    return all(sig in text for sig in _PLACEHOLDER_SIGNATURES)
 
 
 def load_suite(path: str | os.PathLike[str]) -> TestSuite:

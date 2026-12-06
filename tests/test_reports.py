@@ -22,7 +22,12 @@ class TestBadge:
             svg = render_badge(grade)
             assert svg.startswith("<svg")
             assert color in svg
-            assert "verified" in svg
+            if grade == "F":
+                # 0.2.2: a failing grade is never labelled "verified"
+                assert "failed" in svg
+                assert "verified" not in svg
+            else:
+                assert "verified" in svg
             ET.fromstring(svg)  # well-formed XML
 
     def test_case_insensitive_grade(self):

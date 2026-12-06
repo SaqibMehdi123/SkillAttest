@@ -150,6 +150,12 @@ def verify_envelope(envelope: dict, public_key=None) -> VerifyResult:
 
     ``public_key`` (a loaded Ed25519 public key) overrides the key embedded
     in the envelope - use it to pin a trusted issuer.
+
+    The issuer fingerprint is always *computed from the key that actually
+    verified the signature* (the pinned key, or the embedded key). If the
+    fingerprint recorded in the envelope disagrees with the computed one,
+    the certificate is rejected: the recorded field is unsigned data and
+    must never be trusted for display.
     """
     errors: list[str] = []
     if not isinstance(envelope, dict):
@@ -167,7 +173,7 @@ def verify_envelope(envelope: dict, public_key=None) -> VerifyResult:
         return VerifyResult(
             valid=False,
             payload=envelope.get("payload"),
-            fingerprint=envelope.get("public_key_fingerprint"),
+            fingerprint=None,
             errors=["certificate is unsigned (produced with --unsigned)"],
         )
 
@@ -175,9 +181,11 @@ def verify_envelope(envelope: dict, public_key=None) -> VerifyResult:
     try:
         if public_key is not None:
             key_obj = public_key
+            computed_fingerprint = key_fingerprint(public_key)
         else:
             raw = base64.b64decode(str(envelope["public_key"]), validate=True)
             key_obj = Ed25519PublicKey.from_public_bytes(raw)
+            computed_fingerprint = fingerprint_of_public_bytes(raw)
         signature = base64.b64decode(str(envelope["signature"]), validate=True)
         key_obj.verify(signature, canonical_json(envelope["payload"]))
     except (KeyError, ValueError, TypeError) as exc:
@@ -186,18 +194,26 @@ def verify_envelope(envelope: dict, public_key=None) -> VerifyResult:
         return VerifyResult(
             valid=False,
             payload=envelope.get("payload"),
-            fingerprint=envelope.get("public_key_fingerprint"),
+            fingerprint=None,
             errors=[f"signature verification failed: {type(exc).__name__}"],
         )
 
-    fingerprint = envelope.get("public_key_fingerprint")
-    if public_key is not None and fingerprint is not None:
-        expected = key_fingerprint(public_key)
-        if fingerprint != expected:
-            return VerifyResult(
-                valid=False,
-                payload=envelope.get("payload"),
-                fingerprint=fingerprint,
-                errors=[f"fingerprint mismatch: envelope says {fingerprint[:16]}..., key is {expected[:16]}..."],
-            )
-    return VerifyResult(valid=True, payload=envelope["payload"], fingerprint=fingerprint, errors=[])
+    recorded = envelope.get("public_key_fingerprint")
+    if recorded is not None and str(recorded) != computed_fingerprint:
+        return VerifyResult(
+            valid=False,
+            payload=envelope.get("payload"),
+            fingerprint=computed_fingerprint,
+            errors=[
+                "issuer fingerprint mismatch: envelope claims "
+                f"{str(recorded)[:16]}... but the signature verifies with key "
+                f"{computed_fingerprint[:16]}... - the recorded fingerprint was "
+                "tampered with or copied from another certificate"
+            ],
+        )
+    return VerifyResult(
+        valid=True,
+        payload=envelope["payload"],
+        fingerprint=computed_fingerprint,
+        errors=[],
+    )

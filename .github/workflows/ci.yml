@@ -45,6 +45,17 @@ jobs:
       security-events: write   # SARIF upload to code scanning
     steps:
       - uses: actions/checkout@v4
+      - name: Enable unprivileged user namespaces (Ubuntu 24.04+ runners)
+        run: |
+          # GitHub's Ubuntu 24.04+ runners deny unshare(CLONE_NEWUSER) to
+          # unprivileged processes via AppArmor
+          # (kernel.apparmor_restrict_unprivileged_userns=1). SkillAttest's
+          # sandbox is fail-closed without user namespaces, so relax the
+          # sysctl for this job (same workaround as action.yml).
+          SYSCTL=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ -r "$SYSCTL" ] && [ "$(cat "$SYSCTL")" = "1" ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

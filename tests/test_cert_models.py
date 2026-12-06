@@ -124,10 +124,11 @@ class TestBuildPayload:
         report = scan_units(units)
         s = summary(total=5, passed=5)
         s.skill_name = units[0].name
+        s.skill_dir = str(units[0].path)
         payload = build_payload(
             units=units,
             report=report,
-            summaries={units[0].name: s},
+            summaries={str(units[0].path): s},
             grade=UnitGrade("A", 100.0, []),
             issuer_name="Test Issuer",
             key_fingerprint="ab" * 32,
@@ -200,9 +201,9 @@ class TestVerifyCertificate:
             (valid_skill / "SKILL.md").read_text() + "\n## edited after certification\n"
         )
         try:
-            result, warnings = verify_certificate(envelope, skill_path=valid_skill)
-            assert result.valid is True  # signature still fine
-            assert any("hash mismatch" in w for w in warnings)
+            result, _warnings = verify_certificate(envelope, skill_path=valid_skill)
+            assert result.valid is False  # 0.2.2: content drift is a hard failure
+            assert any("hash mismatch" in e for e in result.errors)
         finally:
             content = (valid_skill / "SKILL.md").read_text()
             (valid_skill / "SKILL.md").write_text(content.replace("\n## edited after certification\n", ""))

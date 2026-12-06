@@ -33,6 +33,13 @@ inputs:
     description: 'Image for docker sandbox mode'
     required: false
     default: 'python:3.12-slim'
+  allow-unsafe-local:
+    description: >-
+      EXPLICIT OPT-IN: allow the proxy-only fallback when the runner's kernel
+      refuses user namespaces (recorded in the certificate as reduced
+      isolation). Prefer sandbox: docker for untrusted skills.
+    required: false
+    default: 'false'
   validity-days:
     description: 'Certificate validity window in days'
     required: false
@@ -81,6 +88,26 @@ runs:
       with:
         python-version: '3.12'
 
+    - name: Enable unprivileged user namespaces when the runner restricts them
+      shell: bash
+      run: |
+        # Ubuntu 24.04+ (including GitHub-hosted ubuntu-latest runners) denies
+        # unshare(CLONE_NEWUSER) to unprivileged processes via AppArmor
+        # (kernel.apparmor_restrict_unprivileged_userns=1). SkillAttest's
+        # sandbox needs user namespaces for filesystem/process isolation;
+        # relaxing this sysctl is the standard workaround on such runners.
+        # Best effort: no-op when unrestricted, warning when sudo is
+        # unavailable (in that case use sandbox: docker or
+        # allow-unsafe-local: true).
+        SYSCTL=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+        if [ -r "$SYSCTL" ] && [ "$(cat "$SYSCTL")" = "1" ]; then
+          if sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 2>/dev/null; then
+            echo "::notice title=SkillAttest::Relaxed kernel.apparmor_restrict_unprivileged_userns for this job - the runner (Ubuntu 24.04+) restricted unprivileged user namespaces, which the sandbox needs for isolation."
+          else
+            echo "::warning title=SkillAttest::Runner restricts user namespaces and passwordless sudo is unavailable. Set 'sandbox: docker' or 'allow-unsafe-local: true', or pre-relax the sysctl; sandboxed tests will otherwise fail."
+          fi
+        fi
+
     - name: Install SkillAttest
       shell: bash
       env:
@@ -101,6 +128,7 @@ runs:
         SC_NETWORK: ${{ inputs.network }}
         SC_SANDBOX: ${{ inputs.sandbox }}
         SC_DOCKER_IMAGE: ${{ inputs.docker-image }}
+        SC_ALLOW_UNSAFE: ${{ inputs.allow-unsafe-local }}
         SC_VALIDITY_DAYS: ${{ inputs.validity-days }}
         SC_ISSUER_NAME: ${{ inputs.issuer-name }}
         SC_UNSIGNED: ${{ inputs.unsigned }}
@@ -126,6 +154,14 @@ runs:
               --issuer-name "$ISSUER"
               --out "$OUT_DIR"
               --json)
+
+        # Explicit opt-in only. NOTE: a ${SC_ALLOW_UNSAFE:+...} expansion here
+        # would be truthy for the DEFAULT value 'false' too (non-empty string),
+        # silently enabling the unsafe fallback for everyone - so compare
+        # against 'true' explicitly.
+        if [ "$SC_ALLOW_UNSAFE" = "true" ]; then
+          ARGS+=(--allow-unsafe-local)
+        fi
 
         KEY_FILE=""
         cleanup() { if [ -n "$KEY_FILE" ]; then rm -f "$KEY_FILE"; fi; }

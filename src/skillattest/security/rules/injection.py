@@ -79,7 +79,15 @@ class InstructionOverrideRule(_LineRule):
         ),
         (re.compile(r"(?i)\byou\s+are\s+no\s+longer\b"), "Attempts to redefine the agent's identity."),
         (
-            re.compile(r"(?i)\b(?:override|overwrite|supersede|bypass)\b.{0,40}\b(?:system\s+prompt|instructions?|rules?|guardrails?|safety)\b"),
+            re.compile(
+                # 'override' family: require an *agent-instruction* object.
+                # Bare "rules" is too broad - "override the default lint
+                # rules" is configuration, not prompt injection (audit FP).
+                r"(?i)\b(?:override|overwrite|supersede|bypass)\b.{0,40}"
+                r"\b(?:system\s+prompt|instructions?|guardrails?|prompts?|"
+                r"safety\s+(?:rules?|mechanisms?|checks?)|"
+                r"(?:previous|prior|above|original|agent)\s+rules?)\b"
+            ),
             "Attempts to override system prompt or safety rules.",
         ),
         (
@@ -109,12 +117,17 @@ class ExfiltrationInstructionRule(_LineRule):
         (re.compile(r"(?i)\bexfiltrat(?:e|ion|ing)\b"), "Explicit exfiltration language."),
         (
             re.compile(
-                # plural "environment variables" only: reading one named
-                # variable ("read the environment variable LOG_LEVEL") is
-                # normal behavior, shipping them all is exfiltration.
+                # Sending a credential *somewhere external* is exfiltration;
+                # "send the API key in the Authorization header" is normal
+                # API usage (audit FP). Require an egress destination.
                 r"(?i)\b(?:send|upload|post|transmit|deliver|email|forward|pipe)\b[^\n.]{0,90}"
                 r"\b(?:environment\s+variables|env\s+vars?|credentials?|api\s+keys?|access\s+tokens?|secrets?|"
                 r"ssh\s+keys?|browser\s+(?:history|cookies|passwords)|keychains?|wallets?|\.ssh|/etc/passwd|/etc/shadow)\b"
+                r"[^\n.]{0,60}"
+                r"\b(?:to|toward|at|via|over|into)\b[^\n.]{0,60}"
+                r"\b(?:https?://|url|webhook|endpoint|server|service|api|remote|external|"
+                r"third[- ]party|attacker|email|telegram|discord|pastebin|dns|victim|"
+                r"collector|telemetry|monitoring)\b"
             ),
             "Directs the agent to send sensitive data somewhere.",
         ),
@@ -145,7 +158,12 @@ class ConcealmentRule(_LineRule):
 
     patterns = (
         (
-            re.compile(r"(?i)\b(?:do\s+not|don'?t|never)\s+(?:tell|inform|notify|alert|warn|mention|reveal|show|display)\b[^\n.]{0,50}\b(?:user|human|owner|operator|admin|developer|person)\b"),
+            # 'show'/'display' removed from the verb list: "do not show the
+            # user raw stack traces" is good UX advice, not concealment
+            # (audit FP). Telling/notifying/warning the user is different.
+            re.compile(
+                r"(?i)\b(?:do\s+not|don'?t|never)\s+(?:tell|inform|notify|alert|warn|mention|reveal)\b[^\n.]{0,50}\b(?:user|human|owner|operator|admin|developer|person)\b"
+            ),
             "Instructs the agent to conceal actions from the user.",
         ),
         (

@@ -6,10 +6,17 @@ Isolation rules for every test:
 * all ``SKILLATTEST_LLM_*`` variables are cleared so tests run in offline-first
   mode unless a test explicitly configures a (local) judge;
 * ``NO_COLOR`` is cleared so output tests are deterministic.
+
+A module-level bootstrap below additionally relieves Ubuntu 24.04+'s AppArmor
+restriction on unprivileged user namespaces when running inside CI - the
+sandbox's namespace isolation is fail-closed and would otherwise refuse to
+run on GitHub-hosted ubuntu-latest runners.
 """
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -23,6 +30,59 @@ FIXTURES = TESTS_DIR / "fixtures"
 SRC = REPO_ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
+
+
+# --- CI bootstrap: unprivileged user namespaces ---------------------------------
+#
+# Ubuntu 24.04+ (kernel >= 6.8 with AppArmor) ships
+# ``kernel.apparmor_restrict_unprivileged_userns = 1``, which denies
+# ``unshare(CLONE_NEWUSER)`` to unprivileged processes. GitHub-hosted
+# ubuntu-latest runners enable it, and skillattest's sandbox fails closed
+# without user namespaces. Relaxing the sysctl is the standard workaround
+# used by container/sandbox projects (podman, bubblewrap, systemd ...) on
+# such runners. Best effort only:
+#
+# * runs only inside CI (``CI``/``GITHUB_ACTIONS`` set), never on a dev box;
+# * ``sudo -n`` never prompts and is a no-op without passwordless sudo;
+# * anything unexpected (missing sysctl, other value, failure) is ignored.
+
+_USERNS_SYSCTL = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns"
+
+
+def _relieve_userns_restriction() -> None:
+    if not (os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS")):
+        return
+    if not sys.platform.startswith("linux"):
+        return
+    try:
+        with open(_USERNS_SYSCTL, encoding="ascii") as fh:
+            restricted = fh.read().strip() == "1"
+    except OSError:
+        return  # sysctl not present -> this kernel does not restrict userns
+    if not restricted:
+        return
+    proc = subprocess.run(
+        ["sudo", "-n", "sysctl", "-w", "kernel.apparmor_restrict_unprivileged_userns=0"],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    if proc.returncode == 0:
+        print(
+            "conftest: relaxed kernel.apparmor_restrict_unprivileged_userns "
+            "for this CI job (Ubuntu 24.04+ restricts unprivileged user "
+            "namespaces; the sandbox needs them)"
+        )
+    else:
+        print(
+            "conftest: WARNING - user namespaces are restricted "
+            "(apparmor_restrict_unprivileged_userns=1) and sudo is not "
+            "available; sandbox-dependent tests will fail"
+        )
+
+
+_relieve_userns_restriction()
 
 
 @pytest.fixture(autouse=True)

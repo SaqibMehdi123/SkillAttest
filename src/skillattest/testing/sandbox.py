@@ -137,6 +137,57 @@ def _apply_rlimits() -> None:
         pass
 
 
+# --- unshare(2): os.unshare (Python >= 3.12) or ctypes -----------------------
+
+#: Namespace creation flags. ``os.CLONE_NEW*`` only exists on Python 3.12+,
+#: so the raw clone(2) flag values (stable across Linux architectures) are
+#: kept as fallbacks for Python 3.10/3.11 where :func:`_unshare` calls the
+#: libc wrapper via ctypes instead.
+_CLONE_NEWNS = getattr(os, "CLONE_NEWNS", 0x00020000)
+_CLONE_NEWNET = getattr(os, "CLONE_NEWNET", 0x40000000)
+_CLONE_NEWPID = getattr(os, "CLONE_NEWPID", 0x20000000)
+_CLONE_NEWUSER = getattr(os, "CLONE_NEWUSER", 0x10000000)
+
+
+def _unshare(flags: int) -> None:
+    """``unshare(2)``: ``os.unshare`` on Python >= 3.12, ctypes otherwise.
+
+    Raises :class:`OSError` (with the real errno) on refusal, exactly like
+    ``os.unshare`` does - callers treat ``EPERM``/``EUSERS`` as "namespaces
+    unavailable" and fail closed.
+    """
+    if hasattr(os, "unshare"):  # Python >= 3.12
+        os.unshare(flags)
+        return
+    global _libc  # noqa: PLW0603 - lazy singleton, shared with _mount
+    if _libc is None:
+        _libc = ctypes.CDLL("libc.so.6", use_errno=True)
+    if _libc.unshare(ctypes.c_int(flags)) != 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code))
+
+
+def _unshare_available() -> bool:
+    """True when ``unshare(2)`` is callable on this interpreter (Linux only)."""
+    if not _IS_LINUX:
+        return False
+    if hasattr(os, "unshare"):  # Python >= 3.12
+        return True
+    try:  # Python 3.10/3.11: glibc/musl expose unshare(2) since forever
+        global _libc  # noqa: PLW0603 - lazy singleton, shared with _mount
+        if _libc is None:
+            _libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        return hasattr(_libc, "unshare")
+    except OSError:  # pragma: no cover - exotic libc without the symbol
+        return False
+
+
+#: Whether namespace isolation is even attemptable here (Linux + callable
+#: ``unshare(2)``). Whether the kernel then *permits* the namespaces is
+#: probed per-process by :func:`_namespaces_supported`.
+_UNSHARE_AVAILABLE = _unshare_available()
+
+
 # --- namespace capability probe -----------------------------------------------
 
 _ns_support: bool | None = None
@@ -151,15 +202,15 @@ def _namespaces_supported() -> bool:
     global _ns_support  # noqa: PLW0603 - probe cache, tests monkeypatch it
     if _ns_support is not None:
         return _ns_support
-    if not (_IS_POSIX and _IS_LINUX) or not hasattr(os, "unshare"):
+    if not (_IS_POSIX and _IS_LINUX) or not _UNSHARE_AVAILABLE:
         _ns_support = False
         return False
     pid = os.fork()
     if pid == 0:
         try:
-            os.unshare(os.CLONE_NEWUSER)
-            os.unshare(os.CLONE_NEWNS)
-            os.unshare(os.CLONE_NEWPID)
+            _unshare(_CLONE_NEWUSER)
+            _unshare(_CLONE_NEWNS)
+            _unshare(_CLONE_NEWPID)
             os._exit(0)
         except OSError:
             os._exit(1)
@@ -307,11 +358,11 @@ def _ns_child_body(
 ) -> None:
     """Intermediate child: enter namespaces, fork PID-1, enforce timeout."""
     try:
-        os.unshare(os.CLONE_NEWUSER)
-        os.unshare(os.CLONE_NEWNS)
+        _unshare(_CLONE_NEWUSER)
+        _unshare(_CLONE_NEWNS)
         if policy.network == "block":
-            os.unshare(os.CLONE_NEWNET)
-        os.unshare(os.CLONE_NEWPID)
+            _unshare(_CLONE_NEWNET)
+        _unshare(_CLONE_NEWPID)
     except OSError as exc:
         try:
             os.write(status_w, f"E:{exc}".encode())
@@ -740,14 +791,17 @@ def run_command(
     cwd = Path(cwd)
     if policy.mode == "docker":
         return _run_docker(command, cwd, policy)
-    if _IS_LINUX and hasattr(os, "unshare"):
+    if _UNSHARE_AVAILABLE:
         if _namespaces_supported():
             return _run_namespaced(command, cwd, policy, scratch, ns_cwd)
         if not policy.allow_unsafe:
             raise SandboxError(
                 "cannot isolate test command: user namespaces are unavailable on "
                 "this kernel/runner (unshare(2) refused). Options: (a) run on a "
-                "Linux host with unprivileged user namespaces enabled, (b) use "
+                "Linux host with unprivileged user namespaces enabled - on "
+                "Ubuntu 24.04+ (including GitHub-hosted runners) that means "
+                "`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, "
+                "(b) use "
                 "--sandbox docker, or (c) pass --allow-unsafe-local (or set "
                 "SKILLATTEST_ALLOW_UNSAFE=1) to explicitly accept proxy-only "
                 "network blocking with NO filesystem or process isolation."
@@ -756,7 +810,8 @@ def run_command(
     # Non-Linux platforms never had namespace isolation.
     if not policy.allow_unsafe:  # pragma: no cover - windows
         raise SandboxError(
-            "cannot isolate test command: namespace isolation requires Linux. "
+            "cannot isolate test command: namespace isolation requires Linux "
+            "with a callable unshare(2) (Python 3.12+ or glibc/musl). "
             "Use --sandbox docker, or pass --allow-unsafe-local to explicitly "
             "accept proxy-only network blocking with NO filesystem or process "
             "isolation."

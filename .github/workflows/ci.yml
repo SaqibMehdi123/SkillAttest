@@ -52,8 +52,26 @@ jobs:
           python -m pip install --quiet -e .[dev]
       - name: Run tests (offline, with coverage)
         run: |
-          python -m coverage run -m pytest tests/
+          python -m coverage run -m pytest tests/ --junitxml=junit.xml
           python -m coverage report
+      - name: Annotate failing tests
+        # Surfaces each failure (with its traceback tail) as a PR annotation,
+        # so failures are visible without opening the job log.
+        if: failure()
+        shell: python
+        run: |
+          import os
+          import xml.etree.ElementTree as ET
+
+          if os.path.exists("junit.xml"):
+              for case in ET.parse("junit.xml").iter("testcase"):
+                  for problem in list(case.iter("failure")) + list(case.iter("error")):
+                      node = f"{case.get('classname')} > {case.get('name')}"
+                      text = (problem.get("message") or "") + "\n" + (problem.text or "")
+                      tail = text.strip()[-3000:].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+                      # Property values must escape % \r \n : , (workflow-command syntax).
+                      title = node.replace("%", "%25").replace(":", "%3A").replace(",", "%2C")
+                      print(f"::error title={title}::{tail}")
 
   portability:
     # Scanning, hashing, signing and verification must work everywhere;

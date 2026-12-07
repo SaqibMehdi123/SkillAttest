@@ -29,6 +29,7 @@ __all__ = [
     "canonical_json",
     "fingerprint_of_public_bytes",
     "generate_keypair",
+    "is_signed",
     "key_fingerprint",
     "load_private_key",
     "load_public_key",
@@ -177,15 +178,24 @@ def unsigned_envelope(payload: dict, issuer_name: str = "", tool_version: str = 
     }
 
 
+def is_signed(envelope: object) -> bool:
+    """True for a key-signed (Ed25519) or keyless (Sigstore) envelope."""
+    if not isinstance(envelope, dict):
+        return False
+    return envelope.get("signature") is not None or bool(envelope.get("sigstore_bundle"))
+
+
 @dataclass
 class VerifyResult:
     valid: bool
     payload: dict | None = None
     fingerprint: str | None = None
     errors: list[str] = field(default_factory=list)
+    #: Keyless certificates: who signed, as attested by Sigstore.
+    identity: str | None = None
 
 
-def verify_envelope(envelope: dict, public_key=None) -> VerifyResult:
+def verify_envelope(envelope: dict, public_key=None, pin=None) -> VerifyResult:
     """Verify an envelope's signature (and structural validity).
 
     ``public_key`` (a loaded Ed25519 public key) overrides the key embedded
@@ -200,6 +210,15 @@ def verify_envelope(envelope: dict, public_key=None) -> VerifyResult:
     errors: list[str] = []
     if not isinstance(envelope, dict):
         return VerifyResult(valid=False, errors=["envelope is not a JSON object"])
+    if envelope.get("algorithm") == "sigstore":
+        from .keyless import IdentityPin, verify_keyless_envelope
+
+        if public_key is not None:
+            return VerifyResult(
+                valid=False,
+                errors=["--pubkey applies to key-signed certificates; this one is keyless - use --github-repo"],
+            )
+        return verify_keyless_envelope(envelope, pin or IdentityPin())
     for key in ("payload", "signature", "algorithm"):
         if key not in envelope:
             errors.append(f"envelope missing required field '{key}'")

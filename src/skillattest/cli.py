@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .cert.keyless import IdentityPin
 from .cert.models import GRADE_ORDER, verify_certificate
 from .cert.signer import generate_keypair, key_fingerprint, load_private_key, load_public_key
 from .config import default_key_paths, env_flag
@@ -174,6 +175,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_certify.add_argument("--key", help="path to the Ed25519 private key (default: ~/.skillattest/skillattest.key)")
     p_certify.add_argument("--unsigned", action="store_true", help="produce an unsigned certificate (no key needed)")
     p_certify.add_argument(
+        "--keyless",
+        action="store_true",
+        help="sign with this CI run's identity via Sigstore - no key to manage "
+        "(GitHub Actions with 'id-token: write'; needs skillattest[keyless])",
+    )
+    p_certify.add_argument(
         "--validity-days", type=_positive_int, default=90, help="certificate validity window (default: 90)"
     )
     p_certify.add_argument("--issuer-name", default="", help="issuer name recorded in the certificate")
@@ -188,6 +195,13 @@ def build_parser() -> argparse.ArgumentParser:
         "path", nargs="?", help="skill path to compare against (default: the folder given above)"
     )
     p_verify.add_argument("--pubkey", help="trusted public key (overrides the embedded key)")
+    p_verify.add_argument(
+        "--github-repo",
+        metavar="OWNER/REPO",
+        help="keyless certificates: require that this GitHub repository's workflow signed it",
+    )
+    p_verify.add_argument("--identity", help="keyless certificates: require this exact signer identity")
+    p_verify.add_argument("--identity-issuer", help="keyless certificates: required OIDC issuer for --identity")
     p_verify.add_argument("--no-expiry-check", action="store_true", help="skip the expiry check")
     p_verify.add_argument(
         "--min-grade",
@@ -308,6 +322,7 @@ def _cmd_certify(args) -> int:
         suppress=args.suppress,
         key_path=args.key,
         unsigned=args.unsigned,
+        keyless=args.keyless,
         out_dir=args.out,
         validity_days=args.validity_days,
         issuer_name=args.issuer_name,
@@ -378,6 +393,7 @@ def _cmd_verify(args) -> int:
         envelope,
         skill_path=skill_path,
         public_key=public_key,
+        pin=IdentityPin(github_repo=args.github_repo, identity=args.identity, issuer=args.identity_issuer),
         check_expiry=not args.no_expiry_check,
     )
     payload = result.payload if isinstance(result.payload, dict) else {}
@@ -392,6 +408,7 @@ def _cmd_verify(args) -> int:
                 "errors": result.errors,
                 "warnings": warnings,
                 "fingerprint": result.fingerprint,
+                "signed_by": result.identity,
                 "grade": grade,
                 "grade_below_min": grade_failed,
                 "min_grade": args.min_grade,

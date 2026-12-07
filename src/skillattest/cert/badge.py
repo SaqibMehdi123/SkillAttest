@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from xml.sax.saxutils import escape
 
+from .signer import is_signed
+
 __all__ = ["render_badge", "render_badge_from_certificate"]
 
 _LABEL = "SkillAttest"
@@ -97,7 +99,7 @@ def render_badge(
 def render_badge_from_certificate(envelope: dict) -> str:
     """Render the badge for a certificate envelope (or unsigned payload)."""
     payload = envelope.get("payload", envelope) if isinstance(envelope, dict) else {}
-    signed = envelope.get("signature") is not None if isinstance(envelope, dict) else False
+    signed = is_signed(envelope)
     grade = payload.get("grade") if isinstance(payload, dict) else None
     digest = ""
     suppressed = 0

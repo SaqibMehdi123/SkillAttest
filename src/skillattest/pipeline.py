@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import __version__
 from .cert.badge import render_badge_from_certificate
+from .cert.keyless import ambient_identity_available, keyless_available, sign_payload_keyless
 from .cert.models import UnitGrade, build_payload, compute_unit_grade, overall_grade
 from .cert.signer import key_fingerprint, load_private_key, sign_payload, unsigned_envelope
 from .config import default_key_paths
@@ -213,6 +214,7 @@ def certify(
     judge=None,
     base_policy: SandboxPolicy | None = None,
     write_sarif: bool = True,
+    keyless: bool = False,
 ) -> CertifyOutcome:
     """Run the full certification pipeline over ``path``.
 
@@ -228,7 +230,16 @@ def certify(
     target = Path(path)
     warnings: list[str] = []
 
-    private_key = _load_signing_key(key_path, unsigned)
+    if keyless and (unsigned or key_path):
+        raise ConfigError("--keyless cannot be combined with --key or --unsigned")
+    if keyless and not keyless_available():
+        raise SigningError("keyless signing needs the optional extra: pip install 'skillattest[keyless]' (Python 3.11+)")
+    if keyless and not ambient_identity_available():
+        raise SigningError(
+            "keyless signing needs a CI identity: run it in GitHub Actions with "
+            "'permissions: id-token: write' (or set SIGSTORE_ID_TOKEN). Locally, use --key instead."
+        )
+    private_key = _load_signing_key(key_path, unsigned or keyless)
     units = discover_skills(target)
     report = scan_units(units, resolve_rules(custom_rules_dir), fail_on=fail_on)
     apply_suppressions(report, suppress)
@@ -254,7 +265,9 @@ def certify(
         evaluation_policy=_evaluation_policy(base_policy, summaries),
         collection_hash=_collection_hash(target),
     )
-    if private_key is not None:
+    if keyless:
+        envelope = sign_payload_keyless(payload, issuer_name=issuer_name, tool_version=__version__)
+    elif private_key is not None:
         envelope = sign_payload(payload, private_key, issuer_name=issuer_name, tool_version=__version__)
     else:
         envelope = unsigned_envelope(payload, issuer_name=issuer_name, tool_version=__version__)
@@ -266,7 +279,7 @@ def certify(
         grade=grade,
         payload=payload,
         envelope=envelope,
-        signed=private_key is not None,
+        signed=keyless or private_key is not None,
         warnings=warnings,
     )
     _write_artifacts(

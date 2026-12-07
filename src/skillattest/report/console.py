@@ -165,6 +165,8 @@ def print_verify_result(result: VerifyResult, warnings: list[str], color: bool =
             _echo(_c(f"    - {error}", _RED, color))
     if result.fingerprint:
         _echo(_c(f"  Issuer key: {result.fingerprint[:16]}\u2026", _DIM, color))
+    if result.identity:
+        _echo(f"  Signed by:  {result.identity}  (keyless, Sigstore)")
     for warning in warnings:
         _echo(_c(f"  WARNING: {warning}", _YELLOW, color))
     _echo()

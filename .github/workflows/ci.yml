@@ -96,6 +96,39 @@ jobs:
       - name: Run tests
         run: python -m pytest tests/ -q
 
+  keyless-roundtrip:
+    # Real Sigstore signing with this workflow's OIDC identity, then
+    # verification pinned to this repository. Forks get no OIDC token.
+    name: Keyless signing round trip (Sigstore)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install with the keyless extra
+        run: python -m pip install --quiet ".[keyless]"
+      - name: Certify keyless, verify the signer, reject impostors and tampering
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          S="$RUNNER_TEMP/keyless-demo"
+          mkdir -p "$S"
+          printf -- '---\nname: keyless-demo\ndescription: Demo skill used to prove keyless certificate signing works.\n---\n\n# Keyless demo\n\nReverse the text the user gives you and return it.\n' > "$S/SKILL.md"
+          skillattest certify "$S" --keyless --issuer-name "SkillAttest CI" || exit 1
+          skillattest verify "$S" --github-repo "$REPO" || exit 1
+          skillattest verify "$S" --github-repo someone-else/elsewhere; rc=$?
+          [ "$rc" -eq 1 ] || { echo "::error::a different repository was accepted (rc=$rc)"; exit 1; }
+          echo "tampered" >> "$S/SKILL.md"
+          skillattest verify "$S" --github-repo "$REPO"; rc=$?
+          [ "$rc" -eq 1 ] || { echo "::error::tampered content was accepted (rc=$rc)"; exit 1; }
+          echo "keyless round trip OK"
+
   self-certify:
     name: Self-certification demo
     runs-on: ubuntu-latest

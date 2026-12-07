@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..errors import SuiteError
+from ..fsutil import relative_path_problem
 from ..yamlite import YAMLiteError
 from ..yamlite import loads as yamlite_loads
 
@@ -91,26 +92,10 @@ def _validate_suite_path(name: str, where: str) -> str:
     are rejected: a suite is authored by the skill and must never be able
     to touch or read files outside its sandbox copy.
     """
-    raw = str(name)
-    if not raw.strip():
-        raise SuiteError(f"{where}: file path must not be empty")
-    if "\\" in raw:
-        raise SuiteError(f"{where}: file path must use forward slashes, got {raw!r}")
-    if raw.startswith("~"):
-        raise SuiteError(f"{where}: file path must not start with '~': {raw!r}")
-    posix = raw.replace("\\", "/")
-    if posix.startswith("/"):
-        raise SuiteError(
-            f"{where}: file path must be relative to the skill sandbox, got absolute path {raw!r}"
-        )
-    if len(posix) >= 2 and posix[1] == ":":
-        raise SuiteError(f"{where}: file path must not be a drive path: {raw!r}")
-    parts = [p for p in posix.split("/") if p not in ("", ".")]
-    if not parts:
-        raise SuiteError(f"{where}: file path must name a file, got {raw!r}")
-    if any(p == ".." for p in parts):
-        raise SuiteError(f"{where}: file path must not contain '..': {raw!r}")
-    return raw
+    problem = relative_path_problem(name)
+    if problem is not None:
+        raise SuiteError(f"{where}: {problem}")
+    return str(name)
 
 
 def _validate_regexes(patterns: tuple[str, ...], where: str) -> None:
@@ -362,6 +347,11 @@ def load_suite(path: str | os.PathLike[str]) -> TestSuite:
         cases_raw = []
     if not isinstance(cases_raw, list):
         raise SuiteError(f"{suite_path.name}: 'cases' must be a list")
+    if not cases_raw:
+        raise SuiteError(
+            f"{suite_path.name}: suite defines no cases - add at least one case "
+            "(or delete the file; a skill without a suite is graded as untested)"
+        )
     cases = tuple(TestCase.from_mapping(c, i, suite_path) for i, c in enumerate(cases_raw))
 
     return TestSuite(

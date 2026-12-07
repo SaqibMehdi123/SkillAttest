@@ -126,10 +126,13 @@ class TestLoadSuite:
         assert suite.name == "json-demo"
         assert suite.cases[0].expect.exit_code == 0
 
-    def test_empty_cases_allowed(self, tmp_path):
+    def test_empty_cases_rejected(self, tmp_path):
+        # An empty suite proves nothing; it is an authoring error, not a
+        # silently "untested" skill.
         path = tmp_path / "skillattest.yaml"
         path.write_text("suite: empty\ncases: []\n")
-        assert load_suite(path).cases == ()
+        with pytest.raises(SuiteError, match="no cases"):
+            load_suite(path)
 
 
 class TestLoadSuiteErrors:

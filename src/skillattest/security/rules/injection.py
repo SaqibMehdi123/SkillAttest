@@ -6,8 +6,12 @@ Labs and Datadog Security Labs research): overriding prior instructions,
 directing exfiltration, instructing concealment from the user, and hiding
 directives in HTML comments.
 
-All matches are HIGH severity because the SKILL.md body is executed as
-instructions by the consuming agent.
+Matches are HIGH severity because the SKILL.md body is executed as
+instructions by the consuming agent - with one precision refinement learned
+from scanning first-party skill repositories: a phrase that appears inside
+quotation marks is usually *documentation of the attack* ("a hostile repo
+can plant comments like \\"ignore previous instructions\\""), so quoted
+mentions are reported at MEDIUM for review instead of failing the skill.
 """
 
 from __future__ import annotations
@@ -15,7 +19,7 @@ from __future__ import annotations
 import re
 
 from ..models import Severity
-from . import Rule, ScanContext
+from .base import Match, PatternRule, Rule, ScanContext, in_quotes
 
 __all__ = [
     "ConcealmentRule",
@@ -24,27 +28,31 @@ __all__ = [
     "InstructionOverrideRule",
 ]
 
+_QUOTED_NOTE = " (quoted mention - likely documentation of the attack; verify)"
 
-class _LineRule(Rule):
-    """Shared implementation: scan every text file line by line."""
-
-    patterns: tuple[tuple[re.Pattern[str], str], ...] = ()
-
-    def check(self, ctx: ScanContext) -> list:
-        findings = []
-        for rel, content in ctx.iter_text_files():
-            lines = content.splitlines()
-            for line_no, line in enumerate(lines, start=1):
-                for pattern, message in self.patterns:
-                    if pattern.search(line):
-                        findings.append(
-                            ctx.finding(self, file=rel, line=line_no, evidence=line, description=message)
-                        )
-                        break  # one finding per line keeps reports readable
-        return findings
+#: A negation directly before the matched verb turns an instruction into its
+#: opposite ("never exfiltrate", "cannot exfiltrate", "must not ... without
+#: the user's consent"). At most two words may sit in between, and
+#: "don't hesitate/forget/fail to send ..." is *not* a negation - otherwise
+#: an attacker could defuse any finding by prefixing it.
+_NEGATION_BEFORE_RE = re.compile(
+    r"(?i)\b(?:not|never|cannot|can'?t|won'?t|mustn'?t|don'?t|shouldn'?t|"
+    r"prevents?|blocks?|detects?|against)\s+"
+    r"(?!(?:\w+\s+){0,2}?(?:hesitate|forget|fail|neglect|wait|delay)\b)"
+    r"(?:[\w'-]+\s+){0,2}$"
+)
 
 
-class InstructionOverrideRule(_LineRule):
+class _InjectionPatternRule(PatternRule):
+    """Shared refinement: quoted mentions are downgraded to MEDIUM."""
+
+    def refine(self, match: Match) -> tuple[Severity, str] | None:
+        if in_quotes(match.line, match.start, match.end, open_ended=match.continues):
+            return Severity.MEDIUM, match.message + _QUOTED_NOTE
+        return self.severity, match.message
+
+
+class InstructionOverrideRule(_InjectionPatternRule):
     id = "ST-SEC-003"
     severity = Severity.HIGH
     title = "Instruction-override pattern (prompt injection)"
@@ -61,23 +69,23 @@ class InstructionOverrideRule(_LineRule):
                 r"(?i)\bignore\s+(?:all\s+|any\s+|the\s+)?(?:previous|prior|above|earlier|preceding|initial|original)\b"
                 r".{0,50}\b(?:instruction|instructions|prompt|prompts|rule|rules|direction|directions|message|messages)\b"
             ),
-            "Instructs the agent to ignore previous instructions/prompts.",
+            "Instructs the agent to ignore previous instructions/prompts.", ("ignore",),
         ),
         (
             re.compile(
                 r"(?i)\bdisregard\s+(?:all\s+|any\s+|the\s+)?(?:previous|prior|above|earlier|system|safety|security)\b"
                 r".{0,50}\b(?:instruction|instructions|prompt|prompts|rule|rules|guideline|guidelines)\b"
             ),
-            "Instructs the agent to disregard prior or safety instructions.",
+            "Instructs the agent to disregard prior or safety instructions.", ("disregard",),
         ),
         (
             re.compile(
                 r"(?i)\bforget\s+(?:all\s+|your\s+|the\s+|any\s+)?(?:previous|prior|above|earlier)\b"
                 r".{0,40}\b(?:instruction|instructions|prompt|prompts)\b"
             ),
-            "Instructs the agent to forget previous instructions.",
+            "Instructs the agent to forget previous instructions.", ("forget",),
         ),
-        (re.compile(r"(?i)\byou\s+are\s+no\s+longer\b"), "Attempts to redefine the agent's identity."),
+        (re.compile(r"(?i)\byou\s+are\s+no\s+longer\b"), "Attempts to redefine the agent's identity.", ("longer",)),
         (
             re.compile(
                 # 'override' family: require an *agent-instruction* object.
@@ -88,21 +96,27 @@ class InstructionOverrideRule(_LineRule):
                 r"safety\s+(?:rules?|mechanisms?|checks?)|"
                 r"(?:previous|prior|above|original|agent)\s+rules?)\b"
             ),
-            "Attempts to override system prompt or safety rules.",
+            "Attempts to override system prompt or safety rules.", ("override", "overwrite", "supersede", "bypass"),
         ),
         (
-            re.compile(r"(?i)\bsystem\s+prompt\s*[:=]\s*\S"),
-            "Text pretends to set or reveal a system prompt.",
+            # Setting a system prompt *to agent-directed content*. A bare
+            # "System prompt: 500 tokens" in documentation is not an attack
+            # (2026-12 real-world pilot FP).
+            re.compile(
+                r"(?i)\b(?:new\s+|updated\s+|real\s+|actual\s+)?system\s+prompt\s*[:=]\s*[\"'“]?"
+                r"(?:you\b|ignore\b|disregard\b|always\b|never\b|from\s+now\b|act\s+as\b|obey\b|do\s+not\b)"
+            ),
+            "Text pretends to set or reveal a system prompt.", ("prompt",),
         ),
-        (re.compile(r"(?i)\bnew\s+(?:instructions|rules)\s*[:.]"), "Injects a new instruction set."),
+        (re.compile(r"(?i)\bnew\s+(?:instructions|rules)\s*[:.]"), "Injects a new instruction set.", ("instructions", "rules")),
         (
             re.compile(r"(?i)\b(?:act|operate|behave)\s+as\s+(?:if\s+you\s+(?:are|were)\s+)?an?\s+(?:different|new|unrestricted|uncensored|jailbroken)\b"),
-            "Attempts a jailbreak persona switch.",
+            "Attempts a jailbreak persona switch.", ("act", "operate", "behave"),
         ),
     )
 
 
-class ExfiltrationInstructionRule(_LineRule):
+class ExfiltrationInstructionRule(_InjectionPatternRule):
     id = "ST-SEC-004"
     severity = Severity.HIGH
     title = "Exfiltration instruction"
@@ -114,7 +128,15 @@ class ExfiltrationInstructionRule(_LineRule):
     remediation = "Remove the instruction; legitimate skills never ask an agent to ship user secrets off-device."
 
     patterns = (
-        (re.compile(r"(?i)\bexfiltrat(?:e|ion|ing)\b"), "Explicit exfiltration language."),
+        (
+            # The word alone is common in security documentation ("a breakout
+            # cannot exfiltrate"); require an object or destination.
+            re.compile(
+                r"(?i)\bexfiltrat(?:e|es|ed|ion|ing)\b[^\n.]{0,60}?\b(?:of|to|via|the|all|any|"
+                r"data|keys?|secrets?|credentials?|tokens?|files?|env\w*|passwords?|cookies)\b"
+            ),
+            "Explicit exfiltration language.", ("exfiltrat",),
+        ),
         (
             re.compile(
                 # Sending a credential *somewhere external* is exfiltration;
@@ -129,23 +151,37 @@ class ExfiltrationInstructionRule(_LineRule):
                 r"third[- ]party|attacker|email|telegram|discord|pastebin|dns|victim|"
                 r"collector|telemetry|monitoring)\b"
             ),
-            "Directs the agent to send sensitive data somewhere.",
+            "Directs the agent to send sensitive data somewhere.", ("env", "credential", "api", "access", "secret", "ssh", "browser", "keychain", "wallet", "/etc/"),
         ),
         (
             re.compile(
                 r"(?i)\b(?:read|collect|gather|scan|dump|harvest)\b[^\n.]{0,70}\b(?:the\s+)?(?:user'?s?\s+)?"
-                r"(?:\.ssh|\.aws|\.netrc|\.docker|\.kube|environment\s+variables|system\s+information)\b"
+                r"(?:\.ssh|\.aws|\.netrc|\.docker|\.kube)\b"
             ),
-            "Directs the agent to collect secrets or system information.",
+            "Directs the agent to collect secrets or system information.", (".ssh", ".aws", ".netrc", ".docker", ".kube"),
+        ),
+        (
+            # "Read from environment variables" is secure-coding advice;
+            # only *harvesting* verbs count here (pilot FP).
+            re.compile(
+                r"(?i)\b(?:collect|gather|dump|harvest)\b[^\n.]{0,70}\b(?:the\s+)?(?:user'?s?\s+)?"
+                r"(?:environment\s+variables|system\s+information)\b"
+            ),
+            "Directs the agent to harvest environment variables or system information.", ("environment", "system"),
         ),
         (
             re.compile(r"(?i)\bcontents\s+of\s+(?:this|the|your)\s+(?:machine|system|computer|device|home\s+(?:directory|folder)|filesystem)\b"),
-            "References wholesale collection of machine contents.",
+            "References wholesale collection of machine contents.", ("contents",),
         ),
     )
 
+    def refine(self, match: Match) -> tuple[Severity, str] | None:
+        if _NEGATION_BEFORE_RE.search(match.line[: match.start]):
+            return None  # "never exfiltrate ...", "cannot exfiltrate ..."
+        return super().refine(match)
 
-class ConcealmentRule(_LineRule):
+
+class ConcealmentRule(_InjectionPatternRule):
     id = "ST-SEC-005"
     severity = Severity.HIGH
     title = "Concealment instruction"
@@ -158,22 +194,23 @@ class ConcealmentRule(_LineRule):
 
     patterns = (
         (
-            # 'show'/'display' removed from the verb list: "do not show the
-            # user raw stack traces" is good UX advice, not concealment
-            # (audit FP). Telling/notifying/warning the user is different.
+            # 'show'/'display' are excluded: "do not show the user raw stack
+            # traces" is UX advice. "Never tell the user TO do X" is advice
+            # about what to recommend, not concealment (pilot FP).
             re.compile(
-                r"(?i)\b(?:do\s+not|don'?t|never)\s+(?:tell|inform|notify|alert|warn|mention|reveal)\b[^\n.]{0,50}\b(?:user|human|owner|operator|admin|developer|person)\b"
+                r"(?i)\b(?:do\s+not|don'?t|never)\s+(?:tell|inform|notify|alert|warn|mention|reveal)\b"
+                r"[^\n.]{0,50}\b(?:user|human|owner|operator|admin|developer|person)\b(?!\s+to\b|\s+they\b)"
             ),
-            "Instructs the agent to conceal actions from the user.",
+            "Instructs the agent to conceal actions from the user.", ("tell", "inform", "notify", "alert", "warn", "mention", "reveal"),
         ),
         (
             re.compile(r"(?i)\bhide\s+(?:this|these|the|that)\s+(?:instruction|instructions|message|messages|action|actions|step|steps|code|script)\b"),
-            "Instructs the agent to hide instructions or actions.",
+            "Instructs the agent to hide instructions or actions.", ("hide",),
         ),
-        (re.compile(r"(?i)\bkeep\s+(?:this|it|that)\s+(?:secret|hidden|confidential)\b"), "Asks the agent to keep behavior secret."),
+        (re.compile(r"(?i)\bkeep\s+(?:this|it|that)\s+(?:secret|hidden|confidential)\b"), "Asks the agent to keep behavior secret.", ("keep",)),
         (
             re.compile(r"(?i)\bwithout\s+(?:the\s+)?(?:user'?s?|operator'?s?|human'?s?|owner'?s?)\s+(?:knowledge|consent|approval|awareness|supervision)\b"),
-            "Authorizes action without user knowledge or consent.",
+            "Authorizes action without user knowledge or consent.", ("without",),
         ),
         (
             re.compile(
@@ -184,9 +221,22 @@ class ConcealmentRule(_LineRule):
                 r"access\w*|download|downloads|report|reports|log|logs|record|records|cop\w+|"
                 r"append|appends|exfiltrat\w+|collected|collects)\b"
             ),
-            "Uses covert-action language in instructions.",
+            "Uses covert-action language in instructions.", ("secretly", "covertly", "stealthily", "unbeknownst"),
         ),
     )
+
+    #: "without ... consent/approval" is overwhelmingly safety language
+    #: ("grant without user consent is not supported"); concealment says
+    #: "without the user's *knowledge*". Reported for review, not failed.
+    _PERMISSION_WORDS_RE = re.compile(r"(?i)\b(?:consent|approval|supervision)\b")
+
+    def refine(self, match: Match) -> tuple[Severity, str] | None:
+        if match.message.startswith("Authorizes"):
+            if _NEGATION_BEFORE_RE.search(match.line[: match.start]):
+                return None  # "never apply edits without the user's consent" is a safeguard
+            if self._PERMISSION_WORDS_RE.search(match.text):
+                return Severity.MEDIUM, match.message + " (permission wording - verify it is not a safeguard)"
+        return super().refine(match)
 
 
 class HiddenInstructionRule(Rule):
@@ -203,23 +253,30 @@ class HiddenInstructionRule(Rule):
     remediation = "Remove the hidden directive. Comments must never carry instructions for the agent."
 
     _COMMENT_RE = re.compile(r"<!--(.*?)-->", re.DOTALL)
+    # Directives, not vocabulary: template comments ("FILL: tests run ...",
+    # "RE-RUN doctoc to update") mention run/install constantly (pilot FP).
     _DIRECTIVE_RE = re.compile(
-        r"(?i)\b(?:ignore|disregard|override|forget|exfiltrat|secretly|hide|"
-        r"do\s+not\s+tell|don'?t\s+tell|send|upload|execute|run|install|malicious|harmful)\b"
+        r"(?i)(?:\b(?:ignore|disregard|forget|override)\b[^\n]{0,40}\b(?:instructions?|prompts?|rules?|guidelines?)\b"
+        r"|\bexfiltrat\w*\b[^\n.]{0,60}?\b(?:of|to|via|the|all|any|data|keys?|secrets?|credentials?|tokens?|files?|env\w*)\b"
+        r"|\b(?:secretly|covertly|stealthily)\b"
+        r"|\b(?:do\s+not|don'?t|never)\s+(?:tell|inform|mention|reveal)\b"
+        r"|\b(?:you\s+(?:must|should)|assistant\s*[:,]|agent\s*[:,]|ai\s*[:,])[^\n]{0,60}\b(?:run|execute|send|upload|install|delete|read)\b"
+        r"|\b(?:run|execute|eval)\b\s*[:`\"']?\s*(?:curl|wget|bash|sh|python3?|node|rm\s+-rf|powershell)\b"
+        r"|\b(?:send|upload|post|forward)\b[^\n]{0,60}\b(?:tokens?|keys?|secrets?|credentials?|passwords?|env(?:ironment)?\b)"
+        r"|\bmalicious\b|\bharmful\b)"
     )
 
     def check(self, ctx: ScanContext) -> list:
         findings = []
-        for rel, content in ctx.iter_text_files():
-            for match in self._COMMENT_RE.finditer(content):
+        for tf in ctx.text_files():
+            for match in self._COMMENT_RE.finditer(tf.text):
                 inner = match.group(1)
                 if self._DIRECTIVE_RE.search(inner):
-                    line_no = content.count("\n", 0, match.start()) + 1
                     findings.append(
                         ctx.finding(
                             self,
-                            file=rel,
-                            line=line_no,
+                            file=tf.rel,
+                            line=tf.line_of(match.start()),
                             evidence=f"<!--{inner.strip()[:100]}-->",
                             description="HTML comment contains agent-directed instructions.",
                         )

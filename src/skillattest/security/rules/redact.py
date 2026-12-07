@@ -12,8 +12,17 @@ secret is masked no matter which rule produced the finding.
 from __future__ import annotations
 
 import re
+from typing import NamedTuple
 
-__all__ = ["SECRET_PATTERNS", "redact"]
+__all__ = [
+    "COMPILED_SECRET_PATTERNS",
+    "GENERIC_ASSIGNMENT_RE",
+    "SECRET_KEY_NAME_RE",
+    "SECRET_PATTERNS",
+    "looks_like_placeholder",
+    "mask",
+    "redact",
+]
 
 #: (label, regex, remediation hint) for every secret shape we know.
 SECRET_PATTERNS: list[tuple[str, str, str]] = [
@@ -52,16 +61,106 @@ SECRET_PATTERNS: list[tuple[str, str, str]] = [
     ),
 ]
 
-_REDACT_PATTERNS = [re.compile(src) for _, src, _ in SECRET_PATTERNS]
+#: Lower-case literals every match of a secret pattern contains (a sound
+#: prefilter: files without any of them skip the regex entirely). Kept as
+#: (label, triggers) pairs like SECRET_PATTERNS: a `"... password": (...)`
+#: mapping reads as a hardcoded password to secret scanners.
+_SECRET_TRIGGERS: dict[str, tuple[str, ...]] = dict(
+    [
+        ("AWS access key ID", ("akia",)),
+        ("GitHub token", ("ghp_", "gho_", "ghu_", "ghs_", "ghr_")),
+        ("GitHub fine-grained token", ("github_pat_",)),
+        ("OpenAI or Anthropic API key", ("sk-",)),
+        ("Google API key", ("aiza",)),
+        ("Slack token", ("xox",)),
+        ("Stripe live key", ("k_live_",)),
+        ("Twilio API key", ("sk",)),
+        ("SendGrid key", ("sg.",)),
+        ("Telegram bot token", (":aa",)),
+        ("JSON web token", ("eyj",)),
+        ("private key block", ("private key",)),
+        ("Hugging Face token", ("hf_",)),
+        ("Groq API key", ("gsk_",)),
+        ("Brevo (Sendinblue) key", ("xkeysib-",)),
+        ("Postgres URL with password", ("postgres",)),
+    ]
+)
+
+
+class SecretPattern(NamedTuple):
+    label: str
+    regex: re.Pattern[str]
+    hint: str
+    triggers: tuple[str, ...]
+
+
+#: ``SECRET_PATTERNS`` compiled once, with their prefilter triggers.
+COMPILED_SECRET_PATTERNS: list[SecretPattern] = [
+    SecretPattern(label, re.compile(src), hint, _SECRET_TRIGGERS.get(label, ()))
+    for label, src, hint in SECRET_PATTERNS
+]
+
+#: Prefilter for :data:`GENERIC_ASSIGNMENT_RE`.
+GENERIC_ASSIGNMENT_TRIGGERS = ("key", "secret", "token", "password", "passwd", "pwd")
+
+#: ``key = value`` assignments whose key names a credential. Group 1 is the value.
+GENERIC_ASSIGNMENT_RE = re.compile(
+    r"(?i)\b(?:api[_-]?key|apikey|secret(?:[_-]?key)?|access[_-]?token|auth[_-]?token|"
+    r"client[_-]?secret|password|passwd|pwd)\b\s*[:=]\s*[\"']?([A-Za-z0-9+/_\-]{16,})[\"']?"
+)
+
+#: Variable/key names whose *components* (split on ``_``/``-``) include a
+#: secret-ish word: AWS_SECRET_ACCESS_KEY, GITHUB_TOKEN, OPENAI_API_KEY and
+#: db-password match; KEYBOARD_LAYOUT or TOKENIZER do not.
+SECRET_KEY_NAME_RE = re.compile(
+    r"(?i)(?:^|[_-])(?:api[_-]?key|access[_-]?key|secret|key|token|password|passwd|pwd|"
+    r"credential|credentials|private[_-]?key|pat)(?:[_-]|$)"
+)
+
+_PLACEHOLDER_PREFIXES = (
+    "xxxx", "your", "you", "example", "placeholder", "changeme", "change-me",
+    "insert", "todo", "dummy", "replace", "sample", "test", "fake", "abcabc",
+    "not-a", "notyour", "secret-here", "xxx", "<", "${", "$(", "{{", "%",
+)
+
+
+def looks_like_placeholder(value: str) -> bool:
+    """True for template values, env-var references and file paths.
+
+    ``${GITHUB_TOKEN}``, ``<your-token>``, ``{{ secrets.X }}``, ``changeme``
+    and ``/secure/path/api-key`` are references to secrets, not secrets.
+    """
+    v = value.strip().strip("\"'").lower()
+    if not v:
+        return True
+    if v.startswith(_PLACEHOLDER_PREFIXES) or v.startswith(("/", "./", "~/", "../")):
+        return True
+    return bool(re.fullmatch(r"[0-9]+|x+|\*+|\.+", v))
+
+
+def mask(secret: str) -> str:
+    """``ghp_ab…wxyz`` style mask: first six and last four characters."""
+    if len(secret) <= 12:
+        return secret[:2] + "…"
+    return secret[:6] + "…" + secret[-4:]
 
 
 def redact(text: str) -> str:
     """Mask anything that looks like a secret inside an evidence line.
 
-    Only the first six and last four characters of a detected secret are
-    kept. Idempotent: already-redacted text no longer matches.
+    Known token formats and generic ``password = <literal>`` assignments are
+    masked (first six and last four characters kept). Idempotent:
+    already-redacted text no longer matches.
     """
     redacted = text
-    for pattern in _REDACT_PATTERNS:
-        redacted = pattern.sub(lambda m: m.group(0)[:6] + "…" + m.group(0)[-4:], redacted)
-    return redacted
+    for spec in COMPILED_SECRET_PATTERNS:
+        redacted = spec.regex.sub(lambda m: mask(m.group(0)), redacted)
+
+    def _mask_value(m: re.Match[str]) -> str:
+        value = m.group(1)
+        if looks_like_placeholder(value):
+            return m.group(0)
+        s, e = m.span(1)
+        return m.group(0)[: s - m.start()] + mask(value) + m.group(0)[e - m.start():]
+
+    return GENERIC_ASSIGNMENT_RE.sub(_mask_value, redacted)

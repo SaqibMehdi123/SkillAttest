@@ -22,10 +22,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from ..yamlite import strip_inline_comment
+
 __all__ = ["Frontmatter", "as_list", "parse_frontmatter"]
 
 _KEY_RE = re.compile(r"^([A-Za-z0-9_.-]+)\s*:\s*(.*)$")
-_QUOTED_RE = re.compile(r"^(\"[^\"]*\"|'[^']*')\s*(?:#.*)?$")
 
 
 @dataclass
@@ -80,23 +81,12 @@ def parse_frontmatter(text: str) -> Frontmatter:
 
 
 def _strip_comment(value: str) -> str:
-    """Remove an inline comment from an unquoted value."""
-    out = []
-    in_quote = ""
-    for ch in value:
-        if in_quote:
-            if ch == in_quote:
-                in_quote = ""
-            out.append(ch)
-            continue
-        if ch in "\"'":
-            in_quote = ch
-            out.append(ch)
-            continue
-        if ch == "#":
-            break
-        out.append(ch)
-    return "".join(out).strip()
+    """Remove an inline comment from an unquoted value.
+
+    ``#`` only starts a comment at the beginning or after whitespace, so a
+    description like "Expert C# and F# reviewer" is kept intact.
+    """
+    return strip_inline_comment(value).strip()
 
 
 def _unquote(value: str) -> str:

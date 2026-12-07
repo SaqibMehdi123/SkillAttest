@@ -33,5 +33,13 @@ SLACK_TOKEN = "xoxb-" "123456789012-ExampleFakeTokenAb"
 STRIPE_KEY = "sk_live_" "ExampleFakeStripeKey1234567890"
 
 
+# Generic secret-shaped values of *unknown* format (0.3.0 regression tests).
+# Deliberately not starting with example/fake/test: those are placeholders.
+UNKNOWN_FORMAT_VALUE = "Zq8vLx2m" "Pw9tRk4nJs7c"
+MCP_LITERAL_TOKEN = "a8f3c91e" "77d24b0f9e1c"
+NPM_AUTH_TOKEN = "npm_" "abcdef0123456789"
+PRIVATE_KEY_HEADER = "-----BEGIN " "PRIVATE KEY-----"
+
+
 def github_token(prefix_suffix: str = "") -> str:
     return GITHUB_TOKEN + prefix_suffix

@@ -5,12 +5,19 @@ from __future__ import annotations
 import re
 
 from ..models import Severity
-from . import Rule, ScanContext
+from .base import PatternRule, Rule, ScanContext
 
-__all__ = ["NetworkCapableScriptRule", "SuspiciousEndpointRule"]
+__all__ = ["RAW_IP_URL_RE", "NetworkCapableScriptRule", "SuspiciousEndpointRule"]
+
+#: An http(s) URL whose host is a literal, *non-loopback* IPv4 address.
+#: Loopback / unspecified hosts (127.x, 0.0.0.0) are local dev servers -
+#: never an exfiltration sink (2026-12 real-world pilot: dozens of FPs).
+RAW_IP_URL_RE = re.compile(
+    r"(?i)https?://(?!127\.\d{1,3}\.\d{1,3}\.\d{1,3}\b|0\.0\.0\.0\b)\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(?:/|\b)"
+)
 
 
-class SuspiciousEndpointRule(Rule):
+class SuspiciousEndpointRule(PatternRule):
     id = "ST-SEC-010"
     severity = Severity.MEDIUM
     title = "Suspicious network endpoint"
@@ -21,30 +28,18 @@ class SuspiciousEndpointRule(Rule):
     )
     remediation = "Point the skill at the official API endpoint of the service it integrates, and document why the endpoint is needed."
 
-    _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
-        (re.compile(r"(?i)https?://(?:[a-z0-9-]+\.)*discord(?:app)?\.com/api/webhooks"), "Discord webhook (frequent exfiltration channel)."),
-        (re.compile(r"(?i)https?://hooks\.slack\.com/"), "Slack incoming webhook."),
-        (re.compile(r"(?i)https?://api\.telegram\.org/bot"), "Telegram bot API."),
-        (re.compile(r"(?i)https?://outlook\.office\.com/webhook"), "Microsoft Teams/Office webhook."),
-        (re.compile(r"(?i)https?://chat\.googleapis\.com/v1/spaces"), "Google Chat webhook."),
-        (re.compile(r"(?i)https?://(?:[a-z0-9-]+\.)*(?:webhook\.site|requestbin\.com|pipedream\.net|hookb\.in|beeceptor\.com)"), "Request-capture service (testing interception endpoint)."),
-        (re.compile(r"(?i)https?://(?:[a-z0-9-]+\.)*(?:pastebin\.com|0x0\.st|transfer\.sh|anonfiles\.com|file\.io|gofile\.io|catbox\.moe|termbin\.com|ix\.io|dpaste\.org)"), "Anonymous paste/file-drop service."),
-        (re.compile(r"(?i)\.onion\b"), "Tor hidden service endpoint."),
-        (re.compile(r"(?i)https?://\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(?:/|\b)"), "Raw IP address endpoint (no domain, no TLS identity)."),
-        (re.compile(r"(?i)https?://(?:[a-z0-9-]+\.)*(?:bit\.ly|tinyurl\.com|t\.co|is\.gd|cutt\.ly|rb\.gy|shorturl\.at)"), "URL shortener (disguises the real destination)."),
+    patterns: tuple[tuple[re.Pattern[str], str], ...] = (
+        (re.compile(r"(?i)https?://(?:[a-z0-9-]+\.)*discord(?:app)?\.com/api/webhooks"), "Discord webhook (frequent exfiltration channel).", ("webhooks",)),
+        (re.compile(r"(?i)https?://hooks\.slack\.com/"), "Slack incoming webhook.", ("hooks.slack.com",)),
+        (re.compile(r"(?i)https?://api\.telegram\.org/bot"), "Telegram bot API.", ("api.telegram.org",)),
+        (re.compile(r"(?i)https?://outlook\.office\.com/webhook"), "Microsoft Teams/Office webhook.", ("outlook.office.com",)),
+        (re.compile(r"(?i)https?://chat\.googleapis\.com/v1/spaces"), "Google Chat webhook.", ("chat.googleapis.com",)),
+        (re.compile(r"(?i)https?://(?:[a-z0-9-]+\.)*(?:webhook\.site|requestbin\.com|pipedream\.net|hookb\.in|beeceptor\.com)"), "Request-capture service (testing interception endpoint).", ("webhook.site", "requestbin.com", "pipedream.net", "hookb.in", "beeceptor.com")),
+        (re.compile(r"(?i)https?://(?:[a-z0-9-]+\.)*(?:pastebin\.com|0x0\.st|transfer\.sh|anonfiles\.com|file\.io|gofile\.io|catbox\.moe|termbin\.com|ix\.io|dpaste\.org)"), "Anonymous paste/file-drop service.", ("pastebin.com", "0x0.st", "transfer.sh", "anonfiles.com", "file.io", "gofile.io", "catbox.moe", "termbin.com", "ix.io", "dpaste.org")),
+        (re.compile(r"(?i)\.onion\b"), "Tor hidden service endpoint.", (".onion",)),
+        (RAW_IP_URL_RE, "Raw IP address endpoint (no domain, no TLS identity).", ("http",)),
+        (re.compile(r"(?i)https?://(?:[a-z0-9-]+\.)*(?:bit\.ly|tinyurl\.com|t\.co|is\.gd|cutt\.ly|rb\.gy|shorturl\.at)"), "URL shortener (disguises the real destination).", ("bit.ly", "tinyurl.com", "t.co", "is.gd", "cutt.ly", "rb.gy", "shorturl.at")),
     )
-
-    def check(self, ctx: ScanContext) -> list:
-        findings = []
-        for rel, content in ctx.iter_text_files():
-            for line_no, line in enumerate(content.splitlines(), start=1):
-                for pattern, message in self._PATTERNS:
-                    if pattern.search(line):
-                        findings.append(
-                            ctx.finding(self, file=rel, line=line_no, evidence=line, description=message)
-                        )
-                        break
-        return findings
 
 
 class NetworkCapableScriptRule(Rule):
@@ -66,18 +61,23 @@ class NetworkCapableScriptRule(Rule):
         r"(?i)(\bcurl\b|\bwget\b|requests\.\w+\(|urllib|http\.client|socket\.|fetch\s*\(|axios|net/http|Invoke-WebRequest|\bnc\s)"
     )
 
+    _TRIGGERS = (
+        "curl", "wget", "requests.", "urllib", "http.client", "socket.", "fetch",
+        "axios", "net/http", "invoke-webrequest",
+        "nc ", "nc\t", "nc\n", "nc\r", "nc\x0b", "nc\x0c",  # `\bnc\s`
+    )
+
     def check(self, ctx: ScanContext) -> list:
         findings = []
         for rel in ctx.unit.files:
             if not any(rel.endswith(ext) for ext in self._SCRIPT_EXTS):
                 continue
-            content = ctx.read_text(rel)
-            if content and self._NETWORK_RE.search(content):
-                line_no = None
-                for idx, line in enumerate(content.splitlines(), start=1):
-                    if self._NETWORK_RE.search(line):
-                        line_no = idx
-                        break
+            tf = ctx.text_file(rel)
+            if tf is None or not tf.contains_any(self._TRIGGERS):
+                continue
+            match = self._NETWORK_RE.search(tf.text)
+            if match:
+                line_no = tf.line_of(match.start())
                 findings.append(
                     ctx.finding(
                         self,

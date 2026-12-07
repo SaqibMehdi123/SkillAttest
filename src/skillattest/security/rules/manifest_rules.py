@@ -6,8 +6,9 @@ import re
 
 from ...formats.base import SKILL_NAME_RE
 from ...formats.frontmatter import as_list, parse_frontmatter
+from ...fsutil import is_within
 from ..models import Severity
-from . import ARCHIVE_EXTS, EXECUTABLE_EXTS, Rule, ScanContext
+from .base import ARCHIVE_EXTS, EXECUTABLE_EXTS, Rule, ScanContext, file_ext
 
 __all__ = [
     "BroadToolAccessRule",
@@ -144,7 +145,7 @@ class SymlinkEscapeRule(Rule):
                 target = (root / rel).resolve()
             except OSError:
                 continue
-            if not str(target).startswith(str(root)):
+            if not is_within(target, root):  # component-wise: /a/foo is not inside /a/fo
                 findings.append(
                     ctx.finding(
                         self,
@@ -169,10 +170,8 @@ class UnexpectedBinaryRule(Rule):
 
     def check(self, ctx: ScanContext) -> list:
         findings = []
-        import os
-
         for rel in ctx.unit.files:
-            _, ext = os.path.splitext(rel)
+            ext = file_ext(rel)
             low = rel.lower()
             if ext in EXECUTABLE_EXTS:
                 kind = "executable/library"

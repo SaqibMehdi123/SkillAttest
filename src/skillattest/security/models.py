@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, field
 from enum import IntEnum
+from pathlib import Path
 
 __all__ = ["Finding", "ScanReport", "Severity", "UnitScan"]
 
@@ -103,14 +105,32 @@ class ScanReport:
     scan_root: str = ""
 
     def scan_root_to_uri(self) -> str:
-        """The scan root as a file:// URI, or "" when unknown."""
+        """The scan root as a ``file:///.../`` base URI, or "" when unknown.
+
+        SARIF requires base URIs to end with ``/``; ``Path.as_uri`` also
+        yields a valid URI on Windows (``file:///C:/...``), which plain
+        string concatenation did not.
+        """
         if not self.scan_root:
             return ""
-        return "file://" + self.scan_root
+        try:
+            uri = Path(self.scan_root).resolve().as_uri()
+        except ValueError:
+            return ""
+        return uri if uri.endswith("/") else uri + "/"
 
     @property
     def findings(self) -> list[Finding]:
         return [f for unit in self.units for f in unit.findings]
+
+    def findings_for(self, unit_path: str | os.PathLike[str]) -> list[Finding]:
+        """Findings of the unit at ``unit_path``.
+
+        Keyed by path, never by name: two skills that share a ``name`` in
+        one collection must not inherit each other's findings.
+        """
+        key = str(unit_path)
+        return [f for unit in self.units if unit.unit_path == key for f in unit.findings]
 
     @property
     def counts(self) -> dict[str, int]:

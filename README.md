@@ -10,7 +10,7 @@ Scan, sandbox-test and cryptographically certify any agent skill — in CI, offl
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-source--available-007EC6)
 ![Rules](https://img.shields.io/badge/security%20rules-22-e0533d)
-![Tests](https://img.shields.io/badge/tests-611-brightgreen)
+![Tests](https://img.shields.io/badge/tests-638-brightgreen)
 ![Coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)
 
 A certified skill wears this badge:
@@ -44,7 +44,8 @@ SkillAttest fills that gap: **one tool, every major skill format, one signed ans
 
 - **22 security rules in 7 packs** — secrets, prompt injection, shell RCE/destruction/persistence, credential harvesting, obfuscation, suspicious endpoints, manifest hygiene, MCP configuration. Custom packs load from JSON/YAML.
 - **Sandboxed functional testing** — the skill's own `skillattest.yaml` suite runs inside Linux user/mount/PID/network namespaces: network egress blocked at the kernel level, environment allowlisted (parent API keys never pass through), `/proc` and `/dev/shm` hidden, `~/.skillattest` and other secret dirs masked, symlinks never followed out of the skill, background processes killed with the namespace, rlimits and wall-clock timeouts. When the kernel refuses namespaces, SkillAttest fails closed (exit 2) before any case runs; opt in explicitly with `--allow-unsafe-local` or use `--sandbox docker`.
-- **Ed25519-signed certificates** — grade, score, findings, content hash and expiry in a portable JSON envelope; the public key is embedded, so verification needs no key distribution. Hashes are clone-reproducible: a consumer's fresh `git clone` of the certified commit verifies.
+- **Signed certificates, with or without keys** — grade, score, findings, content hash and expiry in a portable JSON envelope. Sign **keyless** in CI (Sigstore: the certificate proves *which GitHub repository* produced it, recorded in a public transparency log — nothing to store or leak) or with your own Ed25519 key. Hashes are clone-reproducible: a consumer's fresh `git clone` of the certified commit verifies.
+- **Measured, not claimed** — a public benchmark of attacks and tricky legitimate skills, re-run on every build ([results](benchmarks/RESULTS.md)).
 - **Every skill format** — Agent Skills (`SKILL.md`), Vercel skills (byte-compatible `computedHash`), Claude plugins and marketplaces, MCP configs, generic packages.
 - **Offline-first** — with no `SKILLATTEST_LLM_API_KEY` set, SkillAttest never touches the network. The LLM judge is strictly opt-in and pluggable.
 - **CI-native** — stable exit codes, SARIF 2.1.0 for GitHub code scanning, a ready-made GitHub Action, zero heavy dependencies (one: `cryptography`).
@@ -215,6 +216,18 @@ A second pilot measured **precision on first-party skills** — 458 units from `
 
 Full methodology and analysis: [docs/REALWORLD_PILOT.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/REALWORLD_PILOT.md).
 
+## Benchmark
+
+A public, reproducible benchmark ([benchmarks/](benchmarks/)) measures how well a scanner separates attacks from legitimate skills — including known-hard evasions SkillAttest still misses, published on purpose:
+
+| | Result |
+| --- | --- |
+| Attacks blocked (36 techniques) | **81%** (29/36); 86% at least flagged for review |
+| Tricky legitimate skills wrongly blocked | **8%** (2/24) |
+| First-party skills wrongly blocked (458 units, pinned repos) | **2.8%** (13/458) |
+
+Every CI build re-runs it and fails on any regression. Any other scanner can be measured the same way: `python -m benchmarks.run --tool "name=command {path}"`. Full table and remaining gaps: [benchmarks/RESULTS.md](benchmarks/RESULTS.md).
+
 ## GitHub Action
 
 ```yaml
@@ -224,16 +237,15 @@ jobs:
     permissions:
       contents: read
       security-events: write   # for SARIF upload to code scanning
+      id-token: write          # keyless signing: no keys or secrets to manage
     steps:
       - uses: actions/checkout@v7
       - uses: SaqibMehdi123/SkillAttest@v0.4.0
         with:
           path: skills/my-skill
-        env:
-          # Optional: base64 of your Ed25519 private key (from repo secrets).
-          # Omit it for an unsigned certificate.
-          SKILLATTEST_SIGNING_KEY: ${{ secrets.SKILLATTEST_SIGNING_KEY }}
 ```
+
+With `id-token: write` the certificate is signed by your repository's own workflow identity through [Sigstore](https://www.sigstore.dev/) and logged in its public transparency log — consumers check it with `skillattest verify <skill> --github-repo OWNER/REPO`. Prefer a long-lived key? Set `SKILLATTEST_SIGNING_KEY` (base64 of your Ed25519 key) instead.
 
 The action outputs `grade`, `score`, `passed`, artifact paths (written to `$RUNNER_TEMP`, outside your checkout, so they never alter the certified content), uploads the certificate/badge/report and posts SARIF findings to code scanning. All inputs and outputs: [action.yml](action.yml). This repo's own CI runs the test suite **and** uses the action to self-certify its example skill on every push. A ready-to-copy workflow lives in [examples/workflows/skillattest.yml](examples/workflows/skillattest.yml).
 
@@ -303,7 +315,7 @@ The CLI is free to use, including in CI. See [LICENSE](LICENSE) for redistributi
 git clone https://github.com/SaqibMehdi123/SkillAttest.git
 cd SkillAttest
 pip install -e .[dev]
-python -m pytest tests/            # 611 tests, no network required (sandbox tests run on Linux)
+python -m pytest tests/            # 638 tests, no network required (sandbox tests run on Linux)
 ruff check src/ tests/             # lint is a CI gate
 python -m coverage run -m pytest tests/ && python -m coverage report
 ```

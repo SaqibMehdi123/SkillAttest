@@ -6,10 +6,23 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [0.4.0] — 2026-12-07
 
-Ease-of-use release: one command for the common question, fewer flags,
-plain-language output. Nothing existing was removed.
+Ease-of-use and trust release: one command for the common question,
+keyless signing, and a public benchmark. Nothing existing was removed.
 
 ### Added
+
+- **Keyless signing (Sigstore).** `skillattest certify --keyless` signs with
+  the CI run's own identity - no private key to create, store or leak. The
+  GitHub Action does it automatically when the job has `id-token: write`.
+  `skillattest verify <skill> --github-repo OWNER/REPO` proves which
+  repository's workflow issued the certificate (`--identity` for others).
+  Optional extra: `pip install "skillattest[keyless]"` (Python 3.11+).
+- **Public benchmark** (`benchmarks/`): 36 attack techniques and 24 tricky
+  legitimate skills (including known-hard cases published on purpose), plus
+  an optional run over 458 first-party skills at pinned commits. Results in
+  `benchmarks/RESULTS.md`: 81% of attacks blocked, 86% flagged, 8% of tricky
+  benign skills and 2.8% of first-party skills wrongly blocked. Any other
+  scanner can be measured with `--tool`; CI fails on any regression.
 
 - **`skillattest check [PATH]`** — the one-command answer to "is this skill
   safe to use?". Scans, runs the skill's tests when this machine can isolate
@@ -24,6 +37,14 @@ plain-language output. Nothing existing was removed.
 - `skillattest` with no arguments prints a five-line quick start.
 - `docs/GETTING_STARTED.md`: plain-language guide for skill authors, CI
   setup and companies vetting third-party skills.
+
+### Fixed
+
+- **Download-then-run detection never fired** (`curl -o x … && sh x`): the
+  pattern put `` before `-o` and `./`, which can never match. Found by the
+  new benchmark; fixed with regression tests. A checksum/signature check
+  between download and execution reports MEDIUM instead (rules `2026.12.3`).
+  The first-party false-block count is unchanged (13/458).
 
 ### Changed
 

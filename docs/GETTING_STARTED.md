@@ -73,6 +73,7 @@ jobs:
     permissions:
       contents: read
       security-events: write   # shows problems in the Security tab
+      id-token: write          # signs the certificate - no keys or secrets needed
     steps:
       - uses: actions/checkout@v7
       - uses: SaqibMehdi123/SkillAttest@v0.4.0
@@ -83,20 +84,24 @@ jobs:
 That's all. Every push and pull request is checked, problems appear as
 annotations on the code, and the build fails if a serious problem is found.
 
-**Optional — signed certificates from CI:**
+**Your certificate is signed automatically.** The `id-token: write` line lets
+GitHub vouch that *your repository's workflow* produced the certificate
+(this is "keyless signing" with Sigstore — there is no private key to create,
+store or leak). Anyone can check it:
 
-1. On your computer: `skillattest keygen`
-2. Turn the key into text: `base64 -w0 ~/.skillattest/skillattest.key`
-   (on macOS: `base64 -i ~/.skillattest/skillattest.key`; on Windows PowerShell:
-   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\.skillattest\skillattest.key"))`)
-3. In GitHub: *Settings → Secrets and variables → Actions → New repository
-   secret*, name it `SKILLATTEST_SIGNING_KEY`, paste the text.
-4. Add these two lines under the `with:` block of the step above:
+```bash
+skillattest verify path/to/skill --github-repo your-name/your-repo
+```
 
-   ```yaml
-        env:
-          SKILLATTEST_SIGNING_KEY: ${{ secrets.SKILLATTEST_SIGNING_KEY }}
-   ```
+It fails if the certificate was made by any other repository, or if the
+skill changed afterwards. (To verify keyless certificates, install the extra
+once: `pip install "skillattest[keyless]"`.)
+
+**Prefer your own key?** Run `skillattest keygen`, store the base64 of
+`~/.skillattest/skillattest.key` as a repository secret named
+`SKILLATTEST_SIGNING_KEY`, and pass it to the step with
+`env: SKILLATTEST_SIGNING_KEY: ${{ secrets.SKILLATTEST_SIGNING_KEY }}`.
+A key takes priority over keyless signing.
 
 More options (stricter policy, test timeouts, Docker isolation) are listed in
 [action.yml](../action.yml).
@@ -119,10 +124,13 @@ skillattest verify path/to/downloaded-skill
 ```
 
 A certificate proves *who* checked the skill and that the files are unchanged
-since. To only accept certificates from people you trust, ask them for their
-public key (`skillattest.pub`) and verify with it:
+since. Only accept certificates from sources you trust:
 
 ```bash
+# signed in CI by a GitHub repository you trust (keyless):
+skillattest verify path/to/downloaded-skill --github-repo trusted-org/skills
+
+# signed with a key whose public half you were given:
 skillattest verify path/to/downloaded-skill --pubkey trusted-team.pub
 ```
 

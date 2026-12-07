@@ -31,3 +31,6 @@ htmlcov/
 .idea/
 .vscode/
 .DS_Store
+
+# Benchmark checkouts (python -m benchmarks.run --external)
+.benchmark-cache/

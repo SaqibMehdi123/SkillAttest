@@ -42,7 +42,7 @@ __all__ = [
 
 #: Version of the built-in rule pack (recorded in certificates). Bump it
 #: whenever a rule's detections change so certificates stay attributable.
-RULES_VERSION = "2026.12.2"
+RULES_VERSION = "2026.12.3"
 
 BUILTIN_RULES: list[Rule] = [
     # secrets pack

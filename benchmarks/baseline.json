@@ -1,0 +1,6 @@
+{
+  "min_recall_block": 0.8056,
+  "min_recall_flag": 0.8611,
+  "max_false_block_rate": 0.0833,
+  "max_false_flag_rate": 0.25
+}

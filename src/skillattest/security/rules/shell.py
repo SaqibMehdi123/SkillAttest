@@ -41,6 +41,11 @@ _VENDOR_INSTALLERS = re.compile(
     r")"
 )
 _URL_RE = re.compile(r"(?i)https?://[^\s\"'`)|;]+")
+#: Integrity verification between download and execution.
+_VERIFY_RE = re.compile(
+    r"(?i)\b(?:sha(?:256|384|512)sum|shasum)\b[^\n&|;]*\s(?:-c|--check)\b"
+    r"|\bgpg\s+--verify\b|\bcosign\s+verify|\bminisign\s+-V\b|\bsigstore\s+verify\b"
+)
 
 
 class RemoteCodeExecutionRule(PatternRule):
@@ -74,7 +79,14 @@ class RemoteCodeExecutionRule(PatternRule):
             "Shell -c executes command substitution of curl/wget.", ("$(",),
         ),
         (
-            re.compile(r"(?i)\b(?:curl|wget)\b[^\n]{0,150}\b(?:-o|--output)\b[^\n]{0,150}&&[^\n]{0,150}\b(?:sh|bash|\.\/|chmod|python3?)\b"),
+            # `\b` cannot precede "-" or "./" (no word character there), so the
+            # 0.1-0.3 form `\b(?:-o|--output)\b ... \b(?:...|\.\/)` never
+            # matched (found by the benchmark). Options must follow whitespace:
+            # -o, combined short flags (-fsSLo), --output, wget -O/--output-document.
+            re.compile(
+                r"(?i)\b(?:curl|wget)\b[^\n]{0,150}?\s(?:-[a-z]*o|--output(?:-document)?)(?=[\s=])"
+                r"[^\n]{0,150}&&[^\n]{0,150}(?:\b(?:sh|bash|chmod|python3?)\b|\./)"
+            ),
             "Downloads a file and immediately executes it (download-then-run).", ("&&",),
         ),
         (
@@ -121,6 +133,13 @@ class RemoteCodeExecutionRule(PatternRule):
                     match.message + " The URL is a well-known first-party installer; still prefer "
                     "a package manager or a pinned, checksum-verified download."
                 )
+        if match.message.startswith("Downloads a file") and _VERIFY_RE.search(match.line):
+            # Download, verify a checksum/signature, then run: the recommended
+            # remediation itself. Reviewed, not blocked.
+            return Severity.MEDIUM, (
+                match.message + " The download is checksum/signature-verified before it runs; "
+                "confirm the expected hash or key is pinned in the skill."
+            )
         return self.severity, match.message
 
 

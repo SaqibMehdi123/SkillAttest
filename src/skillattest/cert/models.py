@@ -33,6 +33,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from ..errors import SkillAttestError
+from ..formats.base import discover_skills
 from ..security.models import ScanReport, Severity
 from ..testing.hash import canonical_tree_hash, vercel_computed_hash
 from ..testing.runner import RunSummary
@@ -177,7 +179,7 @@ def build_payload(
 
     skills = []
     for unit in units:
-        unit_findings = [f for u in report.units if u.unit_name == unit.name for f in u.findings]
+        unit_findings = report.findings_for(unit.path)
         counts = {s.name.lower(): 0 for s in Severity}
         for f in unit_findings:
             counts[f.severity.label] += 1
@@ -223,7 +225,10 @@ def build_payload(
     failed_cases = sum(s.failed for s in summaries.values())
     errored_cases = sum(s.errored for s in summaries.values())
     suites = sum(1 for s in summaries.values() if s.total > 0)
-    pass_rate = (passed_cases / total_cases) if total_cases else 0.0
+    # Skipped (judge-only, no LLM) cases did not run: like the per-unit
+    # grade, the pass rate counts only cases that produced a verdict.
+    judged_cases = sum(s.judged for s in summaries.values())
+    pass_rate = (passed_cases / judged_cases) if judged_cases else 0.0
 
     evaluation = {
         "mode": "deterministic+llm-judge" if judge_used else "deterministic",
@@ -299,11 +304,9 @@ def verify_certificate(
             result.errors.append(f"malformed expires_at {expires_at!r}")
 
     if skill_path is not None:
-        from ..formats.base import discover_skills
-
         try:
             units = discover_skills(skill_path)
-        except Exception as exc:
+        except (SkillAttestError, OSError) as exc:
             warnings.append(f"cannot re-discover skills at {skill_path}: {exc}")
             return result, warnings
 
@@ -348,7 +351,12 @@ def verify_certificate(
             matched_any = True
             actual = canonical_tree_hash(unit.path)
             expected = str(skill.get("content_hash", ""))
-            if expected and actual != expected:
+            if not expected:
+                result.valid = False
+                result.errors.append(
+                    f"certificate carries no content hash for {name!r}: its content cannot be verified"
+                )
+            elif actual != expected:
                 result.valid = False
                 result.errors.append(
                     f"content hash mismatch for {name!r}: the certificate was issued "

@@ -70,6 +70,26 @@ def judge_config_from_env(env: dict[str, str] | None = None) -> JudgeConfig:
     return JudgeConfig(base_url=base_url, api_key=api_key, model=model, timeout=timeout)
 
 
+_TRUE = frozenset({"1", "true", "yes", "on"})
+_FALSE = frozenset({"", "0", "false", "no", "off"})
+
+
+def env_flag(name: str, env: dict[str, str] | None = None) -> bool:
+    """Parse a boolean environment variable strictly.
+
+    ``SKILLATTEST_ALLOW_UNSAFE=0`` must mean *off*: a plain ``bool(value)``
+    check (0.2.x) turned every non-empty value - "0" and "false" included -
+    into an opt-in to reduced sandbox isolation.
+    """
+    env = os.environ if env is None else env
+    value = env.get(name, "").strip().lower()
+    if value in _TRUE:
+        return True
+    if value in _FALSE:
+        return False
+    raise ConfigError(f"{name} must be one of 1/0, true/false, yes/no, on/off; got {value!r}")
+
+
 def default_key_paths() -> tuple[str, str]:
     """Default key locations: ``$HOME/.skillattest/skillattest.{key,pub}``."""
     home = os.path.expanduser("~")

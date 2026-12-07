@@ -6,6 +6,8 @@ import json
 import re
 import xml.etree.ElementTree as ET
 
+import pytest
+
 from skillattest.cert.badge import render_badge, render_badge_from_certificate
 from skillattest.cert.signer import VerifyResult
 from skillattest.formats.base import discover_skills
@@ -188,6 +190,7 @@ class TestConsoleOutput:
         assert "RESULT: PASS" in out
         assert "no findings" in out
 
+    @pytest.mark.sandbox
     def test_test_summary_renders(self, valid_skill, capsys):
         from skillattest.testing.runner import run_suite
         from skillattest.testing.suite import load_suite

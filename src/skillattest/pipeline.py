@@ -1,28 +1,42 @@
-"""The certification pipeline: discover -> scan -> test -> grade -> sign -> badge."""
+"""The certification pipeline: discover -> scan -> test -> grade -> sign -> artifacts.
+
+:func:`certify` is the orchestration behind ``skillattest certify`` and the
+GitHub Action. Each stage is a small function so library users can reuse
+them; the CI exit-code contract is expressed by :attr:`CertifyOutcome.passed`.
+"""
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import __version__
 from .cert.badge import render_badge_from_certificate
 from .cert.models import UnitGrade, build_payload, compute_unit_grade, overall_grade
-from .cert.signer import key_fingerprint, load_private_key, sign_payload
+from .cert.signer import key_fingerprint, load_private_key, sign_payload, unsigned_envelope
 from .config import default_key_paths
-from .errors import SigningError
+from .errors import ConfigError, SigningError
 from .formats.base import SkillUnit, discover_skills
+from .fsutil import ARTIFACT_DIRNAME, is_within
 from .report.markdown import render_markdown_report
-from .report.sarif import scan_to_sarif
-from .security import RULES_VERSION, apply_suppressions, load_custom_rules, scan_units
+from .report.sarif import default_sarif_root, scan_to_sarif
+from .security import RULES_VERSION, apply_suppressions, resolve_rules, scan_units
 from .security.models import ScanReport, Severity
-from .security.scanner import builtin_rules
 from .testing.hash import canonical_tree_hash
 from .testing.runner import RunSummary, run_suite
-from .testing.sandbox import SandboxPolicy
+from .testing.sandbox import SandboxPolicy, preflight
 from .testing.suite import find_suite, is_placeholder_suite, load_suite
 
-__all__ = ["BADGE_FILE", "CERT_FILE", "REPORT_FILE", "SARIF_FILE", "CertifyOutcome", "certify"]
+__all__ = [
+    "BADGE_FILE",
+    "CERT_FILE",
+    "REPORT_FILE",
+    "SARIF_FILE",
+    "CertifyOutcome",
+    "certify",
+    "run_unit_suites",
+]
 
 CERT_FILE = "skillattest.cert.json"
 BADGE_FILE = "skillattest-badge.svg"
@@ -56,31 +70,70 @@ class CertifyOutcome:
         )
 
 
-def _resolve_rules(custom_rules_dir, suppress):
-    rules = builtin_rules()
-    if custom_rules_dir:
-        rules.extend(load_custom_rules(custom_rules_dir))
-    return rules
+# --- stages ----------------------------------------------------------------------
 
 
-def _run_tests(units, judge, base_policy: SandboxPolicy, warnings) -> list[RunSummary]:
-    """Run every discovered suite; results are keyed by unit *path* (not
-    name) so two skills that share a name cannot inherit each other's
-    results. Malformed suites raise (operational error, exit 2)."""
-    summaries: list[RunSummary] = []
+def _load_signing_key(key_path: str | None, unsigned: bool):
+    """Load the signing key up front (fail fast, before any test runs)."""
+    if unsigned:
+        return None
+    resolved = Path(key_path) if key_path else Path(default_key_paths()[0])
+    if not resolved.is_file():
+        raise SigningError(
+            f"no signing key at {resolved}. Run 'skillattest keygen' first, pass "
+            "--key <path>, or use --unsigned for an unsigned certificate."
+        )
+    return load_private_key(resolved)
+
+
+def run_unit_suites(
+    units: list[SkillUnit],
+    *,
+    judge=None,
+    base_policy: SandboxPolicy,
+    warnings: list[str] | None = None,
+    skip_placeholders: bool = True,
+) -> list[RunSummary]:
+    """Run every unit's functional suite.
+
+    Malformed suites raise :class:`~skillattest.errors.SuiteError` and an
+    unusable sandbox raises :class:`~skillattest.errors.SandboxError` *before*
+    the first case runs (both operational errors, exit 2). Untouched
+    ``skillattest init`` placeholders earn no credit and are skipped.
+    """
+    planned = []
     for unit in units:
         suite_path = find_suite(unit.path)
         if suite_path is None:
             continue
-        if is_placeholder_suite(suite_path):
-            warnings.append(
-                f"{unit.name}: suite {suite_path.name} is an untouched 'skillattest init' "
-                "placeholder - it earns no grading credit; replace it with real checks"
-            )
+        if skip_placeholders and is_placeholder_suite(suite_path):
+            if warnings is not None:
+                warnings.append(
+                    f"{unit.name}: suite {suite_path.name} is an untouched 'skillattest init' "
+                    "placeholder - it earns no grading credit; replace it with real checks"
+                )
             continue
-        suite = load_suite(suite_path)  # SuiteError propagates (exit 2)
-        summaries.append(run_suite(suite, unit, judge=judge, base_policy=base_policy))
-    return summaries
+        planned.append((unit, load_suite(suite_path)))  # validate every suite first
+    if planned:
+        preflight(base_policy)
+    return [run_suite(suite, unit, judge=judge, base_policy=base_policy) for unit, suite in planned]
+
+
+def _grade(units: list[SkillUnit], report: ScanReport, by_path: dict[str, RunSummary]) -> UnitGrade:
+    """Grade every unit (keyed by path, never by name) and combine them."""
+    return overall_grade(
+        [compute_unit_grade(report.findings_for(u.path), by_path.get(str(u.path))) for u in units]
+    )
+
+
+def _collection_hash(target: Path) -> str | None:
+    """Hash of the whole target directory (only ``.skillattest`` and git
+    metadata excluded) so ``verify`` detects ANY file added after
+    certification, inside or outside skill units."""
+    try:
+        return canonical_tree_hash(target) if target.is_dir() else None
+    except (OSError, ValueError):
+        return None
 
 
 def _evaluation_policy(base_policy: SandboxPolicy, summaries: list[RunSummary]) -> dict:
@@ -94,6 +147,55 @@ def _evaluation_policy(base_policy: SandboxPolicy, summaries: list[RunSummary]) 
         "filesystem_enforcement": sorted(filesystem) or ["not-run"],
         "unsafe_local_allowed": bool(base_policy.allow_unsafe),
     }
+
+
+def _artifact_dir(target: Path, out_dir: str | None, warnings: list[str]) -> Path:
+    """Where artifacts go. A file target (an MCP config) gets them next to
+    the file. An ``--out`` inside the certified directory would change the
+    collection hash after the fact, unless it is a ``.skillattest`` folder."""
+    if not out_dir:
+        return (target.parent if target.is_file() else target) / ARTIFACT_DIRNAME
+    base = Path(out_dir)
+    if target.is_dir():
+        resolved_out, resolved_target = base.resolve(), target.resolve()
+        inside = is_within(resolved_out, resolved_target)
+        excluded = ARTIFACT_DIRNAME in resolved_out.relative_to(resolved_target).parts if inside else False
+        if inside and not excluded:
+            warnings.append(
+                f"output directory {base} is inside the certified target; files written there "
+                "will make 'skillattest verify' report a collection hash mismatch. Use a directory "
+                f"outside the target or one named {ARTIFACT_DIRNAME}."
+            )
+    return base
+
+
+def _write_artifacts(base: Path, outcome: CertifyOutcome, *, sarif_root: Path, write_sarif: bool) -> None:
+    base.mkdir(parents=True, exist_ok=True)
+    outcome.cert_path = base / CERT_FILE
+    outcome.cert_path.write_text(json.dumps(outcome.envelope, indent=2) + "\n", encoding="utf-8")
+    outcome.badge_path = base / BADGE_FILE
+    outcome.badge_path.write_text(render_badge_from_certificate(outcome.envelope), encoding="utf-8")
+    outcome.markdown_path = base / REPORT_FILE
+    outcome.markdown_path.write_text(
+        render_markdown_report(
+            report=outcome.report,
+            summaries=outcome.summaries,
+            grade=outcome.grade.grade,
+            score=outcome.grade.score,
+            cert_file=CERT_FILE,
+            badge_file=BADGE_FILE,
+            signed=outcome.signed,
+            payload=outcome.payload,
+        ),
+        encoding="utf-8",
+    )
+    if write_sarif:
+        outcome.sarif_path = base / SARIF_FILE
+        sarif = scan_to_sarif(outcome.report, __version__, scan_root=sarif_root)
+        outcome.sarif_path.write_text(json.dumps(sarif, indent=2) + "\n", encoding="utf-8")
+
+
+# --- orchestration ---------------------------------------------------------------
 
 
 def certify(
@@ -116,51 +218,23 @@ def certify(
     Never raises for skill-level problems (findings, failing tests) - those are
     expressed through :attr:`CertifyOutcome.passed` and the grade. Raises
     :class:`~skillattest.errors.SkillAttestError` only for operational problems
-    (unreadable paths, missing keys, malformed suites).
+    (unreadable paths, missing keys, malformed suites, unusable sandbox).
     """
+    if validity_days <= 0:
+        raise ConfigError(f"validity_days must be positive, got {validity_days}")
     suppress = list(suppress or [])
     base_policy = base_policy or SandboxPolicy()
     target = Path(path)
-    units = discover_skills(path)
-    rules = _resolve_rules(custom_rules_dir, suppress)
-    report = scan_units(units, rules, fail_on=fail_on)
+    warnings: list[str] = []
+
+    private_key = _load_signing_key(key_path, unsigned)
+    units = discover_skills(target)
+    report = scan_units(units, resolve_rules(custom_rules_dir), fail_on=fail_on)
     apply_suppressions(report, suppress)
 
-    warnings: list[str] = []
-    summaries = _run_tests(units, judge, base_policy, warnings)
-    by_path = {str(s.skill_dir): s for s in summaries}
-
-    unit_grades = []
-    for unit in units:
-        unit_findings = [f for u in report.units if u.unit_name == unit.name for f in u.findings]
-        unit_grades.append(compute_unit_grade(unit_findings, by_path.get(str(unit.path))))
-    grade = overall_grade(unit_grades)
-
-    judge_used = any(s.judge_used for s in summaries)
-    llm_model = judge.config.model if judge is not None else None
-
-    private_key = None
-    fingerprint = None
-    if not unsigned:
-        priv_default, _ = default_key_paths()
-        resolved = Path(key_path) if key_path else Path(priv_default)
-        if not resolved.is_file():
-            raise SigningError(
-                f"no signing key at {resolved}. Run 'skillattest keygen' first, pass "
-                "--key <path>, or use --unsigned for an unsigned certificate."
-            )
-        private_key = load_private_key(resolved)
-        fingerprint = key_fingerprint(private_key.public_key())
-
-    # Collection-level hash: covers every file of the target (only the
-    # .skillattest artifact directory is excluded) so verify can detect
-    # ANY file added after certification, inside or outside skill units.
-    collection_hash = None
-    try:
-        if target.is_dir():
-            collection_hash = canonical_tree_hash(target)
-    except (OSError, ValueError):
-        collection_hash = None
+    summaries = run_unit_suites(units, judge=judge, base_policy=base_policy, warnings=warnings)
+    by_path = {s.skill_dir: s for s in summaries}
+    grade = _grade(units, report, by_path)
 
     payload = build_payload(
         units=units,
@@ -168,81 +242,36 @@ def certify(
         summaries=by_path,
         grade=grade,
         issuer_name=issuer_name,
-        key_fingerprint=fingerprint,
+        key_fingerprint=key_fingerprint(private_key.public_key()) if private_key else None,
         tool_version=__version__,
         rules_version=RULES_VERSION,
         validity_days=validity_days,
-        judge_used=judge_used,
-        llm_model=llm_model,
+        judge_used=any(s.judge_used for s in summaries),
+        llm_model=judge.config.model if judge is not None else None,
         suppressed_rules=suppress,
         target_root=target,
         evaluation_policy=_evaluation_policy(base_policy, summaries),
-        collection_hash=collection_hash,
+        collection_hash=_collection_hash(target),
     )
-
     if private_key is not None:
         envelope = sign_payload(payload, private_key, issuer_name=issuer_name, tool_version=__version__)
-        signed = True
     else:
-        envelope = {
-            "payload": payload,
-            "signature": None,
-            "algorithm": "Ed25519",
-            "public_key": None,
-            "public_key_fingerprint": None,
-            "issuer_name": issuer_name,
-            "tool_version": __version__,
-        }
-        signed = False
+        envelope = unsigned_envelope(payload, issuer_name=issuer_name, tool_version=__version__)
 
-    # Write artifacts. A file target (e.g. an MCP config) gets its
-    # artifacts next to the file, not inside it.
-    if out_dir:
-        base = Path(out_dir)
-    elif target.is_file():
-        base = target.parent / ".skillattest"
-    else:
-        base = target / ".skillattest"
-    base.mkdir(parents=True, exist_ok=True)
-    import json
-
-    cert_path = base / CERT_FILE
-    cert_path.write_text(json.dumps(envelope, indent=2) + "\n", encoding="utf-8")
-    badge_path = base / BADGE_FILE
-    badge_path.write_text(render_badge_from_certificate(envelope), encoding="utf-8")
-    markdown_path = base / REPORT_FILE
-    markdown_path.write_text(
-        render_markdown_report(
-            report=report,
-            summaries=summaries,
-            grade=grade.grade,
-            score=grade.score,
-            cert_file=CERT_FILE,
-            badge_file=BADGE_FILE,
-            signed=signed,
-            payload=payload,
-        ),
-        encoding="utf-8",
-    )
-    sarif_path = None
-    if write_sarif:
-        sarif_path = base / SARIF_FILE
-        sarif_path.write_text(
-            json.dumps(scan_to_sarif(report, __version__, scan_root=target), indent=2) + "\n",
-            encoding="utf-8",
-        )
-
-    return CertifyOutcome(
+    outcome = CertifyOutcome(
         units=units,
         report=report,
         summaries=summaries,
         grade=grade,
         payload=payload,
         envelope=envelope,
-        signed=signed,
-        cert_path=cert_path,
-        badge_path=badge_path,
-        markdown_path=markdown_path,
-        sarif_path=sarif_path,
+        signed=private_key is not None,
         warnings=warnings,
     )
+    _write_artifacts(
+        _artifact_dir(target, out_dir, warnings),
+        outcome,
+        sarif_root=default_sarif_root(target),
+        write_sarif=write_sarif,
+    )
+    return outcome

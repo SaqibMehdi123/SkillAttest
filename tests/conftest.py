@@ -15,9 +15,11 @@ run on GitHub-hosted ubuntu-latest runners.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -127,6 +129,23 @@ def pytest_collection_modifyitems(config, items):
                 symlinks_ok = _symlinks_supported()
             if not symlinks_ok:
                 item.add_marker(skip_symlinks)
+
+
+@contextlib.contextmanager
+def certificates_issued_days_ago(days: int):
+    """Certificates built inside this block are dated ``days`` in the past.
+
+    The honest way to fabricate an old (e.g. expired) certificate: move the
+    issuing clock back. A negative ``--validity-days`` is rejected by design
+    (a certificate expired at issuance is always an operator mistake). The
+    patch is scoped to the block, so ``verify`` afterwards sees the real time.
+    """
+    import skillattest.cert.models as models
+
+    past = datetime.now(timezone.utc) - timedelta(days=days)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(models, "_now", lambda: past)
+        yield
 
 
 @pytest.fixture(autouse=True)

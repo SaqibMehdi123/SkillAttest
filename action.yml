@@ -26,9 +26,9 @@ inputs:
     required: false
     default: 'block'
   sandbox:
-    description: 'Sandbox mode (local|docker - docker adds hard isolation, requires the docker CLI)'
+    description: 'How tests are isolated (auto|local|docker). auto = Linux namespaces when the runner allows them, otherwise Docker'
     required: false
-    default: 'local'
+    default: 'auto'
   docker-image:
     description: 'Image for docker sandbox mode'
     required: false

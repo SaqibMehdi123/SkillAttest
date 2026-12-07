@@ -35,6 +35,7 @@ __all__ = [
     "SARIF_FILE",
     "CertifyOutcome",
     "certify",
+    "grade_units",
     "run_unit_suites",
 ]
 
@@ -119,7 +120,7 @@ def run_unit_suites(
     return [run_suite(suite, unit, judge=judge, base_policy=base_policy) for unit, suite in planned]
 
 
-def _grade(units: list[SkillUnit], report: ScanReport, by_path: dict[str, RunSummary]) -> UnitGrade:
+def grade_units(units: list[SkillUnit], report: ScanReport, by_path: dict[str, RunSummary]) -> UnitGrade:
     """Grade every unit (keyed by path, never by name) and combine them."""
     return overall_grade(
         [compute_unit_grade(report.findings_for(u.path), by_path.get(str(u.path))) for u in units]
@@ -234,7 +235,7 @@ def certify(
 
     summaries = run_unit_suites(units, judge=judge, base_policy=base_policy, warnings=warnings)
     by_path = {s.skill_dir: s for s in summaries}
-    grade = _grade(units, report, by_path)
+    grade = grade_units(units, report, by_path)
 
     payload = build_payload(
         units=units,

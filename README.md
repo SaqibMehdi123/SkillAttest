@@ -10,7 +10,7 @@ Scan, sandbox-test and cryptographically certify any agent skill — in CI, offl
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-source--available-007EC6)
 ![Rules](https://img.shields.io/badge/security%20rules-22-e0533d)
-![Tests](https://img.shields.io/badge/tests-597-brightgreen)
+![Tests](https://img.shields.io/badge/tests-611-brightgreen)
 ![Coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)
 
 A certified skill wears this badge:
@@ -51,15 +51,44 @@ SkillAttest fills that gap: **one tool, every major skill format, one signed ans
 
 ## Quickstart
 
+**1. Install**
+
 ```bash
 pip install skillattest
-
-skillattest keygen                                   # one-time Ed25519 keypair
-skillattest certify path/to/skill --issuer-name "Your Name"
-skillattest verify path/to/skill/.skillattest/skillattest.cert.json path/to/skill
 ```
 
-Artifacts land in `<skill>/.skillattest/`: `skillattest.cert.json`, `skillattest-badge.svg`, `report.md`, `scan.sarif` — commit them next to the skill.
+**2. Check a skill** — one command, no setup, a plain answer:
+
+```bash
+skillattest check path/to/skill
+```
+
+```text
+SkillAttest check: text-reverser
+
+  Result:    PASS - safe and proven to work (grade A)
+  Security:  0 serious, 0 to review, 0 minor notes
+  Tests:     5 of 5 passed
+
+  Next step: Publish a signed certificate: skillattest certify path/to/skill
+```
+
+When something is wrong, `check` lists the problems with a "How to fix" line for each.
+
+**3. Publish a certificate** (optional — when you want others to trust your skill):
+
+```bash
+skillattest keygen                    # once: creates your signing key
+skillattest certify path/to/skill     # writes a signed certificate + badge
+```
+
+**Anyone can then verify it:**
+
+```bash
+skillattest verify path/to/skill
+```
+
+New here? [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) walks through everything in plain words — for skill authors, for teams adding it to CI, and for companies checking third-party skills.
 
 ## How it works
 
@@ -70,10 +99,11 @@ discover ──▶ scan ──▶ sandbox-test ──▶ grade ──▶ sign
 
 | Command | Purpose |
 | --- | --- |
-| `skillattest scan` | Static security scan. SARIF output for code scanning. |
+| `skillattest check` | **Start here.** Is this skill safe and does it work? Plain-language result, no files written. |
+| `skillattest scan` | Full security findings list. SARIF output for code scanning. |
 | `skillattest test` | Run the skill's functional suite in the sandbox. |
 | `skillattest certify` | The whole pipeline → certificate + badge + report + SARIF. |
-| `skillattest verify` | Check signature, expiry and content hash; detect tampering and drift. |
+| `skillattest verify` | Check a certificate (give it the skill folder): signature, expiry, tampering. |
 | `skillattest keygen` · `init` · `formats` | Keypairs, suite scaffolding, format listing. |
 
 <details>
@@ -196,10 +226,9 @@ jobs:
       security-events: write   # for SARIF upload to code scanning
     steps:
       - uses: actions/checkout@v7
-      - uses: SaqibMehdi123/SkillAttest@main
+      - uses: SaqibMehdi123/SkillAttest@v0.4.0
         with:
           path: skills/my-skill
-          fail-on: high
         env:
           # Optional: base64 of your Ed25519 private key (from repo secrets).
           # Omit it for an unsigned certificate.
@@ -274,7 +303,7 @@ The CLI is free to use, including in CI. See [LICENSE](LICENSE) for redistributi
 git clone https://github.com/SaqibMehdi123/SkillAttest.git
 cd SkillAttest
 pip install -e .[dev]
-python -m pytest tests/            # 597 tests, no network required (sandbox tests run on Linux)
+python -m pytest tests/            # 611 tests, no network required (sandbox tests run on Linux)
 ruff check src/ tests/             # lint is a CI gate
 python -m coverage run -m pytest tests/ && python -m coverage report
 ```

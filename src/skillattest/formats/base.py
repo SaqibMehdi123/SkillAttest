@@ -45,6 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..errors import FormatError
+from ..fsutil import ARTIFACT_DIRNAME, is_excluded_dir, is_vcs_metadata, is_within
 from .frontmatter import Frontmatter, parse_frontmatter
 
 __all__ = [
@@ -56,15 +57,15 @@ __all__ = [
     "parse_frontmatter",
 ]
 
-#: Directories never included when collecting unit files.
+#: Directory names never included when collecting unit files.
 #
-# Security fix (0.2.2): previously ``.git``, ``node_modules``, ``.venv``,
-# ``__pycache__`` and ``.pytest_cache`` were excluded from scanning and
-# hashing, so payloads hidden there passed both. Only SkillAttest's own
-# artifact directory is excluded now - everything a skill ships gets
-# scanned and hashed (Vercel-hash compatibility is unaffected: that
-# algorithm keeps its own, spec-mandated exclusions).
-EXCLUDED_DIRS = frozenset({".skillattest"})
+# Everything a skill ships is scanned and hashed - ``node_modules``,
+# ``.venv``, ``__pycache__`` and dot-folders included (payloads hidden there
+# used to pass both; fixed in 0.2.2). The only other exclusion is genuine
+# git metadata (a ``.git`` with ``HEAD``), decided per directory by
+# :func:`skillattest.fsutil.is_excluded_dir`: it is not skill content and its
+# bytes differ between clones of the same commit.
+EXCLUDED_DIRS = frozenset({ARTIFACT_DIRNAME})
 
 #: Skill name pattern from the Agent Skills specification.
 SKILL_NAME_RE = r"^[a-z0-9][a-z0-9-]*$"
@@ -136,16 +137,18 @@ def _collect_files(root: Path) -> tuple[list[str], list[str]]:
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
         keep: list[str] = []
         for d in sorted(dirnames):
-            if d in EXCLUDED_DIRS:
-                continue
             full = Path(dirpath) / d
             if full.is_symlink():
                 symlinks.append(rel(Path(dirpath), d))
+                continue
+            if is_excluded_dir(full):
                 continue
             keep.append(d)
         dirnames[:] = keep
         for fn in sorted(filenames):
             full = Path(dirpath) / fn
+            if fn == ".git" and is_vcs_metadata(full):
+                continue  # worktree / submodule pointer file
             r = rel(Path(dirpath), fn)
             if full.is_symlink():
                 symlinks.append(r)
@@ -277,7 +280,13 @@ def _load_generic(unit_dir: Path) -> SkillUnit:
 
 
 def _units_from_marketplace(root: Path) -> list[SkillUnit]:
-    """Expand a Claude Code ``marketplace.json`` into plugin units."""
+    """Expand a Claude Code ``marketplace.json`` into plugin units.
+
+    Only local ``source`` paths that resolve *inside* the marketplace root are
+    followed: an absolute path or a ``a/../../..`` traversal in a hostile
+    ``marketplace.json`` must never pull host directories into the scan,
+    the hash or the sandboxed test run.
+    """
     try:
         data = json.loads(_read_text(root / "marketplace.json"))
     except (json.JSONDecodeError, OSError):
@@ -299,8 +308,11 @@ def _units_from_marketplace(root: Path) -> list[SkillUnit]:
                 rel_source = rel_source[2:]
             if rel_source in (".", "..") or rel_source.startswith("../"):
                 continue
-            plugin_dir = (root / rel_source).resolve()
-            if plugin_dir.is_dir() and plugin_dir != root:
+            try:
+                plugin_dir = (root / rel_source).resolve()
+            except (OSError, RuntimeError):
+                continue
+            if plugin_dir != root and is_within(plugin_dir, root) and plugin_dir.is_dir():
                 units.append(_load_claude_plugin(plugin_dir))
     return units
 

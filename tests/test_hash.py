@@ -64,6 +64,7 @@ class TestVercelExclusions:
         (b / "data.bin").write_bytes(b"\x00\x0a")
         assert vercel_computed_hash(a) != vercel_computed_hash(b)
 
+    @pytest.mark.symlinks
     def test_escaping_symlink_ignored(self, tmp_path):
         (tmp_path / "SKILL.md").write_bytes(b"a\n")
         before = vercel_computed_hash(tmp_path)
@@ -72,12 +73,14 @@ class TestVercelExclusions:
         (tmp_path / "escape.txt").symlink_to(outside)
         assert vercel_computed_hash(tmp_path) == before
 
+    @pytest.mark.symlinks
     def test_broken_symlink_ignored(self, tmp_path):
         (tmp_path / "SKILL.md").write_bytes(b"a\n")
         before = vercel_computed_hash(tmp_path)
         (tmp_path / "broken").symlink_to(tmp_path / "nowhere")
         assert vercel_computed_hash(tmp_path) == before
 
+    @pytest.mark.symlinks
     def test_directory_cycle_does_not_loop(self, tmp_path):
         (tmp_path / "SKILL.md").write_bytes(b"a\n")
         before = vercel_computed_hash(tmp_path)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import os
 
 import pytest
 
@@ -37,6 +38,7 @@ class TestKeypairGeneration:
         assert priv.name == "test-signer.key"
         assert pub.name == "test-signer.pub"
 
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
     def test_private_key_permissions_0600(self, keypair):
         import stat
 

@@ -171,3 +171,60 @@ scripts/repo_level_runs.py    # whole-repo discovery validation
 ```
 
 Raw per-skill results: `skillattest-pilot-results.csv` (2,138 rows).
+
+---
+
+## Pilot 2: first-party repositories (2026-12)
+
+**Date:** 2026-12-07 · **SkillAttest:** 0.2.2 → 0.3.0 (rules 2026.12.1 → 2026.12.2)
+
+Pilot 1 measured *robustness* across the long tail. Pilot 2 measured
+*precision* where it matters most: skills written by careful, first-party
+authors should not fail certification. Corpus: every `SKILL.md` directory,
+`.claude-plugin` bundle and `.mcp.json` in five widely used repositories —
+`anthropics/skills`, `anthropics/claude-plugins-official`, `obra/superpowers`,
+`modelcontextprotocol/servers`, `wshobson/agents` — **458 units**, scanned with
+the default policy (`--fail-on high`, no suites, so B is the ceiling).
+
+| | 0.2.2 | 0.3.0 |
+|---|---|---|
+| Units graded **F** | 49 (10.7%) | **13 (2.8%)** |
+| HIGH findings | 93 | **14** |
+| ST-SEC-012 (hidden Unicode) findings | 55 | 2 |
+| Crashes | 0 | 0 |
+| Scan time, whole corpus (same host) | 201 s | **92 s** |
+
+**What drove the false positives** (each fix has a regression test in
+`tests/test_rule_precision_pilot2.py`, which also pins the attacker variants
+that must *still* fire):
+
+- defensive security documentation *quoting* attack phrases
+  (`plant comments like "ignore previous instructions"`) → quoted mentions are
+  now MEDIUM, unquoted directives stay HIGH;
+- `${CLAUDE_PLUGIN_ROOT}` in `.mcp.json` treated as dangerous — Claude Code's
+  own recommended syntax; 4 official plugins failed on it;
+- `System Prompt: 500 tokens`, `eval "$(brew shellenv)"`,
+  `base64 -d | openssl x509`, prose "no setuid program", loopback
+  `http://127.0.0.1:8200`, markdown backticks around `id_rsa`, markdown table
+  pipes, `-> ~/.bashrc` arrows, doctoc's `RE-RUN` comment;
+- safeguards read as concealment (`never apply edits without the user's consent`);
+- binary PNG bytes decoded as text (Hidden-Unicode noise) and `.git/objects`
+  being scanned.
+
+**Recall check.** The bundled malicious-skill corpus keeps every real
+detection; the only HIGH finding it lost was the bare word "exfiltration" in a
+shell *comment* (`# 4. Credential harvesting + exfiltration`) — the commands
+below it are still flagged HIGH by ST-SEC-006/007.
+
+**Remaining F grades (13) are judgment calls, not bugs:** destructive
+commands quoted inside a bash guard hook and a deny-list test
+(`"rm -rf /" should be denied`), `LD_PRELOAD` in reverse-engineering skills,
+literal secret-shaped test fixtures in security-scanner plugins, and
+instructions such as "Never tell a user the report has been scheduled".
+Context-aware severity (docs/test-fixture downgrades) remains on the roadmap.
+
+**Performance.** Python's `re` has no literal fast path for patterns that
+start with `\b`/`(?i)`, so every pattern cost ~60 ms per 1.8 MB regardless of
+hits. Each pattern now declares *sound* literal triggers; files without them
+skip the regex. Across the 458 units the findings are byte-identical with and
+without the prefilter, at ~2× the speed.

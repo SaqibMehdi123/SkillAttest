@@ -6,6 +6,7 @@ from .scanner import (
     apply_suppressions,
     builtin_rules,
     load_custom_rules,
+    resolve_rules,
     scan_units,
 )
 
@@ -20,5 +21,6 @@ __all__ = [
     "apply_suppressions",
     "builtin_rules",
     "load_custom_rules",
+    "resolve_rules",
     "scan_units",
 ]

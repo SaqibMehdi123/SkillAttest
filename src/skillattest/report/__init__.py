@@ -8,9 +8,10 @@ from .console import (
     use_color,
 )
 from .markdown import render_markdown_report
-from .sarif import scan_to_sarif
+from .sarif import default_sarif_root, scan_to_sarif
 
 __all__ = [
+    "default_sarif_root",
     "print_cert_info",
     "print_scan_report",
     "print_test_summaries",

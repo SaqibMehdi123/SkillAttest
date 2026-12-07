@@ -140,7 +140,12 @@ runs:
       run: |
         set -uo pipefail
         cd "$GITHUB_WORKSPACE"
-        OUT_DIR="$GITHUB_WORKSPACE/.skillattest-artifacts"
+        # Artifacts live OUTSIDE the checkout: anything written inside the
+        # certified directory (even the empty certify-output.json created by
+        # the redirect below) would be folded into the certificate's
+        # collection hash and break 'skillattest verify' on a clean clone.
+        OUT_DIR="$RUNNER_TEMP/skillattest-artifacts"
+        rm -rf "$OUT_DIR"
         mkdir -p "$OUT_DIR"
         ISSUER="${SC_ISSUER_NAME:-$GITHUB_REPOSITORY}"
 

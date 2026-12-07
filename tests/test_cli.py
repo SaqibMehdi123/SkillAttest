@@ -8,6 +8,7 @@ import pytest
 
 from skillattest.cert.signer import generate_keypair
 from skillattest.cli import main
+from tests.conftest import certificates_issued_days_ago
 
 
 @pytest.fixture(scope="module")
@@ -89,12 +90,15 @@ class TestScanCommand:
 
 
 class TestTestCommand:
+    @pytest.mark.sandbox
     def test_test_valid_exit_0(self, valid_skill):
         assert run("test", str(valid_skill), "--no-color") == 0
 
+    @pytest.mark.sandbox
     def test_test_failing_exit_1(self, fixtures):
         assert run("test", str(fixtures / "broken-adder"), "--no-color") == 1
 
+    @pytest.mark.sandbox
     def test_test_json(self, valid_skill, capsys):
         assert run("test", str(valid_skill), "--json") == 0
         data = json.loads(capsys.readouterr().out)
@@ -104,11 +108,13 @@ class TestTestCommand:
     def test_test_no_suite_exit_2(self, fixtures):
         assert run("test", str(fixtures / "collection-repo")) == 2
 
+    @pytest.mark.sandbox
     def test_test_shorter_timeout_still_passes(self, valid_skill):
         assert run("test", str(valid_skill), "--timeout", "30") == 0
 
 
 class TestCertifyCommand:
+    @pytest.mark.sandbox
     def test_certify_valid_signed_exit_0(self, valid_skill, key_path, tmp_path):
         out = tmp_path / "artifacts"
         rc = run(
@@ -121,6 +127,7 @@ class TestCertifyCommand:
         assert (out / "report.md").is_file()
         assert (out / "scan.sarif").is_file()
 
+    @pytest.mark.sandbox
     def test_certify_json(self, valid_skill, key_path, tmp_path, capsys):
         rc = run(
             "certify", str(valid_skill), "--key", key_path,
@@ -141,6 +148,7 @@ class TestCertifyCommand:
         cert = json.loads((tmp_path / "out" / "skillattest.cert.json").read_text())
         assert cert["payload"]["grade"] == "F"
 
+    @pytest.mark.sandbox
     def test_certify_failing_tests_exit_1(self, fixtures, key_path, tmp_path):
         rc = run(
             "certify", str(fixtures / "broken-adder"), "--key", key_path,
@@ -148,6 +156,7 @@ class TestCertifyCommand:
         )
         assert rc == 1
 
+    @pytest.mark.sandbox
     def test_certify_unsigned(self, valid_skill, tmp_path):
         rc = run("certify", str(valid_skill), "--unsigned", "--out", str(tmp_path / "out"))
         assert rc == 0
@@ -157,6 +166,7 @@ class TestCertifyCommand:
         monkeypatch.setenv("HOME", str(tmp_path))  # no default key exists
         assert run("certify", str(valid_skill)) == 2
 
+    @pytest.mark.sandbox
     def test_certify_sarif_flag_copies(self, valid_skill, key_path, tmp_path):
         target = tmp_path / "custom.sarif"
         rc = run(
@@ -174,14 +184,17 @@ class TestVerifyCommand:
         assert rc in (0, 1)
         return out / "skillattest.cert.json"
 
+    @pytest.mark.sandbox
     def test_verify_ok(self, valid_skill, key_path, tmp_path):
         cert = self._certify(valid_skill, key_path, tmp_path)
         assert run("verify", str(cert), str(valid_skill), "--no-color") == 0
 
+    @pytest.mark.sandbox
     def test_verify_no_skill_path_ok(self, valid_skill, key_path, tmp_path):
         cert = self._certify(valid_skill, key_path, tmp_path)
         assert run("verify", str(cert)) == 0
 
+    @pytest.mark.sandbox
     def test_verify_content_drift_exit_1(self, valid_skill, key_path, tmp_path):
         cert = self._certify(valid_skill, key_path, tmp_path)
         (valid_skill / "SKILL.md").write_text(
@@ -193,6 +206,7 @@ class TestVerifyCommand:
             content = (valid_skill / "SKILL.md").read_text()
             (valid_skill / "SKILL.md").write_text(content.replace("\nchanged\n", ""))
 
+    @pytest.mark.sandbox
     def test_verify_tampered_certificate_exit_1(self, valid_skill, key_path, tmp_path):
         cert_path = self._certify(valid_skill, key_path, tmp_path)
         envelope = json.loads(cert_path.read_text())
@@ -200,6 +214,7 @@ class TestVerifyCommand:
         cert_path.write_text(json.dumps(envelope))
         assert run("verify", str(cert_path), "--no-color") == 1
 
+    @pytest.mark.sandbox
     def test_verify_json(self, valid_skill, key_path, tmp_path, capsys):
         cert = self._certify(valid_skill, key_path, tmp_path)
         capsys.readouterr()  # discard the certify output
@@ -216,24 +231,29 @@ class TestVerifyCommand:
         bad.write_text("{not json")
         assert run("verify", str(bad)) == 2
 
+    @pytest.mark.sandbox
     def test_verify_bad_pubkey_exit_2(self, valid_skill, key_path, tmp_path):
         cert = self._certify(valid_skill, key_path, tmp_path)
         assert run("verify", str(cert), "--pubkey", str(tmp_path / "nope.pub")) == 2
 
-    def test_verify_expired_exit_1(self, valid_skill, key_path, tmp_path, monkeypatch):
-        # certify with a validity window already elapsed
+    @pytest.mark.sandbox
+    def test_verify_expired_exit_1(self, valid_skill, key_path, tmp_path):
+        # a 10-day certificate issued 20 days ago: expired 10 days ago
         out = tmp_path / "expired"
-        rc = run(
-            "certify", str(valid_skill), "--key", key_path,
-            "--out", str(out), "--validity-days", "-10",
-        )
+        with certificates_issued_days_ago(20):
+            rc = run(
+                "certify", str(valid_skill), "--key", key_path,
+                "--out", str(out), "--validity-days", "10",
+            )
         assert rc == 0
         cert = out / "skillattest.cert.json"
         assert run("verify", str(cert), "--no-color") == 1
 
+    @pytest.mark.sandbox
     def test_verify_expired_with_flag_skip_ok(self, valid_skill, key_path, tmp_path):
         out = tmp_path / "expired"
-        run("certify", str(valid_skill), "--key", key_path, "--out", str(out), "--validity-days", "-10")
+        with certificates_issued_days_ago(20):
+            run("certify", str(valid_skill), "--key", key_path, "--out", str(out), "--validity-days", "10")
         assert run("verify", str(out / "skillattest.cert.json"), "--no-expiry-check") == 0
 
 

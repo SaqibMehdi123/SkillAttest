@@ -2,6 +2,122 @@
 
 All notable changes to SkillAttest are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [Unreleased]
+
+## [0.3.0] — 2026-12-07
+
+Audit-and-quality release. The 0.2.2 code base was re-audited end to end and
+evaluated against 458 first-party skills and plugins (pilot 2, see
+`docs/REALWORLD_PILOT.md`). It fixes four further sandbox/trust escapes, a
+verification bug that made certificates unverifiable on any fresh clone, and
+cuts real-world false failures by 73% at twice the scan speed. 597 tests
+(was 488); every fix carries a regression test.
+
+### Fixed — sandbox and runner (security)
+
+- **Symlinks are no longer dereferenced into the sandbox.** The per-case copy
+  used `copytree(symlinks=False)`, which *follows* links: a skill shipping
+  `key -> ~/.skillattest/skillattest.key` had the host's signing key copied
+  into its own sandbox by the unsandboxed runner, before any namespace
+  masking; `x -> /dev/zero` filled the disk. Escaping, absolute, dangling and
+  looping links are now dropped, relative in-skill links recreated, FIFOs and
+  devices skipped.
+- **`expect.files` cannot read host files.** The runner read expectation
+  files after the command exited, outside the sandbox: a command could swap
+  `out.txt` for a symlink to a host secret (echoed into report.md/JSON) or a
+  FIFO (hung the runner). Only regular files inside the sandbox are read now,
+  capped at the output limit.
+- **Fail-closed is an operational error.** Missing namespace support used to
+  produce per-case "errored" results and exit 1; `test`/`certify` now stop
+  before the first case with exit 2, as documented.
+- **`SKILLATTEST_ALLOW_UNSAFE=0` no longer enables unsafe mode** (any
+  non-empty value did). Booleans are parsed strictly; junk is a config error.
+- **Suite timeouts are capped** by the operator (`--max-case-timeout`,
+  default 300 s) — a suite cannot hold a runner for hours.
+- Per-case temp directories (full skill copies) are always deleted; they
+  leaked on every run.
+- Docker mode passes the case's `env:` into the container (silently dropped
+  before); the daemon check is cached. The portable output reader works on
+  Windows (the unsafe fallback returned empty output there), timeouts are
+  exact (sub-second, no hidden +5 s), libc is resolved portably (musl).
+
+### Fixed — certificates, hashing, discovery
+
+- **Certificates now verify on a fresh clone.** The canonical hash included
+  `.git/`, whose bytes differ between clones and change on `git status`, so a
+  consumer's clone of the certified commit always failed `verify`. Genuine git
+  metadata (a `.git` with `HEAD`) is excluded from hashing and scanning; a
+  fake `.git` folder is still content.
+- **Symlinks are hashed by link text**, never followed: adding or retargeting
+  a link (even one escaping the skill) after certification is detected.
+  Symlink-free trees keep their 0.2.2 hashes.
+- **The GitHub Action wrote its artifacts inside the certified checkout**
+  (`.skillattest-artifacts/`, created before the hash), so its certificates
+  could never verify against the repository. Artifacts now go to
+  `$RUNNER_TEMP`; `certify --out` inside the target warns.
+- Hostile `marketplace.json` `source` paths (absolute, `a/../../..`) can no
+  longer pull host directories into scanning, hashing and test runs.
+- Findings are attributed to units by **path**: a clean skill sharing a
+  `name` with a malicious one was graded F.
+- A certificate entry without a content hash is invalid instead of skipping
+  the content check. The aggregate `pass_rate` excludes skipped cases.
+- Signing keys: written atomically with mode 0600 (no world-readable window);
+  RSA/EC keys and passphrase-protected keys give clean errors (exit 2)
+  instead of tracebacks; the signing key is loaded *before* tests run.
+- The badge's fingerprint is labelled "issuer key", not "certificate".
+
+### Fixed — scanner accuracy (rules 2026.12.2)
+
+- **Security:** the scanner no longer reads symlinks that escape the skill
+  (host files leaked into SARIF uploads; `/dev/zero` hung the scan); generic
+  `password = <literal>` values are now masked in evidence (only known token
+  formats were).
+- **New detections:** Trojan Source bidi controls (CVE-2021-42574) and
+  Unicode Tag "ASCII smuggling" (HIGH, decoded text shown); literal secrets
+  of unknown format in MCP `env`/`headers` keyed by secret-named variables;
+  injections hard-wrapped across markdown lines.
+- **Precision (49 → 13 false F grades on 458 first-party units):** quoted
+  mentions of attack phrases are MEDIUM; `${VAR}` in MCP configs (Claude
+  Code's `${CLAUDE_PLUGIN_ROOT}`) is not dangerous; loopback URLs, `eval
+  "$(brew shellenv)"`, `base64 -d | openssl`, prose "setuid", `--env-file`,
+  `System prompt: N tokens`, markdown backticks/table pipes, `->` arrows,
+  doctoc comments and leading BOMs no longer fire; safeguards such as "never
+  … without the user's consent" are not concealment; first-party installers
+  (rustup, bun, uv, Homebrew, …) piped to a shell are MEDIUM;
+  `.env.example` templates and credential-free `.npmrc` files are not
+  sensitive; binary assets and `.git/objects` are not decoded as text.
+- `#` in YAML/frontmatter values (`C#`, `--tag a#b`) is no longer cut off as
+  a comment.
+- SARIF URIs are relative to the checkout (so `scan skills/x --sarif`
+  annotates `skills/x/SKILL.md`), base URIs are valid on Windows, and
+  rendering no longer mutates the report.
+
+### Changed
+
+- **Performance:** rules declare sound literal prefilters; whole-file regex
+  matching with a cached line index replaces per-line Python loops; hashing
+  streams one file at a time. ~2× faster on the pilot corpus with
+  byte-identical findings.
+- **Architecture:** `testing/sandbox.py` (890 lines) is now the
+  `testing/sandbox/` package (`policy`, `workspace`, `namespace`, `docker`,
+  `unsafe`, `streams`); shared filesystem safety lives in `fsutil.py`; the
+  rule framework moved to `security/rules/base.py` with a single
+  `PatternRule` engine replacing four near-duplicate line loops;
+  `pipeline.certify` is split into small stages; CLI/pipeline share
+  `resolve_rules` and `run_unit_suites`.
+- An empty suite (`cases: []`) is an error (exit 2) instead of an untested
+  pass-through. `skillattest init .` names the suite after the real directory.
+- CLI: `--timeout`/`--validity-days` must be positive; `--no-color` no longer
+  mutates the process environment; new `--max-case-timeout`. Output never
+  crashes on encoding: non-Latin evidence on a cp1252 Windows pipe raised
+  `UnicodeEncodeError` mid-report (traceback, misleading exit code).
+- CI: ruff lint gate, Python 3.11 added to the matrix, Windows and macOS
+  portability jobs; tests carry `sandbox`/`symlinks` markers and skip cleanly
+  where the platform cannot provide them; Dependabot action bumps merged.
+- Docs: ARCHITECTURE, CERTIFICATE_SPEC (byte-level hash definition), SECURITY,
+  RULES (precision notes per rule), TEST_SUITE_SPEC and CONTRIBUTING brought
+  up to date with the code.
+
 ## [0.2.2] — 2026-12-06
 
 Security hardening release. An independent audit of the published 0.2.1 wheel
@@ -111,8 +227,6 @@ tests (486 → 488 tests).
   `--allow-unsafe-local` was used.
 - Canonical tree hashes change in this release (fewer exclusions); content
   drift between 0.2.1 and 0.2.2 certificates is expected — re-certify.
-
-## [Unreleased]
 
 ## [0.2.1] — 2026-12-05
 

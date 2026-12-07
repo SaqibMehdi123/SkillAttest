@@ -83,14 +83,26 @@ class TestVerdictParsing:
         v = LLMJudge._parse_verdict('Sure! Here: {"score": 0.7, "reasoning": "partial"} hope that helps')
         assert v.score == 0.7
 
-    def test_free_text_number_fallback(self):
-        v = LLMJudge._parse_verdict("I would give this 0.65 out of 1.0.")
-        assert v.score == 0.65
-        assert v.reasoning
+    def test_free_text_is_never_guessed(self):
+        # 0.2.x took the first number in free text: "has 3 errors" -> 3 ->
+        # clamped to 1.0 -> PASS. A verdict must be explicit JSON.
+        for text in ("I would give this 0.65 out of 1.0.", "The output has 3 errors."):
+            with pytest.raises(JudgeError):
+                LLMJudge._parse_verdict(text)
 
-    def test_score_clamped_to_unit_interval(self):
-        assert LLMJudge._parse_verdict('{"score": 2.0}').score == 1.0
-        assert LLMJudge._parse_verdict('{"score": -3}').score == 0.0
+    def test_out_of_range_score_rejected_not_clamped(self):
+        for text in ('{"score": 2.0}', '{"score": 8, "reasoning": "8/10"}', '{"score": -3}'):
+            with pytest.raises(JudgeError, match="outside"):
+                LLMJudge._parse_verdict(text)
+
+    def test_non_numeric_score_rejected(self):
+        for text in ('{"score": "high"}', '{"score": true}'):
+            with pytest.raises(JudgeError, match="non-numeric"):
+                LLMJudge._parse_verdict(text)
+
+    def test_integer_bounds_accepted(self):
+        assert LLMJudge._parse_verdict('{"score": 1}').score == 1.0
+        assert LLMJudge._parse_verdict('{"score": 0, "reasoning": "no"}').score == 0.0
 
     def test_unparseable_raises(self):
         with pytest.raises(JudgeError):

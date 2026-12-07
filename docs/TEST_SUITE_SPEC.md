@@ -88,7 +88,7 @@ cases:
 | `run` | string | yes | Shell command, executed with the sandbox root as cwd |
 | `env` | map | no | Extra environment variables for this case only (applied on top of the allowlist) |
 | `files` | map | no | Files written into the sandbox before the run (`name: content`) |
-| `timeout` | number | no | Per-case wall-clock timeout in seconds (default 10, via `--timeout`) |
+| `timeout` | number | no | Per-case wall-clock timeout in seconds (default 10, via `--timeout`); capped by the operator's `--max-case-timeout` (default 300) |
 | `network` | `block\|allow` | no | Per-case network policy (default from `--network`, normally `block`) |
 | `expect` | map | no | Expectations (below) |
 
@@ -101,23 +101,25 @@ cases:
 | `files` | map | — | Expected files after the run. Per file: `exists` (bool, default true), `contains`, `not_contains`, `matches`; a bare string means `contains`, `false` asserts absence. |
 | `judge` | map | — | `criterion` (required): what "good output" means; `threshold` (0.0–1.0, default 0.8): minimum score. Judged output = stdout + stderr. |
 
-A case **passes** only when every expectation holds; a timeout is a failure.
+A case **passes** only when every expectation holds; a timeout is a failure. A suite must define at least one case (`cases: []` is an error, exit 2), and a case must assert something (`exit_code: null` with no other expectation is rejected).
+
+`expect.files` only ever reads **regular files inside the sandbox**: if the command leaves a symlink pointing outside the sandbox, a FIFO or a device at that path, the check fails instead of reading it.
 
 ## Sandbox semantics
 
 Each case executes with:
 
-- a **fresh copy** of the skill directory in a temp location (`.git`, `__pycache__`, `node_modules`, `.skillattest`, `.venv`, `*.pyc` excluded; the original is never modified) — plus this case's `files` staged in;
+- a **fresh copy** of the skill directory in a temp location (everything except `.skillattest/`; the original is never modified, and the copy is deleted afterwards) — plus this case's `files` staged in. Symlinks are never followed out of the skill: relative links inside the skill are kept, absolute or escaping links are dropped;
 - cwd = the copy, `HOME` = the copy, `TMPDIR` = the copy, `SKILLATTEST_SANDBOX=1`;
 - an **allowlisted environment**: only `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`, `TERM`, `SYSTEMROOT` plus this case's `env` survive — parent API keys and CI tokens are stripped;
-- blocked network egress (Linux namespace when available, sink-proxy fallback; Docker mode for hard isolation — see [ARCHITECTURE.md](ARCHITECTURE.md));
+- blocked network egress (Linux network namespace; Docker mode for container isolation — see [ARCHITECTURE.md](ARCHITECTURE.md)). Without namespace support, `test`/`certify` refuse to run (exit 2) unless `--allow-unsafe-local` explicitly accepts proxy-only blocking;
 - rlimits (NOFILE 256, FSIZE 32 MiB, AS 2 GiB), 1 MiB output cap, process-group kill on timeout.
 
 If your skill genuinely needs the network for a case, set `network: allow` on **that case only** and say so in its name — reviewers (and the report) will see it.
 
 ## YAML subset note
 
-Suites are parsed by SkillAttest's built-in dependency-free YAML parser, which supports: nested mappings, lists (`- item` and `- key: value` styles), quoted/bare scalars, ints/floats/bools/null, JSON-style flow values (`{…}`, `[…]`), block scalars (`key: |`), and `#` comments. Anything beyond that: write the suite as `skillattest.json` — same schema, first-class support.
+Suites are parsed by SkillAttest's built-in dependency-free YAML parser, which supports: nested mappings, lists (`- item` and `- key: value` styles), quoted/bare scalars, ints/floats/bools/null, JSON-style flow values (`{…}`, `[…]`), block scalars (`key: |`), and `#` comments. As in YAML, `#` starts a comment only at the beginning of a value or after whitespace — `contains: C#` and `run: ./x --tag a#b` keep their `#`. Anything beyond that: write the suite as `skillattest.json` — same schema, first-class support.
 
 ## Judging
 

@@ -50,7 +50,8 @@ def render_badge(
     ``grade`` in {"A","B","C","F"}; ``None`` renders an "unverified" badge.
     Grade F is labelled **failed**, never "verified". ``suppressed`` (> 0)
     appends a visible marker so suppressed rules cannot hide from badge
-    consumers. ``cert_digest`` (hex) is folded into the SVG ``<title>``.
+    consumers. ``cert_digest`` (the issuer key fingerprint, hex) is folded
+    into the SVG ``<title>``.
     """
     grade = grade.upper() if isinstance(grade, str) else None
     if grade in _GRADE_COLORS:
@@ -74,7 +75,7 @@ def render_badge(
 
     title = f"SkillAttest {value}"
     if cert_digest:
-        title += f" - certificate {cert_digest[:12]}"
+        title += f" - issuer key {cert_digest[:12]}"
 
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{total}" height="20" '

@@ -29,6 +29,7 @@ def make_probe_skill(tmp_path, suite_text):
 
 
 class TestValidSuitePasses:
+    @pytest.mark.sandbox
     def test_all_cases_pass(self, valid_skill):
         summary = run_skill_suite(valid_skill)
         assert summary.total == 5
@@ -38,12 +39,14 @@ class TestValidSuitePasses:
         assert summary.all_passed is True
         assert summary.pass_rate == 1.0
 
+    @pytest.mark.sandbox
     def test_isolation_case_actually_verified(self, valid_skill):
         """The suite's 'secrets do not leak' case must genuinely pass."""
         summary = run_skill_suite(valid_skill)
         leak_case = next(r for r in summary.results if "secrets do not leak" in r.name)
         assert leak_case.status == "pass"
 
+    @pytest.mark.sandbox
     def test_summary_serializes(self, valid_skill):
         data = run_skill_suite(valid_skill).to_dict()
         assert data["total"] == 5
@@ -52,6 +55,7 @@ class TestValidSuitePasses:
 
 
 class TestFailingSuite:
+    @pytest.mark.sandbox
     def test_buggy_skill_fails(self, fixtures):
         summary = run_skill_suite(fixtures / "broken-adder")
         assert summary.failed == 1
@@ -60,6 +64,7 @@ class TestFailingSuite:
         result = summary.results[0]
         assert "stdout contains '5'" in result.failed_checks[0].name
 
+    @pytest.mark.sandbox
     def test_missing_command_is_error_or_fail(self, fixtures, tmp_path):
         skill = make_probe_skill(
             tmp_path,
@@ -75,6 +80,7 @@ class TestExpectationEvaluators:
     def _make_skill(self, tmp_path, suite_text):
         return make_probe_skill(tmp_path, suite_text)
 
+    @pytest.mark.sandbox
     def test_stdout_regex_match(self, tmp_path):
         skill = make_probe_skill(
             tmp_path,
@@ -84,6 +90,7 @@ class TestExpectationEvaluators:
         summary = run_skill_suite(skill)
         assert summary.results[0].status == "pass"
 
+    @pytest.mark.sandbox
     def test_stdout_not_contains(self, tmp_path):
         skill = make_probe_skill(
             tmp_path,
@@ -93,6 +100,7 @@ class TestExpectationEvaluators:
         summary = run_skill_suite(skill)
         assert summary.results[0].status == "pass"
 
+    @pytest.mark.sandbox
     def test_file_created_with_content(self, tmp_path):
         skill = make_probe_skill(
             tmp_path,
@@ -102,6 +110,7 @@ class TestExpectationEvaluators:
         summary = run_skill_suite(skill)
         assert summary.results[0].status == "pass"
 
+    @pytest.mark.sandbox
     def test_file_expected_absent(self, tmp_path):
         skill = make_probe_skill(
             tmp_path,
@@ -111,6 +120,7 @@ class TestExpectationEvaluators:
         summary = run_skill_suite(skill)
         assert summary.results[0].status == "pass"
 
+    @pytest.mark.sandbox
     def test_case_fixture_files_provided(self, tmp_path):
         skill = make_probe_skill(
             tmp_path,
@@ -121,6 +131,7 @@ class TestExpectationEvaluators:
         summary = run_skill_suite(skill)
         assert summary.results[0].status == "pass"
 
+    @pytest.mark.sandbox
     def test_case_env_passed_to_command(self, tmp_path):
         skill = make_probe_skill(
             tmp_path,
@@ -144,6 +155,7 @@ class TestExpectationEvaluators:
         with pytest.raises(SuiteError, match="asserts nothing"):
             run_skill_suite(skill)
 
+    @pytest.mark.sandbox
     def test_timeout_case_fails(self, tmp_path):
         skill = make_probe_skill(
             tmp_path,
@@ -157,6 +169,7 @@ class TestExpectationEvaluators:
 
 
 class TestJudgeIntegration:
+    @pytest.mark.sandbox
     def test_judge_skipped_without_config(self, tmp_path):
         skill = make_probe_skill(
             tmp_path,
@@ -171,6 +184,7 @@ class TestJudgeIntegration:
         assert summary.results[0].status == "skipped"
         assert any("judge" in c.name for c in summary.results[0].checks)
 
+    @pytest.mark.sandbox
     def test_judge_high_score_passes(self, tmp_path):
         class StubJudge:
             def evaluate(self, criterion, output, case_name=""):
@@ -190,6 +204,7 @@ class TestJudgeIntegration:
         assert summary.results[0].status == "pass"
         assert summary.results[0].judge["score"] == 0.95
 
+    @pytest.mark.sandbox
     def test_judge_low_score_fails(self, tmp_path):
         from skillattest.testing.judges import JudgeVerdict
 
@@ -205,6 +220,7 @@ class TestJudgeIntegration:
         summary = run_skill_suite(skill, judge=StubJudge())
         assert summary.results[0].status == "fail"
 
+    @pytest.mark.sandbox
     def test_judge_error_recorded(self, tmp_path):
         from skillattest.errors import JudgeError
 
@@ -233,6 +249,7 @@ class TestWorkrootReuse:
         assert dirs1 == dirs2  # reused, not duplicated
         assert len(dirs1) == 5
 
+    @pytest.mark.sandbox
     def test_base_policy_overrides(self, fixtures):
         policy = SandboxPolicy(timeout=5, network="block")
         summary = run_skill_suite(fixtures / "text-reverser", base_policy=policy)

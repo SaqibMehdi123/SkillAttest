@@ -35,7 +35,7 @@ Any re-serialization must use this form; changing whitespace alone does not chan
 | --- | --- | --- |
 | `schema` | string | Always `skillattest-certificate/v1` |
 | `issued_at` / `expires_at` | string | UTC timestamps `YYYY-MM-DDTHH:MM:SSZ`; default validity 90 days (`--validity-days`) |
-| `tool.name` / `tool.version` / `tool.rules_version` | string | Producing tool and rule pack (`2026.12.0`) |
+| `tool.name` / `tool.version` / `tool.rules_version` | string | Producing tool and rule pack (e.g. `2026.12.2`) |
 | `issuer.name` / `issuer.key_fingerprint` | string / string\|null | Issuer identity and SHA-256 fingerprint of the signing key (null when unsigned) |
 | `grade` | `A\|B\|C\|F` | Overall grade (see below) |
 | `score` | number | Composite score, one decimal |
@@ -44,10 +44,14 @@ Any re-serialization must use this form; changing whitespace alone does not chan
 | `policy.suppressed_rules` | string[] | Rule ids waived via `--suppress`, sorted — transparency for consumers |
 | `evaluation.mode` | string | `deterministic` or `deterministic+llm-judge` |
 | `evaluation.llm_model` | string\|null | Judge model when one was actually used |
+| `evaluation.network` / `evaluation.sandbox` | string | Operator policy: `block\|allow`, `local\|docker` |
+| `evaluation.network_enforcement` / `evaluation.filesystem_enforcement` | string[] | Isolation actually applied (`namespace`, `docker`, `proxy`, `none`, `allowed`; `not-run` without a suite) |
+| `evaluation.unsafe_local_allowed` | bool | Whether `--allow-unsafe-local` was in effect |
+| `collection_hash` | string (optional) | `skillattest-tree-sha256` of the whole certified directory, so files added *outside* any skill unit are detected |
 | `security.passed` | bool | Whether the scan passed the policy |
 | `security.counts` | object | Findings per severity across all units |
 | `security.total_findings` | int | Total findings |
-| `tests.suites/cases/passed/failed/errored/pass_rate` | — | Aggregate functional results |
+| `tests.suites/cases/passed/failed/errored/pass_rate` | — | Aggregate functional results; `pass_rate` counts only cases that ran (skipped judge-only cases are excluded) |
 | `tests.judge_used` / `tests.judge_skipped` | bool / int | Judge participation and skipped-due-to-offline counts |
 | `skills[]` | array | One entry per certified skill unit |
 
@@ -56,7 +60,8 @@ Each `skills[]` entry:
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `name` / `format` | string | Unit name and format id (`agent-skills`, `vercel-skills`, `claude-plugin`, `mcp-server`, `generic`) |
-| `content_hash` | string | `skillattest-tree-sha256` — deterministic hash over the unit's file tree (paths, sizes, content hashes; excludes `.git`, caches, `.skillattest`) |
+| `path` | string | Unit path relative to the certified target (`.` for the target itself) |
+| `content_hash` | string | `skillattest-tree-sha256` of the unit directory (algorithm below) |
 | `hash_algorithm` | string | `skillattest-tree-sha256` |
 | `vercel_computed_hash` | string\|null | Byte-identical reproduction of the Vercel `skills` CLI `computedHash` for `vercel-skills` units (cross-checkable against `skills-lock.json`); null otherwise |
 | `files` | int | File count of the unit |
@@ -80,20 +85,31 @@ F < 60, or any finding ≥ HIGH
 
 A suite with failures also caps the grade at B. For collections, the certificate carries the **weakest** unit grade and the **minimum** score; `grade_reasons` includes the note.
 
+### `skillattest-tree-sha256`
+
+A SHA-256 over every entry of a directory tree, sorted by the UTF-8 bytes of its relative POSIX path:
+
+- **regular file:** `path ‖ 0x00 ‖ ascii(len) ‖ 0x00 ‖ content` — text files (no NUL byte) have CRLF normalized to LF first, so checkouts on different platforms agree;
+- **symlink:** `path ‖ 0x00 ‖ "L" ‖ ascii(len) ‖ 0x00 ‖ link-text` — links are hashed by their target text (as git stores them) and **never followed**, so adding or retargeting a link — even one pointing outside the skill — changes the hash. The `L` prefix keeps link entries distinct from file entries;
+- **excluded:** every `.skillattest` artifact directory, and *genuine* git metadata (a `.git` directory containing `HEAD`, or a `.git` file starting with `gitdir:`). Git metadata differs between clones of the same commit, so including it would make certificates unverifiable on any other machine; a fake `.git` folder without `HEAD` is ordinary content and is hashed. FIFOs, sockets and devices carry no content and are skipped.
+
+Trees without symlinks or git metadata hash identically under 0.2.2 and 0.3.0.
+
 ## Verification algorithm (`skillattest verify`)
 
 1. **Envelope structure** — required fields present, algorithm is `Ed25519`, signature non-null (unsigned ⇒ invalid with an explicit error).
 2. **Signature** — Ed25519 verify of `canonical_json(payload)` with the embedded public key, or the pinned `--pubkey` key.
-3. **Fingerprint pinning** — when `--pubkey` is given, the envelope's `public_key_fingerprint` must equal the SHA-256 of the pinned key.
+3. **Fingerprint** — the issuer fingerprint is *computed* from the key that verified the signature; an envelope whose recorded `public_key_fingerprint` disagrees is invalid (the recorded field is unsigned and never trusted for display).
 4. **Schema check** — `payload.schema == "skillattest-certificate/v1"`.
 5. **Expiry** — `expires_at` in the future (skip with `--no-expiry-check`; expiry produces a warning, malformed timestamps are errors).
-6. **Content integrity** *(optional, when a skill path is given)* — re-discover skills at the path and recompute `content_hash` per skill; mismatches and missing skills produce warnings.
+6. **Content integrity** *(when a skill path is given)* — re-discover skills at the path and recompute `content_hash` per skill. A mismatch, a certificate entry **without** a content hash, a skill present on disk but not in the certificate, or a `collection_hash` mismatch makes the certificate **invalid**; a certified skill missing from disk is a warning.
+7. **Grade** — the certified grade must meet `--min-grade` (default `C`, i.e. grade F fails).
 
-Exit codes: `0` valid with no warnings · `1` invalid **or** any warning (expired, content drift, skill missing) · `2` operational error (unreadable file, bad key). Warnings never claim validity silently — content drift means "signature valid, but this is no longer the certified content".
+Exit codes: `0` valid with no warnings · `1` invalid, any warning (expired, skill missing) or grade below `--min-grade` · `2` operational error (unreadable file, bad key).
 
 ## Artifacts layout
 
-`certify` writes to `<path>/.skillattest/` (override with `--out`):
+`certify` writes to `<path>/.skillattest/` (override with `--out`; an `--out` directory *inside* the certified target that is not named `.skillattest` triggers a warning, because files written there would change the `collection_hash`):
 
 | File | Contents |
 | --- | --- |

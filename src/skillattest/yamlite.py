@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import re
 
-__all__ = ["YAMLiteError", "loads"]
+__all__ = ["YAMLiteError", "loads", "strip_inline_comment"]
 
 
 class YAMLiteError(ValueError):
@@ -31,23 +31,29 @@ class YAMLiteError(ValueError):
 _KEY_RE = re.compile(r"^([A-Za-z0-9_.\-/ ]+?)\s*:\s*(.*)$")
 
 
-def _strip_inline_comment(text: str) -> str:
+def strip_inline_comment(text: str) -> str:
+    """Remove a trailing ``# comment`` outside quotes.
+
+    Per YAML, ``#`` only starts a comment at the beginning of the text or
+    after whitespace: ``C#``, ``F#`` and ``--tag a#b`` are values, not
+    comments.
+    """
     out = []
     in_quote = ""
+    prev = " "
     for ch in text:
         if in_quote:
             if ch == in_quote:
                 in_quote = ""
-            out.append(ch)
-            continue
-        if ch in "\"'":
+        elif ch in "\"'":
             in_quote = ch
-            out.append(ch)
-            continue
-        if ch == "#":
+        elif ch == "#" and prev.isspace():
             break
         out.append(ch)
+        prev = ch
     return "".join(out).rstrip()
+
+
 
 
 _DQ_ESCAPES = {"\\": "\\", '"': '"', "n": "\n", "t": "\t", "r": "\r", "0": "\0"}
@@ -159,7 +165,7 @@ def loads(text: str):
     """Parse a YAML-lite document into Python objects."""
     lines: list[tuple[int, str]] = []
     for lineno, raw_line in enumerate(text.splitlines(), start=1):
-        stripped_of_comment = _strip_inline_comment(raw_line.rstrip())
+        stripped_of_comment = strip_inline_comment(raw_line.rstrip())
         if not stripped_of_comment.strip():
             continue
         indent = len(stripped_of_comment) - len(stripped_of_comment.lstrip(" "))

@@ -29,6 +29,8 @@ The scanner is **static, heuristic and crash-bounded**:
 
 Evidence in findings is **redacted** (credentials show first/last characters only) so reports and SARIF uploads never leak the secrets they detect.
 
+The scanner reads only regular files that resolve **inside** the skill: a symlink pointing out of the skill (e.g. at `~/.bash_history`) is reported by ST-SEC-017 but never read, so host content cannot leak into SARIF uploaded to code scanning, and links to `/dev/zero` or named pipes cannot hang or exhaust the scanner.
+
 ## What the sandbox is — and is not
 
 The functional-test sandbox (see [ARCHITECTURE.md](ARCHITECTURE.md) for the full layer list) runs every case inside Linux **user + mount + PID + (when blocked) network namespaces** created with the `unshare(2)` syscall: a fresh copy of the skill with the host's `/tmp` replaced by a private scratch view, `/proc` and `/dev/shm` hidden, `~/.skillattest`, `~/.ssh`, `~/.aws` and other secret directories masked, a rebuilt environment from an allowlist (parent API keys and CI tokens are stripped), kernel-level network egress blocking (raw sockets included), rlimits, output caps *applied while reading*, and wall-clock kills that reap every leftover process with the PID namespace.
@@ -37,13 +39,22 @@ The functional-test sandbox (see [ARCHITECTURE.md](ARCHITECTURE.md) for the full
 
 - The `local` namespace layer depends on the host kernel allowing unprivileged user namespaces. **SkillAttest fails closed** (exit 2) when they are unavailable; the proxy fallback only runs after an explicit `--allow-unsafe-local` / `SKILLATTEST_ALLOW_UNSAFE=1` opt-in and is recorded in the certificate as reduced isolation.
 - The sandbox is a *test-isolation layer that raises the cost of careless damage*, not a VM. For executing genuinely untrusted or adversarial skills, use `--sandbox docker` (no network, read-only rootfs, dropped capabilities, pids/memory limits) — and even then, treat results as evidence, not proof.
-- A case can only *tighten* the operator's network policy: `network: allow` inside a suite can never override `--network block`. The certificate's `evaluation` section records the network policy, sandbox mode and the enforcement levels that were actually applied, so consumers can see exactly what a grade was earned under.
+- A case can only *tighten* the operator's network policy: `network: allow` inside a suite can never override `--network block`. A suite's per-case `timeout:` is capped by the operator's `--max-case-timeout` (default 300 s). The certificate's `evaluation` section records the network policy, sandbox mode and the enforcement levels that were actually applied, so consumers can see exactly what a grade was earned under.
+
+**The runner itself handles hostile data with care.** Everything a skill controls is touched by the *unsandboxed* runner at two moments, and both are confined:
+
+- **Workspace copy (before the case):** symlinks are never followed out of the skill — absolute, escaping, dangling and looping links are dropped, relative in-skill links are recreated, FIFOs and devices are skipped. (Up to 0.2.2 the copy *dereferenced* links, so a skill shipping `key -> ~/.skillattest/skillattest.key` had the host's signing key copied into its own sandbox before any masking applied.)
+- **File expectations (after the case):** `expect.files` reads only regular files that resolve inside the sandbox, capped at the output limit — a command cannot replace `out.txt` with a symlink to a host secret (whose content would be echoed into the report) or with a FIFO that hangs the runner.
+
+Per-case scratch directories are always deleted afterwards.
+
+**The LLM judge treats output as data.** Captured output is fenced between per-request random markers and the judge is told never to follow instructions inside it. Verdicts must be strict JSON with a numeric score in [0, 1]: there is no free-text fallback (0.2.x took the first number anywhere in the reply) and out-of-range scores are rejected, not clamped to a pass. The judge remains an opt-in, heuristic layer — deterministic expectations are the backbone of a grade.
 
 ## Certificate security
 
 - **Algorithm:** Ed25519 (RFC 8032) via the `cryptography` package; signatures over the canonical JSON encoding of the payload.
-- **Key material:** private keys are PKCS#8 PEM with mode `0600`, default `~/.skillattest/skillattest.key`. Keys are never written into artifacts, reports or certificates; only the **public** key and its SHA-256 fingerprint are embedded.
-- **Verification model:** self-contained by default (embedded public key); `verify --pubkey <key>` pins a trusted issuer — recommended for marketplaces and agents verifying third-party certificates. Verify also checks expiry and, given a skill path, the content hash (post-certification modification ⇒ warning + exit 1).
+- **Key material:** private keys are unencrypted PKCS#8 PEM created atomically with mode `0600` (there is no window in which the file is readable by others), default `~/.skillattest/skillattest.key`. Only Ed25519 keys are accepted. Keys are never written into artifacts, reports or certificates; only the **public** key and its SHA-256 fingerprint are embedded.
+- **Verification model:** self-contained by default (embedded public key); `verify --pubkey <key>` pins a trusted issuer — recommended for marketplaces and agents verifying third-party certificates. Verify also checks expiry and, given a skill path, the content and collection hashes: any post-certification modification or addition makes the certificate **invalid** (exit 1). Hashes exclude git metadata, so a consumer's fresh clone of the certified commit verifies.
 - **Unsigned certificates** (`--unsigned`) are explicitly marked `signature: null` and always fail verification — they are for local experimentation and CI smoke runs, never for publication.
 - **Suppressions are transparent:** `--suppress` removes findings but the waived rule ids are recorded in the certificate payload (`policy.suppressed_rules`).
 

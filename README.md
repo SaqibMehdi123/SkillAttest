@@ -10,7 +10,7 @@ Scan, sandbox-test and cryptographically certify any agent skill — in CI, offl
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-source--available-007EC6)
 ![Rules](https://img.shields.io/badge/security%20rules-22-e0533d)
-![Tests](https://img.shields.io/badge/tests-486%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-597-brightgreen)
 ![Coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)
 
 A certified skill wears this badge:
@@ -43,8 +43,8 @@ SkillAttest fills that gap: **one tool, every major skill format, one signed ans
 ## Highlights
 
 - **22 security rules in 7 packs** — secrets, prompt injection, shell RCE/destruction/persistence, credential harvesting, obfuscation, suspicious endpoints, manifest hygiene, MCP configuration. Custom packs load from JSON/YAML.
-- **Sandboxed functional testing** — the skill's own `skillattest.yaml` suite runs inside Linux user/mount/PID/network namespaces: network egress blocked at the kernel level, environment allowlisted (parent API keys never pass through), `/proc` and `/dev/shm` hidden, `~/.skillattest` and other secret dirs masked, background processes killed with the namespace, rlimits and wall-clock timeouts. When the kernel refuses namespaces, SkillAttest fails closed (exit 2) instead of running unisolated; opt in explicitly with `--allow-unsafe-local` or use `--sandbox docker`.
-- **Ed25519-signed certificates** — grade, score, findings, content hash and expiry in a portable JSON envelope; the public key is embedded, so verification needs no key distribution.
+- **Sandboxed functional testing** — the skill's own `skillattest.yaml` suite runs inside Linux user/mount/PID/network namespaces: network egress blocked at the kernel level, environment allowlisted (parent API keys never pass through), `/proc` and `/dev/shm` hidden, `~/.skillattest` and other secret dirs masked, symlinks never followed out of the skill, background processes killed with the namespace, rlimits and wall-clock timeouts. When the kernel refuses namespaces, SkillAttest fails closed (exit 2) before any case runs; opt in explicitly with `--allow-unsafe-local` or use `--sandbox docker`.
+- **Ed25519-signed certificates** — grade, score, findings, content hash and expiry in a portable JSON envelope; the public key is embedded, so verification needs no key distribution. Hashes are clone-reproducible: a consumer's fresh `git clone` of the certified commit verifies.
 - **Every skill format** — Agent Skills (`SKILL.md`), Vercel skills (byte-compatible `computedHash`), Claude plugins and marketplaces, MCP configs, generic packages.
 - **Offline-first** — with no `SKILLATTEST_LLM_API_KEY` set, SkillAttest never touches the network. The LLM judge is strictly opt-in and pluggable.
 - **CI-native** — stable exit codes, SARIF 2.1.0 for GitHub code scanning, a ready-made GitHub Action, zero heavy dependencies (one: `cryptography`).
@@ -178,6 +178,11 @@ The engine has been pointed at the real ecosystem, not just fixtures — **2,138
 - Grades: 84.8% B · 14.2% F · 1.0% C — F concentrated in offensive-security collections, exactly where it should be
 - 8,235 findings analyzed; 3 rule bugs found by the pilot and fixed with regression tests
 
+A second pilot measured **precision on first-party skills** — 458 units from `anthropics/skills`, `anthropics/claude-plugins-official`, `obra/superpowers`, `modelcontextprotocol/servers` and `wshobson/agents`:
+
+- Units wrongly failed (grade F): **49 → 13** in 0.3.0; HIGH findings **93 → 14**; recall on the malicious corpus preserved
+- Scan time for the corpus **halved** (sound literal prefilters in front of every regex; findings byte-identical)
+
 Full methodology and analysis: [docs/REALWORLD_PILOT.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/REALWORLD_PILOT.md).
 
 ## GitHub Action
@@ -190,7 +195,7 @@ jobs:
       contents: read
       security-events: write   # for SARIF upload to code scanning
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: SaqibMehdi123/SkillAttest@main
         with:
           path: skills/my-skill
@@ -201,7 +206,7 @@ jobs:
           SKILLATTEST_SIGNING_KEY: ${{ secrets.SKILLATTEST_SIGNING_KEY }}
 ```
 
-The action outputs `grade`, `score`, `passed`, artifact paths, uploads the certificate/badge/report and posts SARIF findings to code scanning. All inputs and outputs: [action.yml](action.yml). This repo's own CI runs the test suite **and** uses the action to self-certify its example skill on every push. A ready-to-copy workflow lives in [examples/workflows/skillattest.yml](examples/workflows/skillattest.yml).
+The action outputs `grade`, `score`, `passed`, artifact paths (written to `$RUNNER_TEMP`, outside your checkout, so they never alter the certified content), uploads the certificate/badge/report and posts SARIF findings to code scanning. All inputs and outputs: [action.yml](action.yml). This repo's own CI runs the test suite **and** uses the action to self-certify its example skill on every push. A ready-to-copy workflow lives in [examples/workflows/skillattest.yml](examples/workflows/skillattest.yml).
 
 ## Who this is for
 
@@ -269,12 +274,12 @@ The CLI is free to use, including in CI. See [LICENSE](LICENSE) for redistributi
 git clone https://github.com/SaqibMehdi123/SkillAttest.git
 cd SkillAttest
 pip install -e .[dev]
-python -m pytest tests/            # 486 tests, no network required
-ruff check src/ tests/             # lint is part of the quality bar
-python -m coverage run -m pytest tests/ && python -m coverage report   # 90.9% branch coverage
+python -m pytest tests/            # 597 tests, no network required (sandbox tests run on Linux)
+ruff check src/ tests/             # lint is a CI gate
+python -m coverage run -m pytest tests/ && python -m coverage report
 ```
 
-The suite covers unit tests per module, integration tests over the bundled fixtures (valid, failing, malicious, MCP, plugin, collection), and scenario tests that mimic real user workflows — certification round-trips, tamper detection, content-drift detection.
+The suite covers unit tests per module, integration tests over the bundled fixtures (valid, failing, malicious, MCP, plugin, collection), scenario tests that mimic real user workflows — certification round-trips, tamper detection, content-drift detection — and regression suites that pin every fixed defect and every real-world false positive (with the attacker variant that must still be caught).
 
 ## Contributing & support
 

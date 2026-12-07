@@ -15,9 +15,11 @@ run on GitHub-hosted ubuntu-latest runners.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -83,6 +85,67 @@ def _relieve_userns_restriction() -> None:
 
 
 _relieve_userns_restriction()
+
+
+# --- capability markers -----------------------------------------------------------
+#
+# ``@pytest.mark.sandbox``  - executes test commands in the local namespace
+#   sandbox. Fail-closed isolation needs Linux, so these are skipped on other
+#   platforms (developer laptops); on Linux - including CI - they always run
+#   and must pass.
+# ``@pytest.mark.symlinks`` - creates symlinks, which Windows only allows with
+#   Developer Mode / admin rights; skipped where the OS refuses.
+
+IS_LINUX = sys.platform.startswith("linux")
+
+
+def _symlinks_supported() -> bool:
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "target"
+        target.write_text("x", encoding="utf-8")
+        try:
+            (Path(tmp) / "link").symlink_to(target)
+        except (OSError, NotImplementedError):
+            return False
+    return True
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "sandbox: needs Linux namespace sandbox isolation")
+    config.addinivalue_line("markers", "symlinks: needs permission to create symlinks")
+
+
+def pytest_collection_modifyitems(config, items):
+    skip_sandbox = pytest.mark.skip(reason="local sandbox isolation requires Linux namespaces")
+    skip_symlinks = pytest.mark.skip(reason="this OS refuses symlink creation for the current user")
+    symlinks_ok = None
+    for item in items:
+        if not IS_LINUX and item.get_closest_marker("sandbox"):
+            item.add_marker(skip_sandbox)
+        if item.get_closest_marker("symlinks"):
+            if symlinks_ok is None:
+                symlinks_ok = _symlinks_supported()
+            if not symlinks_ok:
+                item.add_marker(skip_symlinks)
+
+
+@contextlib.contextmanager
+def certificates_issued_days_ago(days: int):
+    """Certificates built inside this block are dated ``days`` in the past.
+
+    The honest way to fabricate an old (e.g. expired) certificate: move the
+    issuing clock back. A negative ``--validity-days`` is rejected by design
+    (a certificate expired at issuance is always an operator mistake). The
+    patch is scoped to the block, so ``verify`` afterwards sees the real time.
+    """
+    import skillattest.cert.models as models
+
+    past = datetime.now(timezone.utc) - timedelta(days=days)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(models, "_now", lambda: past)
+        yield
 
 
 @pytest.fixture(autouse=True)

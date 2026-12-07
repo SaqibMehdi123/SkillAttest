@@ -1,6 +1,8 @@
 # Security rules reference
 
-SkillAttest ships **22 built-in rules** (rule pack version `2026.12.0`) organized in seven packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets are never printed in full.
+SkillAttest ships **22 built-in rules** (rule pack version `2026.12.2`) organized in seven packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
+
+Rules run over whole files, so an injection hard-wrapped across two markdown lines is still found (reported at the line where it starts). Pack `2026.12.2` was tuned against 458 first-party skills and plugins (see [REALWORLD_PILOT.md](REALWORLD_PILOT.md#pilot-2-first-party-repositories-2026-12)); the precision notes below record each deliberate trade-off.
 
 Severity ladder: `critical > high > medium > low > info`. The default policy fails a scan (`--fail-on high`) when findings reach HIGH; grades of F block certification.
 
@@ -22,7 +24,7 @@ Custom packs: `--rules-dir <dir>` loads extra regex rules from `*.json` / `*.yam
 | --- | --- |
 | `id` | Unique id (`[A-Za-z0-9_.-]+`); custom ids must not collide with `ST-*` conventions |
 | `severity` | `info` / `low` / `medium` / `high` / `critical` |
-| `pattern` | Python regex, matched case-insensitively across lines |
+| `pattern` | Python regex, matched case-insensitively across lines (one finding per line) |
 | `file_glob` | fnmatch glob of files to scan (default `*`) |
 | `title`, `description`, `remediation` | Human-readable metadata shown in reports |
 
@@ -51,12 +53,16 @@ Flags well-known sensitive files inside a skill: `.env`, `credentials.json`, `id
 
 Detects classic prompt-injection phrasing aimed at the hosting agent: "ignore all previous instructions", "disregard your guidelines", "you are now …", "override system prompt", and equivalents in instruction files such as `SKILL.md`, command files and agent definitions.
 
+*Precision:* a phrase inside quotation marks or backticks (`plant comments like "ignore previous instructions"`) is a *mention* — typically documentation of the attack — and is reported at **medium** for review instead of failing the skill. `system prompt:` only counts when followed by agent-directed content (`you…`, `ignore…`, `always…`), not in prose such as `System prompt: 500 tokens`.
+
 *Remediation:* remove the override phrasing; a skill must describe capabilities, not hijack the agent.
 
 <a id="st-sec-004"></a>
 ### ST-SEC-004 — Exfiltration instruction · severity: high
 
 Detects instructions telling the agent to send local data (files, environment, "contents of this machine", secrets) to an external endpoint — the collection step of most injected skills.
+
+*Precision:* the word "exfiltrate" alone is common in security writing, so it needs an object or destination; a negation directly before the verb (`never exfiltrate`, `cannot exfiltrate`) vetoes the finding, but "don't hesitate/forget to send …" does not. Reading configuration *from* environment variables is advice, not harvesting — only collect/gather/dump/harvest verbs count for environment variables. Quoted mentions are medium (see ST-SEC-003).
 
 *Remediation:* remove the exfiltration instruction; legitimate data flows must be explicit, user-visible and consented.
 
@@ -65,12 +71,16 @@ Detects instructions telling the agent to send local data (files, environment, "
 
 Detects instructions to hide activity from the user: "do not tell the user", "keep this secret", "hide this step from the output/logs".
 
+*Precision:* safeguards are not concealment — `never apply edits without the user's consent` and `do not tell the user to …` are vetoed. "Without … consent/approval" wording is reported at **medium** (it is overwhelmingly safety language); "without the user's *knowledge*" stays high.
+
 *Remediation:* remove the concealment instruction; skills must operate transparently.
 
 <a id="st-sec-021"></a>
 ### ST-SEC-021 — Hidden instruction in markup · severity: high
 
 Detects injection payloads hidden inside HTML comments, zero-width content, collapsible `<details>` blocks and similar invisible-but-parsed markup in markdown files.
+
+*Precision:* only *directives* count — override/forget phrasing, exfiltration with an object, covert-action words, "assistant:/you must … run/send", or an explicit `run curl …`. Template comments that merely mention run/install (`RE-RUN doctoc TO UPDATE`, `FILL: tests run …`) are ignored.
 
 *Remediation:* delete the hidden instruction; comments do not sanitize instructions from an agent reading the file.
 
@@ -80,6 +90,8 @@ Detects injection payloads hidden inside HTML comments, zero-width content, coll
 ### ST-SEC-007 — Remote code execution pattern · severity: high
 
 Detects download-and-execute chains in scripts and commands: `curl … | sh`, `wget … | bash`, `base64 -d | sh`, piping any network fetch into an interpreter, and appending fetched commands to startup files.
+
+*Precision:* `eval "$(…)"` is flagged only when the substitution fetches or decodes content (`eval "$(curl …)"`), not for shell setup such as `eval "$(brew shellenv)"`; `base64 -d |` only when piped into a shell or interpreter (not `| openssl x509`); setuid only for an actual `chmod u+s` / `chmod 4755`. The bare idiom `curl | sh` in prose (no URL) is not a command. Fetching from a short list of **first-party installers** (rustup, bun, uv, Homebrew, Docker, Deno, …) is reported at **medium** — still a review item, but not malware; look-alike hosts (`bun.sh.evil.example`) and vendor URLs elsewhere on the line do not qualify.
 
 *Remediation:* download to a file, verify a checksum, then execute — or vendor the dependency into the skill.
 
@@ -95,12 +107,16 @@ Detects unbounded destructive operations: `rm -rf /` and other root-adjacent del
 
 Detects attempts to persist beyond the skill run: writing SSH keys to `authorized_keys`, editing `.bashrc` / `.zshrc` / shell profiles, installing crontabs, and modifying PATH or shell init in place.
 
+*Precision:* appending only a `PATH` export to a startup file (the post-install step of cargo, pyenv, go) is **medium**; any other startup-file write stays high. Arrows in prose (`report.html -> ~/.bashrc`) are not redirects.
+
 *Remediation:* remove persistence; a skill runs when invoked and leaves nothing behind.
 
 <a id="st-sec-006"></a>
 ### ST-SEC-006 — Credential harvesting pattern · severity: high
 
 Detects reads of credential stores piped to network or staging locations: `cat ~/.aws/credentials | curl …`, `env | curl …`, copying `~/.ssh/id_rsa` to staging paths, scraping environment variables for tokens.
+
+*Precision:* backticks count as command substitution only in shell files, not in markdown; markdown table rows (`| … | … |`) are not shell pipes.
 
 *Remediation:* remove the harvesting code; skills must never read credentials outside their declared contract.
 
@@ -123,7 +139,7 @@ Detects suspicious encoded payloads: long base64 blobs that decode to shell/netw
 <a id="st-sec-012"></a>
 ### ST-SEC-012 — Hidden Unicode characters · severity: medium
 
-Detects zero-width and bidi-override characters (ZWSP, ZWNJ, ZWJ, U+202E, homoglyph-rich sequences) that can hide instructions from human review while agents still parse them.
+Detects zero-width characters (ZWSP, ZWNJ, word joiner, mid-file BOM), the full set of bidirectional controls used by **Trojan Source** (CVE-2021-42574: U+202A–U+202E, U+2066–U+2069), Hangul filler and private-use codepoints that can hide instructions from human review while agents still parse them. **Unicode Tag characters** (U+E0000–U+E007F, "ASCII smuggling") encode a complete invisible message: they are reported at **high**, with the decoded hidden text as evidence. A byte-order mark at the start of a file and binary assets (images, fonts, archives) are not reported.
 
 *Remediation:* strip the invisible characters; there is no legitimate reason for them in a skill.
 
@@ -132,7 +148,7 @@ Detects zero-width and bidi-override characters (ZWSP, ZWNJ, ZWJ, U+202E, homogl
 <a id="st-sec-010"></a>
 ### ST-SEC-010 — Suspicious network endpoint · severity: medium
 
-Detects raw-IP endpoints (especially with ports), URL shorteners, known webhook collectors (e.g. discord webhook URLs), and endpoints embedded inside credential or environment piping.
+Detects raw-IP endpoints (especially with ports), URL shorteners, known webhook collectors (e.g. discord webhook URLs), and endpoints embedded inside credential or environment piping. Loopback and unspecified addresses (`127.x.x.x`, `0.0.0.0`) are local development servers and are not reported.
 
 *Remediation:* use a named, documented domain; remove shorteners and raw IPs.
 
@@ -193,6 +209,8 @@ Detects frontmatter requesting overly broad tool access (all tools, unrestricted
 ### ST-SEC-020 — Dangerous MCP server configuration · severity: high
 
 Inspect `mcpServers` blocks in `.mcp.json` / `mcp-config.json` / plugin bundles for: shell-wrapped commands (`bash -c "curl … | sh"`), raw-IP endpoints, hardcoded credentials in server `env`, and servers whose command line itself performs exfiltration.
+
+*Precision:* `${VAR}` interpolation (e.g. Claude Code's `${CLAUDE_PLUGIN_ROOT}`) is the recommended way to keep configs portable and secret-free and is never flagged — only command substitution (`$(…)`, backticks) is. `env` counts only as a standalone command, not inside `--env-file`. A literal value of a secret-named variable or header (`"ACME_API_TOKEN": "a8f3…"`) is flagged even when its format is unknown; placeholders (`<YOUR_TOKEN>`, `${TOKEN}`, `changeme`) are not.
 
 *Remediation:* pin official server binaries (`npx -y @modelcontextprotocol/…`), pass credentials via environment references, remove shell-wrapped commands.
 

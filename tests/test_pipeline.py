@@ -21,6 +21,7 @@ def signing_key(tmp_path_factory):
 
 
 class TestCertifyValidSkill:
+    @pytest.mark.sandbox
     def test_full_pass(self, valid_skill, signing_key, tmp_path):
         out_dir = tmp_path / "artifacts"
         outcome = certify(
@@ -51,6 +52,7 @@ class TestCertifyValidSkill:
         assert warnings == []
         assert result.payload["grade"] == "A"
 
+    @pytest.mark.sandbox
     def test_default_out_dir_is_skillattest_folder(self, valid_skill, signing_key):
         outcome = certify(valid_skill, key_path=str(signing_key))
         try:
@@ -62,6 +64,7 @@ class TestCertifyValidSkill:
 
             shutil.rmtree(valid_skill / ".skillattest", ignore_errors=True)
 
+    @pytest.mark.sandbox
     def test_unsigned_mode(self, valid_skill, tmp_path):
         outcome = certify(
             valid_skill, unsigned=True, out_dir=str(tmp_path / "out")
@@ -92,6 +95,7 @@ class TestCertifyNegativeOutcomes:
         assert (tmp_path / "out" / CERT_FILE).is_file()
         assert json.loads((tmp_path / "out" / CERT_FILE).read_text())["payload"]["grade"] == "F"
 
+    @pytest.mark.sandbox
     def test_failing_tests_fail_outcome(self, fixtures, signing_key, tmp_path):
         """A clean scan but a fully failing suite: score halves to 50 -> F,
         and the outcome (CI verdict) is negative."""
@@ -119,6 +123,7 @@ class TestCertifyNegativeOutcomes:
 
 
 class TestPolicyAndSuppression:
+    @pytest.mark.sandbox
     def test_suppress_info_rule_changes_nothing_critical(self, valid_skill, signing_key, tmp_path):
         outcome = certify(
             valid_skill,
@@ -145,6 +150,7 @@ def malicious_skill_fixture(fixtures):
 
 
 class TestCustomRulesInPipeline:
+    @pytest.mark.sandbox
     def test_custom_rule_pack_integrated(self, valid_skill, signing_key, tmp_path):
         rules_dir = tmp_path / "rules"
         rules_dir.mkdir()
@@ -162,6 +168,7 @@ class TestCustomRulesInPipeline:
 
 
 class TestSarifArtifacts:
+    @pytest.mark.sandbox
     def test_sarif_written_by_certify(self, valid_skill, signing_key, tmp_path):
         out_dir = tmp_path / "out"
         certify(valid_skill, key_path=str(signing_key), out_dir=str(out_dir))
@@ -172,6 +179,7 @@ class TestSarifArtifacts:
 
 
 class TestTrustedKeyVerification:
+    @pytest.mark.sandbox
     def test_verify_with_explicit_pubkey(self, valid_skill, signing_key, tmp_path):
         out_dir = tmp_path / "out"
         certify(valid_skill, key_path=str(signing_key), out_dir=str(out_dir))
@@ -180,6 +188,7 @@ class TestTrustedKeyVerification:
         result, _ = verify_certificate(envelope, skill_path=valid_skill, public_key=pub)
         assert result.valid is True
 
+    @pytest.mark.sandbox
     def test_verify_with_wrong_pubkey(self, valid_skill, signing_key, tmp_path):
         other = generate_keypair(tmp_path / "other", name="other")
         out_dir = tmp_path / "out"

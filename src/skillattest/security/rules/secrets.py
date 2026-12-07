@@ -2,10 +2,10 @@
 
 Evidence is always redacted before it enters a finding: only the first six
 and last four characters of a detected secret are shown. A full secret is
-never written to reports, JSON, SARIF or certificates. Since 0.2.2 the
-redaction patterns live in :mod:`skillattest.security.rules.redact` and are
-applied to *every* rule's evidence, so a secret on a line that matches
-several rules can no longer leak through the other rule's snippet.
+never written to reports, JSON, SARIF or certificates. The patterns and
+helpers live in :mod:`.redact` and are applied to *every* rule's evidence,
+so a secret on a line that matches several rules cannot leak through the
+other rule's snippet either.
 """
 
 from __future__ import annotations
@@ -13,21 +13,16 @@ from __future__ import annotations
 import re
 
 from ..models import Severity
-from . import Rule, ScanContext, find_line
-from .redact import SECRET_PATTERNS, redact
+from .base import Rule, ScanContext, find_line
+from .redact import (
+    COMPILED_SECRET_PATTERNS,
+    GENERIC_ASSIGNMENT_RE,
+    GENERIC_ASSIGNMENT_TRIGGERS,
+    SECRET_KEY_NAME_RE,
+    looks_like_placeholder,
+)
 
 __all__ = ["ExposedCredentialRule", "SensitiveFileRule"]
-
-_GENERIC_ASSIGNMENT_RE = re.compile(
-    r"(?i)\b(?:api[_-]?key|apikey|secret(?:[_-]?key)?|access[_-]?token|auth[_-]?token|"
-    r"client[_-]?secret|password|passwd|pwd)\b\s*[:=]\s*[\"']?([A-Za-z0-9+/_\-]{16,})[\"']?"
-)
-
-_PLACEHOLDER_PREFIXES = (
-    "xxxx", "your", "you", "example", "placeholder", "changeme", "change-me",
-    "insert", "todo", "dummy", "replace", "sample", "test", "fake", "abcabc",
-    "not-a", "notyour", "secret-here", "xxx",
-)
 
 
 class ExposedCredentialRule(Rule):
@@ -46,39 +41,39 @@ class ExposedCredentialRule(Rule):
 
     def check(self, ctx: ScanContext) -> list:
         findings = []
-        for rel, content in ctx.iter_text_files():
-            lines = content.splitlines()
-            for label, pattern, hint in SECRET_PATTERNS:
-                for match in re.finditer(pattern, content):
-                    line_no = content.count("\n", 0, match.start()) + 1
-                    evidence = redact(lines[line_no - 1] if line_no <= len(lines) else match.group(0))
+        for tf in ctx.text_files():
+            content = tf.text
+            for spec in COMPILED_SECRET_PATTERNS:
+                if not tf.contains_any(spec.triggers):
+                    continue
+                for match in spec.regex.finditer(content):
+                    line_no = tf.line_of(match.start())
                     findings.append(
                         ctx.finding(
                             self,
-                            file=rel,
+                            file=tf.rel,
                             line=line_no,
-                            evidence=evidence,
-                            description=f"{label} detected: {hint}.",
+                            evidence=tf.line_text(line_no),
+                            description=f"{spec.label} detected: {spec.hint}.",
                         )
                     )
-            for match in _GENERIC_ASSIGNMENT_RE.finditer(content):
+            if not tf.contains_any(GENERIC_ASSIGNMENT_TRIGGERS):
+                continue
+            for match in GENERIC_ASSIGNMENT_RE.finditer(content):
                 value = match.group(1)
                 # A value immediately followed by "(" is a function call
                 # (e.g. api_key=get_gcp_access_token()), not a literal secret.
                 if match.end(1) < len(content) and content[match.end(1)] == "(":
                     continue
-                if value.lower().startswith(_PLACEHOLDER_PREFIXES):
+                if looks_like_placeholder(value):
                     continue
-                if re.fullmatch(r"[0-9]+", value):  # plain numbers are usually IDs
-                    continue
-                line_no = content.count("\n", 0, match.start()) + 1
-                evidence = redact(lines[line_no - 1] if line_no <= len(lines) else match.group(0))
+                line_no = tf.line_of(match.start())
                 findings.append(
                     ctx.finding(
                         self,
-                        file=rel,
+                        file=tf.rel,
                         line=line_no,
-                        evidence=evidence,
+                        evidence=tf.line_text(line_no),  # value masked by sanitize_evidence
                         severity=Severity.MEDIUM,
                         description=(
                             "Generic secret-looking assignment (possible credential). "
@@ -89,18 +84,20 @@ class ExposedCredentialRule(Rule):
         return findings
 
 
+#: File names that conventionally hold secrets wherever they appear.
 _SENSITIVE_FILE_RE = re.compile(
     r"(^|/)(\.env($|\.)|.*\.pem$|.*\.key$|id_rsa.*|id_ed25519.*|.*\.p12$|.*\.pfx$|"
-    r"\.npmrc$|\.netrc$|credentials.*\.(json|csv|ya?ml)$|service[-_]?account.*\.json$|.*\.kdbx$)"
+    r"\.netrc$|credentials.*\.(json|csv|ya?ml)$|service[-_]?account.*\.json$|.*\.kdbx$)"
 )
+#: ``.env`` templates are the *recommended* way to document configuration.
+_ENV_TEMPLATE_RE = re.compile(r"(^|/)\.env\.(example|sample|template|dist|defaults?|tmpl)$")
+#: ``.npmrc`` is mostly registry configuration; only literal auth is sensitive.
+_NPMRC_AUTH_RE = re.compile(r"(?im)^\s*(?:\S*:)?_(?:auth|authToken|password)\s*=\s*([^\s$][^\s]*)")
 
-_ENV_SECRET_KEYS_RE = re.compile(
-    # Matches a whole key whose *components* (split on _ or -) include a
-    # secret-ish word: KEY, TOKEN, SECRET, PASSWORD, ... - so real-world
-    # names like AWS_SECRET_ACCESS_KEY, GITHUB_TOKEN, OPENAI_API_KEY and
-    # db-password all match, while KEYBOARD_LAYOUT or TOKENIZER do not.
-    r"(?i)(?:^|[_-])(?:api[_-]?key|access[_-]?key|secret|key|token|password|passwd|pwd|credential|credentials|private[_-]?key)(?:[_-]|$)"
-)
+
+def _is_env_file(rel: str) -> bool:
+    base = rel.rsplit("/", 1)[-1]
+    return (base == ".env" or base.startswith(".env.")) and not _ENV_TEMPLATE_RE.search(rel)
 
 
 class SensitiveFileRule(Rule):
@@ -117,7 +114,7 @@ class SensitiveFileRule(Rule):
     def check(self, ctx: ScanContext) -> list:
         findings = []
         for rel in ctx.unit.files:
-            if _SENSITIVE_FILE_RE.search(rel):
+            if _SENSITIVE_FILE_RE.search(rel) and not _ENV_TEMPLATE_RE.search(rel):
                 findings.append(
                     ctx.finding(
                         self,
@@ -126,31 +123,38 @@ class SensitiveFileRule(Rule):
                         description=f"{rel} matches sensitive file naming conventions.",
                     )
                 )
-        # An .env-style file with any secret-like assignment is high impact.
-        for rel, content in ctx.iter_text_files():
-            base = rel.rsplit("/", 1)[-1]
-            if not (base == ".env" or base.startswith(".env.")):
-                continue
-            for line in content.splitlines():
-                stripped = line.strip()
-                if not stripped or stripped.startswith("#"):
-                    continue
-                key, sep, value = stripped.partition("=")
-                value = value.strip().strip("\"'")
-                if (
-                    sep
-                    and _ENV_SECRET_KEYS_RE.search(key.strip())
-                    and len(value) >= 8
-                    and not value.lower().startswith(_PLACEHOLDER_PREFIXES)
-                ):
+            elif rel.rsplit("/", 1)[-1] == ".npmrc":
+                auth = _NPMRC_AUTH_RE.search(ctx.read_text(rel))
+                if auth and not looks_like_placeholder(auth.group(1)):
                     findings.append(
                         ctx.finding(
                             self,
                             file=rel,
-                            line=find_line(content, stripped),
-                            evidence=f"{key.strip()}=<redacted>",
+                            line=find_line(ctx.read_text(rel), auth.group(0).strip()),
+                            evidence="npm auth credential=<redacted>",
+                            description=f"{rel} contains a literal npm registry credential.",
+                        )
+                    )
+        # An .env-style file with any secret-like assignment is high impact.
+        for tf in ctx.text_files():
+            if not _is_env_file(tf.rel):
+                continue
+            for line_no, line in tf.iter_lines():
+                stripped = line.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                key, sep, value = stripped.partition("=")
+                key = key.strip().removeprefix("export ").strip()
+                value = value.strip().strip("\"'")
+                if sep and SECRET_KEY_NAME_RE.search(key) and len(value) >= 8 and not looks_like_placeholder(value):
+                    findings.append(
+                        ctx.finding(
+                            self,
+                            file=tf.rel,
+                            line=line_no,
+                            evidence=f"{key}=<redacted>",
                             severity=Severity.HIGH,
-                            description=f".env file {rel} contains a populated secret variable.",
+                            description=f".env file {tf.rel} contains a populated secret variable.",
                         )
                     )
                     break

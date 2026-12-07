@@ -27,17 +27,18 @@ from skillattest.errors import SandboxError
 from skillattest.testing.sandbox import (
     SANDBOX_DIRNAME,
     SandboxPolicy,
-    _namespaces_supported,
     assert_docker_daemon,
     make_scratch,
+    namespaces_supported,
     prepare_workspace,
     run_command,
     validate_case_file_path,
 )
 
 needs_namespaces = pytest.mark.skipif(
-    not _namespaces_supported(), reason="user namespaces unavailable on this runner"
+    not namespaces_supported(), reason="user namespaces unavailable on this runner"
 )
+
 
 
 def _listener() -> tuple[int, list]:
@@ -85,6 +86,7 @@ class TestSandboxPolicy:
             SandboxPolicy(timeout=0)
 
 
+@pytest.mark.sandbox
 class TestEnvironmentIsolation:
     def test_parent_secrets_stripped(self, monkeypatch, tmp_path):
         monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "AKIA-super-secret-value")
@@ -253,6 +255,7 @@ class TestNamespaceIsolation:
         assert result.network_enforcement == "allowed"
         assert any(b"hello" in h for h in hits)
 
+    @pytest.mark.sandbox
     def test_no_path_shimmed_unshare_can_help(self, tmp_path):
         """A fake `unshare` binary early in PATH must not change anything:
         isolation is created with the unshare(2) syscall, not a binary."""
@@ -289,16 +292,17 @@ class TestNamespaceIsolation:
 
 class TestFailClosed:
     def test_unavailable_namespaces_refuse_by_default(self, monkeypatch, tmp_path):
-        import skillattest.testing.sandbox as sb
+        import skillattest.testing.sandbox.namespace as ns
 
-        monkeypatch.setattr(sb, "_ns_support", False)
+        monkeypatch.setattr(ns, "_ns_support", False)
         with pytest.raises(SandboxError, match="cannot isolate"):
             run_command("true", tmp_path, SandboxPolicy())
 
+    @pytest.mark.sandbox
     def test_unavailable_namespaces_allow_unsafe_opt_in(self, monkeypatch, tmp_path):
-        import skillattest.testing.sandbox as sb
+        import skillattest.testing.sandbox.namespace as ns
 
-        monkeypatch.setattr(sb, "_ns_support", False)
+        monkeypatch.setattr(ns, "_ns_support", False)
         result = run_command(
             "sh -c 'echo p=$http_proxy'",
             tmp_path,
@@ -309,6 +313,7 @@ class TestFailClosed:
         assert result.network_enforcement == "proxy"
         assert result.filesystem_enforcement == "none"
 
+    @pytest.mark.sandbox
     def test_network_allow_has_no_sink(self, tmp_path):
         result = run_command('sh -c \'echo "p=$http_proxy"\'', tmp_path, SandboxPolicy(network="allow"))
         assert result.ok

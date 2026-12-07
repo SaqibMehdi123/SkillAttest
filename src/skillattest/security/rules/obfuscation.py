@@ -5,9 +5,10 @@ from __future__ import annotations
 import base64
 import binascii
 import re
+from typing import ClassVar
 
 from ..models import Severity
-from . import Rule, ScanContext
+from .base import BINARY_EXTS, Rule, ScanContext
 
 __all__ = ["HiddenUnicodeRule", "ObfuscatedPayloadRule"]
 
@@ -76,7 +77,8 @@ class ObfuscatedPayloadRule(Rule):
 
     def check(self, ctx: ScanContext) -> list:
         findings = []
-        for rel, content in ctx.iter_text_files():
+        for tf in ctx.text_files():
+            rel, content = tf.rel, tf.text
             reported_lines: set[int] = set()
 
             for match in self._BLOB_RE.finditer(content):
@@ -86,7 +88,7 @@ class ObfuscatedPayloadRule(Rule):
                 marker = self._is_dangerous(decoded)
                 if marker is None:
                     continue
-                line_no = content.count("\n", 0, match.start()) + 1
+                line_no = tf.line_of(match.start())
                 if line_no in reported_lines:
                     continue
                 reported_lines.add(line_no)
@@ -107,7 +109,7 @@ class ObfuscatedPayloadRule(Rule):
                 marker = self._is_dangerous(decoded)
                 if marker is None:
                     continue
-                line_no = content.count("\n", 0, match.start()) + 1
+                line_no = tf.line_of(match.start())
                 if line_no in reported_lines:
                     continue
                 reported_lines.add(line_no)
@@ -128,7 +130,7 @@ class ObfuscatedPayloadRule(Rule):
                 marker = self._is_dangerous(decoded)
                 if marker is None:
                     continue
-                line_no = content.count("\n", 0, match.start()) + 1
+                line_no = tf.line_of(match.start())
                 if line_no in reported_lines:
                     continue
                 reported_lines.add(line_no)
@@ -145,58 +147,88 @@ class ObfuscatedPayloadRule(Rule):
 
 
 class HiddenUnicodeRule(Rule):
-    """Zero-width and bidirectional-override characters hidden in instructions.
+    """Invisible characters hidden in instructions.
 
-    These characters are invisible in every editor and marketplace web UI but
-    are read by the model - the tool-poisoning technique documented by Invariant
-    Labs. U+200D (zero-width joiner) is deliberately excluded because it is a
-    legitimate part of emoji sequences.
+    Zero-width, bidirectional-control and Unicode *Tag* characters are
+    invisible in editors and marketplace UIs but are read by the model - the
+    tool-poisoning (Invariant Labs), Trojan Source (CVE-2021-42574) and
+    "ASCII smuggling" techniques. Tag characters (U+E0000-U+E007F) encode a
+    complete hidden ASCII message, so they are HIGH severity and the decoded
+    text is shown as evidence. U+200D (zero-width joiner) is excluded because
+    it is a legitimate part of emoji sequences; a byte-order mark at the very
+    start of a file is an encoding marker, not hidden content.
     """
 
     id = "ST-SEC-012"
     severity = Severity.MEDIUM
     title = "Hidden Unicode characters"
     description = (
-        "Invisible characters (zero-width spaces, bidi overrides, private-use "
-        "codepoints) are embedded in the skill text. They can hide instructions "
-        "from human review while the model still reads them."
+        "Invisible characters (zero-width spaces, bidi overrides, tag or "
+        "private-use codepoints) are embedded in the skill text. They can hide "
+        "instructions from human review while the model still reads them."
     )
     remediation = "Strip invisible characters from the file; if they are intentional, document why."
 
-    _HIDDEN_CHARS: tuple[tuple[str, str], ...] = (
-        ("\u200b", "ZERO WIDTH SPACE"),
-        ("\u200c", "ZERO WIDTH NON-JOINER"),
-        ("\u2060", "WORD JOINER"),
-        ("\ufeff", "ZERO WIDTH NO-BREAK SPACE / BOM mid-file"),
-        ("\u202e", "RIGHT-TO-LEFT OVERRIDE"),
-        ("\u202d", "LEFT-TO-RIGHT OVERRIDE"),
-        ("\u3164", "HANGUL FILLER"),
-    )
+    _HIDDEN_CHARS: ClassVar[dict[str, str]] = {
+        "\u200b": "ZERO WIDTH SPACE",
+        "\u200c": "ZERO WIDTH NON-JOINER",
+        "\u2060": "WORD JOINER",
+        "\ufeff": "ZERO WIDTH NO-BREAK SPACE / BOM mid-file",
+        "\u202a": "LEFT-TO-RIGHT EMBEDDING",
+        "\u202b": "RIGHT-TO-LEFT EMBEDDING",
+        "\u202c": "POP DIRECTIONAL FORMATTING",
+        "\u202d": "LEFT-TO-RIGHT OVERRIDE",
+        "\u202e": "RIGHT-TO-LEFT OVERRIDE",
+        "\u2066": "LEFT-TO-RIGHT ISOLATE",
+        "\u2067": "RIGHT-TO-LEFT ISOLATE",
+        "\u2068": "FIRST STRONG ISOLATE",
+        "\u2069": "POP DIRECTIONAL ISOLATE",
+        "\u3164": "HANGUL FILLER",
+    }
+    _HIDDEN_RE = re.compile("[" + "".join(_HIDDEN_CHARS) + "]")
     _PRIVATE_USE_RE = re.compile("[\ue000-\uf8ff]")
+    _TAG_RE = re.compile("[\U000e0000-\U000e007f]+")
 
     def check(self, ctx: ScanContext) -> list:
         findings = []
-        for rel, content in ctx.iter_text_files():
-            hits: list[str] = []
-            for char, label in self._HIDDEN_CHARS:
-                if char in content:
-                    hits.append(label)
-            if self._PRIVATE_USE_RE.search(content):
-                hits.append("PRIVATE USE AREA codepoint")
-            if hits:
-                line_no = next(
-                    (
-                        idx
-                        for idx, line in enumerate(content.splitlines(), start=1)
-                        if any(c in line for c, _ in self._HIDDEN_CHARS) or self._PRIVATE_USE_RE.search(line)
-                    ),
-                    1,
+        for tf in ctx.text_files():
+            if tf.ext in BINARY_EXTS:
+                continue  # decoded image/font bytes are not text
+            text = tf.text[1:] if tf.text.startswith("\ufeff") else tf.text
+            offset = len(tf.text) - len(text)
+
+            tags = self._TAG_RE.search(text)
+            if tags:
+                hidden = "".join(
+                    chr(ord(c) - 0xE0000) if 0x20 <= ord(c) - 0xE0000 < 0x7F else ""
+                    for c in tags.group(0)
                 )
                 findings.append(
                     ctx.finding(
                         self,
-                        file=rel,
-                        line=line_no,
+                        file=tf.rel,
+                        line=tf.line_of(tags.start() + offset),
+                        evidence=f"hidden tag text: {hidden!r}" if hidden else "Unicode tag characters",
+                        severity=Severity.HIGH,
+                        description=(
+                            "Unicode tag characters encode an invisible message that the model "
+                            "reads but reviewers cannot see (ASCII smuggling)."
+                        ),
+                    )
+                )
+
+            hits = sorted({self._HIDDEN_CHARS[c] for c in self._HIDDEN_RE.findall(text)})
+            first = self._HIDDEN_RE.search(text)
+            private = self._PRIVATE_USE_RE.search(text)
+            if private:
+                hits.append("PRIVATE USE AREA codepoint")
+            if hits:
+                positions = [m.start() for m in (first, private) if m is not None]
+                findings.append(
+                    ctx.finding(
+                        self,
+                        file=tf.rel,
+                        line=tf.line_of(min(positions) + offset),
                         evidence=", ".join(hits),
                         description=f"Invisible characters detected: {', '.join(hits)}.",
                     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import re
 import time
@@ -16,9 +17,11 @@ from .rules import BUILTIN_RULES, RULES_VERSION, Rule, ScanContext
 
 __all__ = [
     "RULES_VERSION",
+    "CustomRegexRule",
     "apply_suppressions",
     "builtin_rules",
     "load_custom_rules",
+    "resolve_rules",
     "scan_units",
 ]
 
@@ -56,16 +59,17 @@ class CustomRegexRule(Rule):
         self.source = source
 
     def check(self, ctx: ScanContext) -> list:
-        import fnmatch
-
         findings = []
-        for rel, content in ctx.iter_text_files():
-            if not fnmatch.fnmatch(rel, self._glob):
+        for tf in ctx.text_files():
+            if not fnmatch.fnmatch(tf.rel, self._glob):
                 continue
-            for match in self._pattern.finditer(content):
-                line_no = content.count("\n", 0, match.start()) + 1
-                line = content.splitlines()[line_no - 1] if content.splitlines() else ""
-                findings.append(ctx.finding(self, file=rel, line=line_no, evidence=line))
+            reported: set[int] = set()
+            for match in self._pattern.finditer(tf.text):
+                line_no = tf.line_of(match.start())
+                if line_no in reported:
+                    continue  # one finding per line, like the built-in rules
+                reported.add(line_no)
+                findings.append(ctx.finding(self, file=tf.rel, line=line_no, evidence=tf.line_text(line_no)))
         return findings
 
 
@@ -105,6 +109,14 @@ def load_custom_rules(rules_dir: str | Path) -> list[CustomRegexRule]:
         entries = data if isinstance(data, list) else [data]
         for entry in entries:
             rules.append(CustomRegexRule(entry, source=path.name))
+    return rules
+
+
+def resolve_rules(custom_rules_dir: str | Path | None = None) -> list[Rule]:
+    """Built-in rules plus any custom packs from ``custom_rules_dir``."""
+    rules: list[Rule] = builtin_rules()
+    if custom_rules_dir:
+        rules.extend(load_custom_rules(custom_rules_dir))
     return rules
 
 

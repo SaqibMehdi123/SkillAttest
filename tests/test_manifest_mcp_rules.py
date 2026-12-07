@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from skillattest.security.rules import ScanContext
 from skillattest.security.rules.manifest_rules import (
     BroadToolAccessRule,
@@ -84,6 +86,7 @@ class TestDescriptionQuality:
 
 
 class TestSymlinkEscape:
+    @pytest.mark.symlinks
     def test_escaping_symlink_flagged(self, tmp_path):
         secret = tmp_path / "secret.txt"
         secret.write_text("outside")
@@ -101,6 +104,7 @@ class TestSymlinkEscape:
         assert findings[0].rule_id == "ST-SEC-017"
         assert findings[0].file == "leak.txt"
 
+    @pytest.mark.symlinks
     def test_internal_symlink_ok(self, tmp_path):
         skill_dir = tmp_path / "sample-skill"
         skill_dir.mkdir()

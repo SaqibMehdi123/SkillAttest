@@ -7,26 +7,34 @@ SkillAttest is a security tool: contributions are held to a high bar for correct
 ```bash
 git clone https://github.com/SaqibMehdi123/SkillAttest.git
 cd SkillAttest
-pip install -e .[dev]        # runtime dep: cryptography; dev dep: pytest
+pip install -e .[dev]        # runtime dep: cryptography; dev deps: pytest, coverage, ruff
 
-python -m pytest tests/      # 486 tests, fully offline
+python -m pytest tests/      # ~600 tests, fully offline
+ruff check src/ tests/       # lint is a CI gate
 ```
 
 Requirements:
 
-- Python 3.10+ (CI runs 3.10 / 3.12 / 3.13).
+- Python 3.10+ (CI runs 3.10 / 3.11 / 3.12 / 3.13 on Linux, plus Windows and macOS portability jobs).
 - Tests must pass with **no** `SKILLATTEST_LLM_API_KEY` set (offline-first is part of the contract).
 - No new runtime dependencies without a compelling reason — the single-dependency footprint is a design goal.
-- Run `python -m pytest` before every push; CI runs the same suite plus a self-certification job.
+- Run `python -m pytest` and `ruff check` before every push; CI runs both plus a self-certification job.
+
+Test markers (registered in `tests/conftest.py`):
+
+- `@pytest.mark.sandbox` — the test executes commands in the local namespace sandbox. Isolation is fail-closed and Linux-only, so these are **skipped off-Linux** and always run (and must pass) on Linux/CI.
+- `@pytest.mark.symlinks` — the test creates symlinks; skipped where the OS refuses (Windows without Developer Mode).
 
 ## Project layout
 
 ```
 src/skillattest/
   cli.py pipeline.py api.py config.py errors.py yamlite.py
+  fsutil.py     # containment, VCS-metadata and safe-read primitives (shared)
   formats/      # discovery adapters (SkillUnit)
-  security/     # rules/ packs + scanner + models
-  testing/      # suite, sandbox, runner, judges, hash
+  security/     # rules/ (base framework + packs) + scanner + models
+  testing/      # suite, runner, judges, hash
+    sandbox/    # policy, workspace, namespace, docker, unsafe, streams
   cert/         # signer, models (payload/grading/verify), badge
   report/       # console, sarif, markdown
 tests/          # unit + integration + real-world scenarios, fixtures in tests/fixtures/
@@ -36,8 +44,9 @@ docs/           # specifications
 ## Adding a security rule
 
 1. Pick the right pack in `src/skillattest/security/rules/` (or add a new module and register it in `rules/__init__.py`).
-2. Implement the rule as a `Rule` subclass: set `id` (next free `ST-SEC-0NN`), `severity`, `title`, `description`, `remediation`, and implement `check(ctx)` returning findings via `ctx.finding(self, file=…, line=…, evidence=…)`.
-   - **Redact secrets in evidence** — truncate, never print full credentials.
+2. Implement the rule. For regex detectors subclass `PatternRule` (in `rules/base.py`) and declare `patterns` as `(regex, message, triggers)` entries; override `refine(match)` to veto or downgrade a match (quoted mentions, negations, allowlists). Otherwise subclass `Rule`: set `id` (next free `ST-SEC-0NN`), `severity`, `title`, `description`, `remediation`, and implement `check(ctx)` returning findings via `ctx.finding(self, file=…, line=…, evidence=…)`. Read files only through `ctx.text_files()` / `ctx.text_file(rel)` — they refuse escaping symlinks, FIFOs and oversized files.
+   - **Triggers must be sound:** lower-case literals that *every* possible match contains. They let the engine skip the regex for files that cannot match (Python's `re` has no fast path for patterns starting with `\b`/`(?i)`); an unsound trigger silently loses detections. When in doubt, omit them.
+   - **Evidence is redacted centrally** by `ctx.finding` — never bypass it to print a raw line.
    - **Never raise** — return findings; the scanner converts exceptions to internal findings, but a rule that crashes on hostile input is still a bug.
    - Tune for precision: a rule that fires on every skill gets suppressed, and then it protects no one.
 3. Add tests in `tests/` using the helpers in `rules_helpers.py` and attack strings in `attack_strings.py`: positive cases (must fire), negative cases (must stay silent on legitimate code), and malformed-input cases (must not crash).

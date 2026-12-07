@@ -33,6 +33,7 @@ __all__ = [
     "load_private_key",
     "load_public_key",
     "sign_payload",
+    "unsigned_envelope",
     "verify_envelope",
 ]
 
@@ -72,8 +73,7 @@ def generate_keypair(out_dir: str | os.PathLike[str], name: str = "skillattest",
         format=serialization.PrivateFormat.PKCS8,
         encryption_algorithm=serialization.NoEncryption(),
     )
-    priv_path.write_bytes(priv_pem)
-    os.chmod(priv_path, 0o600)
+    _write_private(priv_path, priv_pem)
     public_key = private_key.public_key()
     pub_pem = public_key.public_bytes(
         encoding=serialization.Encoding.PEM,
@@ -83,14 +83,41 @@ def generate_keypair(out_dir: str | os.PathLike[str], name: str = "skillattest",
     return priv_path, pub_path
 
 
+def _write_private(path: Path, data: bytes) -> None:
+    """Write key material that is never readable by other users.
+
+    The file is created with mode 0600 in a single ``open(2)`` call, so
+    there is no window in which it exists with umask-default permissions
+    (the old write-then-chmod sequence left one).
+    """
+    tmp = path.with_name(path.name + ".tmp")
+    if tmp.exists():
+        tmp.unlink()
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    fd = os.open(tmp, flags, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 def load_private_key(path: str | os.PathLike[str]):
-    serialization, _, _ = _load_crypto()
+    serialization, Ed25519PrivateKey, _ = _load_crypto()
     try:
         key = serialization.load_pem_private_key(Path(path).read_bytes(), password=None)
+    except TypeError:
+        # cryptography raises TypeError for passphrase-protected keys.
+        raise SigningError(
+            f"{path} is encrypted; SkillAttest needs an unencrypted Ed25519 key "
+            "(protect it with file permissions or a CI secret instead)"
+        ) from None
     except (OSError, ValueError) as exc:
         raise SigningError(f"cannot load private key {path}: {exc}") from None
-    if not hasattr(key, "sign"):
-        raise SigningError(f"{path} is not an Ed25519 private key")
+    if not isinstance(key, Ed25519PrivateKey):
+        raise SigningError(f"{path} is not an Ed25519 private key ({type(key).__name__})")
     return key
 
 
@@ -137,6 +164,19 @@ def sign_payload(payload: dict, private_key, issuer_name: str = "", tool_version
     }
 
 
+def unsigned_envelope(payload: dict, issuer_name: str = "", tool_version: str = "") -> dict:
+    """An envelope with no signature (``certify --unsigned``); never verifies."""
+    return {
+        "payload": payload,
+        "signature": None,
+        "algorithm": "Ed25519",
+        "public_key": None,
+        "public_key_fingerprint": None,
+        "issuer_name": issuer_name,
+        "tool_version": tool_version,
+    }
+
+
 @dataclass
 class VerifyResult:
     valid: bool
@@ -178,6 +218,8 @@ def verify_envelope(envelope: dict, public_key=None) -> VerifyResult:
         )
 
     _, _, Ed25519PublicKey = _load_crypto()
+    from cryptography.exceptions import InvalidSignature
+
     try:
         if public_key is not None:
             key_obj = public_key
@@ -190,7 +232,7 @@ def verify_envelope(envelope: dict, public_key=None) -> VerifyResult:
         key_obj.verify(signature, canonical_json(envelope["payload"]))
     except (KeyError, ValueError, TypeError) as exc:
         return VerifyResult(valid=False, errors=[f"malformed envelope: {exc}"])
-    except Exception as exc:  # cryptography InvalidSignature etc.
+    except InvalidSignature as exc:
         return VerifyResult(
             valid=False,
             payload=envelope.get("payload"),

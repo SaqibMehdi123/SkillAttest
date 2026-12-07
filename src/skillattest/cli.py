@@ -4,7 +4,8 @@ Exit codes (stable contract for CI):
 
 * 0 - success (scan passed policy / tests passed / certificate verified)
 * 1 - completed, but the result is negative (findings, failing tests, bad grade)
-* 2 - operational error (unreadable path, malformed suite, missing key, ...)
+* 2 - operational error (unreadable path, malformed suite, missing key,
+  sandbox isolation unavailable, ...)
 """
 
 from __future__ import annotations
@@ -15,18 +16,14 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .cert.models import verify_certificate
-from .cert.signer import (
-    generate_keypair,
-    key_fingerprint,
-    load_private_key,
-    load_public_key,
-)
-from .config import default_key_paths
+from .cert.models import GRADE_ORDER, verify_certificate
+from .cert.signer import generate_keypair, key_fingerprint, load_private_key, load_public_key
+from .config import default_key_paths, env_flag
 from .errors import SkillAttestError
 from .formats.base import discover_skills, list_formats
-from .pipeline import certify
+from .pipeline import certify, run_unit_suites
 from .report import (
+    default_sarif_root,
     print_cert_info,
     print_scan_report,
     print_test_summaries,
@@ -34,17 +31,39 @@ from .report import (
     scan_to_sarif,
     use_color,
 )
-from .security import RULES_VERSION, apply_suppressions, load_custom_rules, scan_units
+from .security import RULES_VERSION, apply_suppressions, builtin_rules, resolve_rules, scan_units
 from .security.models import Severity
-from .security.scanner import builtin_rules
 from .testing.judges import get_judge
-from .testing.runner import run_suite
-from .testing.sandbox import SandboxPolicy
-from .testing.suite import find_suite, load_suite
+from .testing.sandbox import DEFAULT_MAX_CASE_TIMEOUT, SandboxPolicy
 
 EXIT_OK = 0
 EXIT_NEGATIVE = 1
 EXIT_ERROR = 2
+
+
+def _positive_float(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a number, got {text!r}") from None
+    if value <= 0:
+        raise argparse.ArgumentTypeError(f"must be positive, got {text}")
+    return value
+
+
+def _positive_int(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected an integer, got {text!r}") from None
+    if value <= 0:
+        raise argparse.ArgumentTypeError(f"must be positive, got {text}")
+    return value
+
+
+# ---------------------------------------------------------------------------
+# Argument parser
+# ---------------------------------------------------------------------------
 
 
 def _add_scan_options(parser: argparse.ArgumentParser) -> None:
@@ -67,7 +86,19 @@ def _add_scan_options(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_exec_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--timeout", type=float, default=10.0, help="per-case timeout in seconds (default: 10)")
+    parser.add_argument(
+        "--timeout", type=_positive_float, default=10.0,
+        help="default per-case timeout in seconds (default: 10)",
+    )
+    parser.add_argument(
+        "--max-case-timeout",
+        type=_positive_float,
+        default=DEFAULT_MAX_CASE_TIMEOUT,
+        help=(
+            "hard cap for any case, including per-case 'timeout:' values set by the suite "
+            f"(default: {DEFAULT_MAX_CASE_TIMEOUT:g})"
+        ),
+    )
     parser.add_argument(
         "--network",
         choices=["block", "allow"],
@@ -124,7 +155,9 @@ def build_parser() -> argparse.ArgumentParser:
     _add_output_options(p_certify)
     p_certify.add_argument("--key", help="path to the Ed25519 private key (default: ~/.skillattest/skillattest.key)")
     p_certify.add_argument("--unsigned", action="store_true", help="produce an unsigned certificate (no key needed)")
-    p_certify.add_argument("--validity-days", type=int, default=90, help="certificate validity window (default: 90)")
+    p_certify.add_argument(
+        "--validity-days", type=_positive_int, default=90, help="certificate validity window (default: 90)"
+    )
     p_certify.add_argument("--issuer-name", default="", help="issuer name recorded in the certificate")
     p_certify.add_argument("--out", help="output directory (default: <path>/.skillattest)")
 
@@ -135,7 +168,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_verify.add_argument("--no-expiry-check", action="store_true", help="skip the expiry check")
     p_verify.add_argument(
         "--min-grade",
-        choices=["A", "B", "C", "F"],
+        choices=list(GRADE_ORDER),
         default="C",
         help="exit 1 when the certified grade is below this (default: C, i.e. F fails)",
     )
@@ -157,73 +190,57 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 # ---------------------------------------------------------------------------
-# Command implementations
+# Helpers
 # ---------------------------------------------------------------------------
 
-def _emit_json(data: dict, out_path: str | None) -> None:
-    text = json.dumps(data, indent=2)
-    if out_path:
-        Path(out_path).write_text(text + "\n", encoding="utf-8")
-    else:
-        print(text)
+
+def _color(args) -> bool:
+    return not getattr(args, "no_color", False) and use_color()
 
 
-def _rules_for(custom_rules_dir):
-    rules = builtin_rules()
-    if custom_rules_dir:
-        rules.extend(load_custom_rules(custom_rules_dir))
-    return rules
+def _emit_json(data: dict) -> None:
+    print(json.dumps(data, indent=2))
+
+
+def _write_json(path: str | Path, data: dict) -> None:
+    Path(path).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def _sandbox_policy(args) -> SandboxPolicy:
+    return SandboxPolicy(
+        timeout=args.timeout,
+        max_timeout=max(args.max_case_timeout, args.timeout),
+        network=args.network,
+        mode=args.sandbox,
+        docker_image=args.docker_image,
+        allow_unsafe=bool(args.allow_unsafe_local) or env_flag("SKILLATTEST_ALLOW_UNSAFE"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Command implementations
+# ---------------------------------------------------------------------------
 
 
 def _cmd_scan(args) -> int:
     units = discover_skills(args.path)
-    report = scan_units(units, _rules_for(args.rules_dir), Severity.parse(args.fail_on))
+    report = scan_units(units, resolve_rules(args.rules_dir), Severity.parse(args.fail_on))
     apply_suppressions(report, args.suppress)
     if args.sarif:
-        Path(args.sarif).write_text(
-            json.dumps(scan_to_sarif(report, __version__), indent=2) + "\n", encoding="utf-8"
-        )
+        _write_json(args.sarif, scan_to_sarif(report, __version__, scan_root=default_sarif_root(args.path)))
     if args.json:
-        _emit_json(report.to_dict(), None)
+        _emit_json(report.to_dict())
     else:
-        print_scan_report(report, color=use_color())
+        print_scan_report(report, color=_color(args))
     return EXIT_OK if report.passed else EXIT_NEGATIVE
-
-
-def _sandbox_policy(args) -> SandboxPolicy:
-    import os as _os
-
-    allow_unsafe = bool(getattr(args, "allow_unsafe_local", False)) or bool(
-        _os.environ.get("SKILLATTEST_ALLOW_UNSAFE")
-    )
-    return SandboxPolicy(
-        timeout=args.timeout,
-        network=args.network,
-        mode=args.sandbox,
-        docker_image=args.docker_image,
-        allow_unsafe=allow_unsafe,
-    )
-
-
-def _preflight_sandbox(policy: SandboxPolicy) -> None:
-    """Operational checks that must fail BEFORE any case runs (exit 2)."""
-    if policy.mode == "docker":
-        from .testing.sandbox import assert_docker_daemon
-
-        assert_docker_daemon()
 
 
 def _cmd_test(args) -> int:
     units = discover_skills(args.path)
     judge = get_judge()
-    policy = _sandbox_policy(args)
-    _preflight_sandbox(policy)
-    summaries = []
-    for unit in units:
-        suite_path = find_suite(unit.path)
-        if suite_path is None:
-            continue
-        summaries.append(run_suite(load_suite(suite_path), unit, judge=judge, base_policy=policy))
+    summaries = run_unit_suites(
+        units, judge=judge, base_policy=_sandbox_policy(args), skip_placeholders=False
+    )
     if not summaries:
         print(
             "no test suites found: add a skillattest.yaml next to each SKILL.md "
@@ -232,17 +249,14 @@ def _cmd_test(args) -> int:
         )
         return EXIT_ERROR
     if args.json:
-        _emit_json({"suites": [s.to_dict() for s in summaries]}, None)
+        _emit_json({"suites": [s.to_dict() for s in summaries]})
     else:
-        print_test_summaries(summaries, color=use_color(), judge_available=judge is not None)
-    all_ok = all(s.all_passed for s in summaries)
-    return EXIT_OK if all_ok else EXIT_NEGATIVE
+        print_test_summaries(summaries, color=_color(args), judge_available=judge is not None)
+    return EXIT_OK if all(s.all_passed for s in summaries) else EXIT_NEGATIVE
 
 
 def _cmd_certify(args) -> int:
     judge = get_judge()
-    policy = _sandbox_policy(args)
-    _preflight_sandbox(policy)
     outcome = certify(
         args.path,
         fail_on=Severity.parse(args.fail_on),
@@ -254,13 +268,12 @@ def _cmd_certify(args) -> int:
         validity_days=args.validity_days,
         issuer_name=args.issuer_name,
         judge=judge,
-        base_policy=policy,
+        base_policy=_sandbox_policy(args),
         write_sarif=True,
     )
     if args.sarif and outcome.sarif_path:
         # --sarif requested a specific location; copy the generated one.
-        sarif_text = outcome.sarif_path.read_text(encoding="utf-8")
-        Path(args.sarif).write_text(sarif_text, encoding="utf-8")
+        Path(args.sarif).write_text(outcome.sarif_path.read_text(encoding="utf-8"), encoding="utf-8")
     if args.json:
         _emit_json(
             {
@@ -271,22 +284,17 @@ def _cmd_certify(args) -> int:
                 "certificate": str(outcome.cert_path),
                 "badge": str(outcome.badge_path),
                 "report": str(outcome.markdown_path),
+                "sarif": str(outcome.sarif_path) if outcome.sarif_path else None,
                 "security": outcome.report.to_dict(),
                 "tests": [s.to_dict() for s in outcome.summaries],
                 "warnings": outcome.warnings,
-            },
-            None,
+            }
         )
     else:
-        print_scan_report(outcome.report, color=use_color())
-        print_test_summaries(outcome.summaries, color=use_color(), judge_available=judge is not None)
-        print_cert_info(
-            outcome.payload,
-            str(outcome.cert_path),
-            str(outcome.badge_path),
-            outcome.signed,
-            color=use_color(),
-        )
+        color = _color(args)
+        print_scan_report(outcome.report, color=color)
+        print_test_summaries(outcome.summaries, color=color, judge_available=judge is not None)
+        print_cert_info(outcome.payload, str(outcome.cert_path), str(outcome.badge_path), outcome.signed, color=color)
     for warning in outcome.warnings:
         print(f"warning: {warning}", file=sys.stderr)
     return EXIT_OK if outcome.passed else EXIT_NEGATIVE
@@ -295,23 +303,21 @@ def _cmd_certify(args) -> int:
 def _cmd_verify(args) -> int:
     try:
         envelope = json.loads(Path(args.cert).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         print(f"error: cannot read certificate {args.cert}: {exc}", file=sys.stderr)
         return EXIT_ERROR
-    public_key = None
-    if args.pubkey:
-        public_key = load_public_key(args.pubkey)
+    public_key = load_public_key(args.pubkey) if args.pubkey else None
     result, warnings = verify_certificate(
         envelope,
         skill_path=args.path,
         public_key=public_key,
         check_expiry=not args.no_expiry_check,
     )
-    payload = result.payload or {}
+    payload = result.payload if isinstance(result.payload, dict) else {}
     grade = str(payload.get("grade") or "?")
-    grade_order = ["A", "B", "C", "F"]
-    grade_failed = grade not in grade_order or grade_order.index(grade) > grade_order.index(args.min_grade)
-    suppressed = list(payload.get("policy", {}).get("suppressed_rules") or [])
+    grade_failed = grade not in GRADE_ORDER or GRADE_ORDER.index(grade) > GRADE_ORDER.index(args.min_grade)
+    policy = payload.get("policy") if isinstance(payload.get("policy"), dict) else {}
+    suppressed = list(policy.get("suppressed_rules") or [])
     if args.json:
         _emit_json(
             {
@@ -323,15 +329,12 @@ def _cmd_verify(args) -> int:
                 "grade_below_min": grade_failed,
                 "min_grade": args.min_grade,
                 "suppressed_rules": suppressed,
-            },
-            None,
+            }
         )
     else:
-        print_verify_result(result, warnings, color=use_color())
-        print(
-            f"  Grade:    {grade}"
-            + (f"  (below the --min-grade {args.min_grade} threshold)" if grade_failed else "")
-        )
+        print_verify_result(result, warnings, color=_color(args))
+        below = f"  (below the --min-grade {args.min_grade} threshold)" if grade_failed else ""
+        print(f"  Grade:    {grade}{below}")
         if suppressed:
             print(f"  Suppressed rules: {', '.join(suppressed)}")
         print()
@@ -339,8 +342,7 @@ def _cmd_verify(args) -> int:
 
 
 def _cmd_keygen(args) -> int:
-    priv_default, _ = default_key_paths()
-    out_dir = args.out_dir or str(Path(priv_default).parent)
+    out_dir = args.out_dir or str(Path(default_key_paths()[0]).parent)
     priv_path, pub_path = generate_keypair(out_dir, name=args.name, force=args.force)
     fingerprint = key_fingerprint(load_private_key(priv_path).public_key())
     print(f"private key: {priv_path}")
@@ -404,19 +406,18 @@ def _cmd_init(args) -> int:
         print(f"error: {suite_path} already exists (use --force to overwrite)", file=sys.stderr)
         return EXIT_ERROR
 
-    scripts = sorted((skill_dir / "scripts").glob("*.py")) if (skill_dir / "scripts").is_dir() else []
+    scripts_dir = skill_dir / "scripts"
+    scripts = sorted(scripts_dir.glob("*.py")) if scripts_dir.is_dir() else []
     if scripts:
-        first = scripts[0].relative_to(skill_dir).as_posix()
-        smoke_run = f"python3 {first} --help"
+        smoke_run = f"python3 {scripts[0].relative_to(skill_dir).as_posix()} --help"
         contains = "usage"
     else:
         smoke_run = 'echo "replace this with a real command from your skill"'
         contains = "replace this"
 
-    name = skill_dir.name
     suite_path.write_text(
         _SUITE_TEMPLATE.format(
-            name=name,
+            name=skill_dir.resolve().name,
             smoke_run=smoke_run,
             contains=contains,
             run_placeholder="python3 scripts/your-script.py",
@@ -430,7 +431,7 @@ def _cmd_init(args) -> int:
 
 def _cmd_formats(args) -> int:
     if args.json:
-        _emit_json({"formats": [{"id": fid, "description": desc} for fid, desc in list_formats()]}, None)
+        _emit_json({"formats": [{"id": fid, "description": desc} for fid, desc in list_formats()]})
         return EXIT_OK
     print("Supported skill formats:")
     for fid, desc in list_formats():
@@ -451,16 +452,31 @@ _COMMANDS = {
 }
 
 
+def _harden_stdio() -> None:
+    """Never crash on output encoding.
+
+    Findings quote skill text verbatim (CJK, emoji, invisible characters);
+    a legacy console or a redirected stream on Windows (cp1252, strict)
+    raised UnicodeEncodeError mid-report - a traceback and a misleading
+    exit code. Unencodable characters are replaced instead.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(errors="replace")
+        except (ValueError, OSError):  # e.g. a detached stream
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _harden_stdio()
     parser = build_parser()
     args = parser.parse_args(argv)
     if not args.command:
         parser.print_help()
         return EXIT_ERROR
-    if getattr(args, "no_color", False):
-        import os
-
-        os.environ["NO_COLOR"] = "1"
     try:
         return _COMMANDS[args.command](args)
     except SkillAttestError as exc:

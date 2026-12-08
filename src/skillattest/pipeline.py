@@ -12,8 +12,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import __version__
+from .cert import keyless as keyless_signing
 from .cert.badge import render_badge_from_certificate
-from .cert.keyless import ambient_identity_available, keyless_available, sign_payload_keyless
 from .cert.models import UnitGrade, build_payload, compute_unit_grade, overall_grade
 from .cert.signer import key_fingerprint, load_private_key, sign_payload, unsigned_envelope
 from .config import default_key_paths
@@ -232,9 +232,9 @@ def certify(
 
     if keyless and (unsigned or key_path):
         raise ConfigError("--keyless cannot be combined with --key or --unsigned")
-    if keyless and not keyless_available():
+    if keyless and not keyless_signing.keyless_available():
         raise SigningError("keyless signing needs the optional extra: pip install 'skillattest[keyless]' (Python 3.11+)")
-    if keyless and not ambient_identity_available():
+    if keyless and not keyless_signing.ambient_identity_available():
         raise SigningError(
             "keyless signing needs a CI identity: run it in GitHub Actions with "
             "'permissions: id-token: write' (or set SIGSTORE_ID_TOKEN). Locally, use --key instead."
@@ -266,7 +266,7 @@ def certify(
         collection_hash=_collection_hash(target),
     )
     if keyless:
-        envelope = sign_payload_keyless(payload, issuer_name=issuer_name, tool_version=__version__)
+        envelope = keyless_signing.sign_payload_keyless(payload, issuer_name=issuer_name, tool_version=__version__)
     elif private_key is not None:
         envelope = sign_payload(payload, private_key, issuer_name=issuer_name, tool_version=__version__)
     else:

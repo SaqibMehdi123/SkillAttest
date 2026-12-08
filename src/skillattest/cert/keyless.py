@@ -172,13 +172,19 @@ class SigstoreBackend:
 
 
 def _verifier():
-    """Production verifier; uses the cached trust root when offline."""
+    """Production verifier with the *current* Sigstore trust root.
+
+    The trust root is refreshed over the network first: the copy embedded in
+    the ``sigstore`` package can predate the log and CA keys that signed a
+    fresh certificate, which would make valid signatures look invalid.
+    Without network access the cached/embedded copy is used instead.
+    """
     from sigstore.verify import Verifier
 
     try:
-        return Verifier.production(offline=True)
-    except Exception:  # no cached trust root yet (first run) - fetch it
         return Verifier.production()
+    except Exception:  # offline: fall back to the cached trust root
+        return Verifier.production(offline=True)
 
 
 #: Replaced in tests with a fake; production code always uses Sigstore.

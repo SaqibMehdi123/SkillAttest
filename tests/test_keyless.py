@@ -127,9 +127,6 @@ class TestCertifyAndVerifyCli:
         monkeypatch.setattr(keyless, "keyless_available", lambda: True)
         monkeypatch.delenv("SIGSTORE_ID_TOKEN", raising=False)
         monkeypatch.delenv("ACTIONS_ID_TOKEN_REQUEST_URL", raising=False)
-        import skillattest.pipeline as pipeline
-
-        monkeypatch.setattr(pipeline, "keyless_available", lambda: True)
         assert cli(["certify", str(make_skill(tmp_path)), "--keyless"]) == 2
         assert "id-token: write" in capsys.readouterr().err
 

@@ -94,7 +94,22 @@ jobs:
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet -e .[dev]
       - name: Run tests
-        run: python -m pytest tests/ -q
+        run: python -m pytest tests/ -q --junitxml=junit.xml
+      - name: Annotate failing tests
+        if: failure()
+        shell: python
+        run: |
+          import os
+          import xml.etree.ElementTree as ET
+
+          if os.path.exists("junit.xml"):
+              for case in ET.parse("junit.xml").iter("testcase"):
+                  for problem in list(case.iter("failure")) + list(case.iter("error")):
+                      node = f"{case.get('classname')} > {case.get('name')}"
+                      text = (problem.get("message") or "") + "\n" + (problem.text or "")
+                      tail = text.strip()[-3000:].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+                      title = node.replace("%", "%25").replace(":", "%3A").replace(",", "%2C")
+                      print(f"::error title={title}::{tail}")
 
   keyless-roundtrip:
     # Real Sigstore signing with this workflow's OIDC identity, then
@@ -117,16 +132,29 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -uo pipefail
+          # expect LABEL EXIT_CODE COMMAND... - runs COMMAND and, when its exit
+          # code differs, surfaces its output as a PR annotation (job logs are
+          # not public, annotations are).
+          expect() {
+            local label="$1" want="$2"; shift 2
+            local out rc
+            out=$("$@" 2>&1); rc=$?
+            printf '%s\n' "$out"
+            if [ "$rc" -ne "$want" ]; then
+              local msg
+              msg=$(printf '%s' "$out" | tail -c 3000 | python3 -c 'import sys; print(sys.stdin.read().replace("%","%25").replace("\r","").replace("\n","%0A"), end="")')
+              echo "::error title=keyless - ${label} (exit ${rc}; expected ${want})::${msg}"
+              exit 1
+            fi
+          }
           S="$RUNNER_TEMP/keyless-demo"
           mkdir -p "$S"
           printf -- '---\nname: keyless-demo\ndescription: Demo skill used to prove keyless certificate signing works.\n---\n\n# Keyless demo\n\nReverse the text the user gives you and return it.\n' > "$S/SKILL.md"
-          skillattest certify "$S" --keyless --issuer-name "SkillAttest CI" || exit 1
-          skillattest verify "$S" --github-repo "$REPO" || exit 1
-          skillattest verify "$S" --github-repo someone-else/elsewhere; rc=$?
-          [ "$rc" -eq 1 ] || { echo "::error::a different repository was accepted (rc=$rc)"; exit 1; }
+          expect "certify" 0 skillattest certify "$S" --keyless --issuer-name "SkillAttest CI"
+          expect "verify own repo" 0 skillattest verify "$S" --github-repo "$REPO"
+          expect "reject other repo" 1 skillattest verify "$S" --github-repo someone-else/elsewhere
           echo "tampered" >> "$S/SKILL.md"
-          skillattest verify "$S" --github-repo "$REPO"; rc=$?
-          [ "$rc" -eq 1 ] || { echo "::error::tampered content was accepted (rc=$rc)"; exit 1; }
+          expect "reject tampering" 1 skillattest verify "$S" --github-repo "$REPO"
           echo "keyless round trip OK"
 
   self-certify:

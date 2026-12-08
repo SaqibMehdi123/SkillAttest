@@ -242,7 +242,7 @@ jobs:
       id-token: write          # keyless signing: no keys or secrets to manage
     steps:
       - uses: actions/checkout@v7
-      - uses: SaqibMehdi123/SkillAttest@v0.5.1
+      - uses: SaqibMehdi123/SkillAttest@v0.5.2
         with:
           path: skills/my-skill
 ```
@@ -271,9 +271,9 @@ The action outputs `grade`, `score`, `passed`, artifact paths (written to `$RUNN
 - [x] GitHub Marketplace listing ([SkillAttest on Marketplace](https://github.com/marketplace/actions/skillattest))
 - [x] Website ([saqibmehdi123.github.io/SkillAttest](https://saqibmehdi123.github.io/SkillAttest/))
 - [x] Context-aware severity: findings in tests, docs and `.github/` that the skill never points to are reported for review instead of failing (0.5.1)
-- [ ] Bounded recursive collection discovery (deeply nested `plugins/*/*/skills/`)
+- [x] Bounded recursive collection discovery: skills nested up to 5 levels deep, such as `plugins/*/skills/*` (0.5.2)
 - [ ] Verification portal (static site + badge API) and revocation
-- [ ] `--jobs` parallel test execution
+- [x] `--jobs` parallel test execution (0.5.2)
 
 ## FAQ
 

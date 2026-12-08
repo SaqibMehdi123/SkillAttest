@@ -107,7 +107,7 @@ def render_badge(
         title += f" - issuer key {cert_digest[:12]}"
 
     # A per-badge clip id, so several badges can be inlined in one page.
-    clip_id = "sa" + hashlib.sha1(f"{title}|{color}|{total}".encode()).hexdigest()[:8]
+    clip_id = "sa" + hashlib.sha256(f"{title}|{color}|{total}".encode()).hexdigest()[:8]
 
     chip_svg = ""
     if chip:

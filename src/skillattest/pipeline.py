@@ -8,6 +8,8 @@ them; the CI exit-code contract is expressed by :attr:`CertifyOutcome.passed`.
 from __future__ import annotations
 
 import json
+import multiprocessing
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -101,6 +103,7 @@ def run_unit_suites(
     base_policy: SandboxPolicy,
     warnings: list[str] | None = None,
     skip_placeholders: bool = True,
+    jobs: int = 1,
 ) -> list[RunSummary]:
     """Run every unit's functional suite.
 
@@ -124,7 +127,18 @@ def run_unit_suites(
         planned.append((unit, load_suite(suite_path)))  # validate every suite first
     if planned:
         preflight(base_policy)
-    return [run_suite(suite, unit, judge=judge, base_policy=base_policy) for unit, suite in planned]
+    if jobs <= 1 or len(planned) <= 1:
+        return [run_suite(suite, unit, judge=judge, base_policy=base_policy) for unit, suite in planned]
+    # Separate worker processes (spawned, never forked from a threaded
+    # parent) so each suite keeps its own sandbox timers and signal handlers.
+    # Results come back in the same order as the sequential path.
+    ctx = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=min(jobs, len(planned)), mp_context=ctx) as pool:
+        futures = [
+            pool.submit(run_suite, suite, unit, judge=judge, base_policy=base_policy)
+            for unit, suite in planned
+        ]
+        return [f.result() for f in futures]
 
 
 def grade_units(units: list[SkillUnit], report: ScanReport, by_path: dict[str, RunSummary]) -> UnitGrade:
@@ -222,6 +236,7 @@ def certify(
     write_sarif: bool = True,
     keyless: bool = False,
     use_ignore_files: bool = True,
+    jobs: int = 1,
 ) -> CertifyOutcome:
     """Run the full certification pipeline over ``path``.
 
@@ -253,7 +268,7 @@ def certify(
     if use_ignore_files:
         warnings += apply_ignore_files(report, units, target)
 
-    summaries = run_unit_suites(units, judge=judge, base_policy=base_policy, warnings=warnings)
+    summaries = run_unit_suites(units, judge=judge, base_policy=base_policy, warnings=warnings, jobs=jobs)
     by_path = {s.skill_dir: s for s in summaries}
     grade = grade_units(units, report, by_path)
 

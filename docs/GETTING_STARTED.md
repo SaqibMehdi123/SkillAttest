@@ -95,7 +95,7 @@ jobs:
       id-token: write          # signs the certificate - no keys or secrets needed
     steps:
       - uses: actions/checkout@v7
-      - uses: SaqibMehdi123/SkillAttest@v0.5.1
+      - uses: SaqibMehdi123/SkillAttest@v0.5.2
         with:
           path: .              # the skill, or a folder of skills
 ```

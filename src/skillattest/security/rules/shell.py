@@ -320,9 +320,10 @@ class CredentialHarvestingRule(Rule):
             flagged_lines: set[int] = set()
             if tf.contains_any(self._TRIGGERS):
                 is_shell = tf.ext in self._SHELL_EXTS
+                is_markdown = tf.is_markdown
                 for line_no, line in tf.iter_lines():
                     # Markdown table rows: `|` is a cell border, not a pipe.
-                    is_table_row = tf.is_markdown and line.lstrip().startswith("|")
+                    is_table_row = is_markdown and line.lstrip().startswith("|")
                     message = self._match_line(line, is_shell, pipes=not is_table_row)
                     if message:
                         flagged_lines.add(line_no)

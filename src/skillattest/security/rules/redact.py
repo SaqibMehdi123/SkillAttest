@@ -19,6 +19,7 @@ __all__ = [
     "GENERIC_ASSIGNMENT_RE",
     "SECRET_KEY_NAME_RE",
     "SECRET_PATTERNS",
+    "looks_like_dummy_secret",
     "looks_like_placeholder",
     "mask",
     "redact",
@@ -33,9 +34,16 @@ SECRET_PATTERNS: list[tuple[str, str, str]] = [
         r"\bgithub_pat_[A-Za-z0-9_]{60,90}\b",
         "revoke the fine-grained token and load it from the environment",
     ),
-    ("OpenAI or Anthropic API key", r"\bsk-(?:ant-api03-|proj-)?[A-Za-z0-9_\-]{20,}\b", "rotate the API key"),
+    # Real keys are random: they contain a digit and an upper-case letter, and
+    # never continue a hyphenated word or URL slug ("samsung-sk-hynix-sell-off").
+    (
+        "OpenAI or Anthropic API key",
+        r"(?<![\w./-])sk-(?:ant-api03-|proj-)?(?=[A-Za-z0-9_\-]*[0-9])(?=[A-Za-z0-9_\-]*[A-Z])[A-Za-z0-9_\-]{20,}\b",
+        "rotate the API key",
+    ),
     ("Google API key", r"\bAIza[0-9A-Za-z_\-]{35}\b", "remove the key and restrict it in the cloud console"),
-    ("Slack token", r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b", "revoke the Slack token"),
+    # Real Slack tokens carry numeric workspace/user ids ("xoxb-from-keyring" is a label).
+    ("Slack token", r"\bxox[baprs]-(?=[0-9A-Za-z-]*[0-9])[0-9A-Za-z-]{10,}\b", "revoke the Slack token"),
     ("Stripe live key", r"\b[sr]k_live_[0-9a-zA-Z]{20,}\b", "roll the Stripe key immediately"),
     ("Twilio API key", r"\bSK[0-9a-f]{32}\b", "rotate the Twilio credentials"),
     ("SendGrid key", r"\bSG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}\b", "rotate the SendGrid key"),
@@ -136,6 +144,56 @@ def looks_like_placeholder(value: str) -> bool:
     if v.startswith(_PLACEHOLDER_PREFIXES) or v.startswith(("/", "./", "~/", "../")):
         return True
     return bool(re.fullmatch(r"[0-9]+|x+|\*+|\.+", v))
+
+
+#: Markers no randomly generated credential realistically contains (a
+#: 4-character run in a 40-character base62 key: ~1 in 400,000).
+_DUMMY_MARKERS = (
+    "example", "dummy", "fake", "test", "sample", "placeholder", "redacted",
+    "your", "xxxx", "0000", "1234", "abcd", "wxyz", "....", "****",
+)
+_DUMMY_WORDS = ("example", "dummy", "fake", "test", "sample", "placeholder", "redacted", "your")
+_DUMMY_HOSTS_RE = re.compile(r"@(?:localhost|127\.0\.0\.1|0\.0\.0\.0|db|postgres|host)(?:[:/]|$)", re.IGNORECASE)
+_KEY_BODY_RE = re.compile(r"[A-Za-z0-9+/=]{40,}")
+
+
+def looks_like_dummy_secret(label: str, value: str, text: str = "", end: int = 0) -> bool:
+    """True when a credential-format match is evidently not a real secret.
+
+    Test suites, redaction code and docs are full of ``sk-test-1234...``,
+    ``AKIAIOSFODNN7EXAMPLE`` (AWS's documentation key) and bare
+    ``-----BEGIN RSA PRIVATE KEY-----`` headers. Those are reported LOW for
+    review instead of HIGH. A random credential has high character variety
+    and none of the markers, so real keys keep their HIGH severity.
+    """
+    if label == "private key block":
+        # A real key has a base64 body right after its header.
+        return _KEY_BODY_RE.search(text[end:end + 400]) is None
+    low = value.lower()
+    if label == "Postgres URL with password":
+        password = value.split("://", 1)[-1].split("@", 1)[0].split(":", 1)[-1].lower()
+        return (
+            any(m in password for m in _DUMMY_MARKERS)
+            or password in {"password", "postgres", "secret", "changeme", "pass", "admin"}
+            or _DUMMY_HOSTS_RE.search(value) is not None
+        )
+    if label == "JSON web token":
+        try:
+            import base64
+            import binascii
+
+            payload = value.split(".")[1]
+            low += base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)).decode("utf-8", "replace").lower()
+        except (IndexError, ValueError, binascii.Error):
+            pass
+        # Words only: digit runs such as "1234" occur in real timestamps.
+        return any(m in low for m in _DUMMY_WORDS) or "john doe" in low
+    # Exact lower- or upper-case only: a random mixed-case key rarely
+    # contains "test" or "ABCD" verbatim, while hand-written fakes do.
+    if any(m in value or m.upper() in value for m in _DUMMY_MARKERS):
+        return True
+    body = re.sub(r"^(?:sk-(?:ant-api03-|proj-|or-v1-)?|akia|gh[pousr]_|github_pat_|aiza|xox[baprs]-|hf_|gsk_)", "", low)
+    return len(body) >= 16 and len(set(body)) < 10
 
 
 def mask(secret: str) -> str:

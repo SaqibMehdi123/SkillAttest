@@ -19,6 +19,7 @@ from .redact import (
     GENERIC_ASSIGNMENT_RE,
     GENERIC_ASSIGNMENT_TRIGGERS,
     SECRET_KEY_NAME_RE,
+    looks_like_dummy_secret,
     looks_like_placeholder,
 )
 
@@ -48,6 +49,21 @@ class ExposedCredentialRule(Rule):
                     continue
                 for match in spec.regex.finditer(content):
                     line_no = tf.line_of(match.start())
+                    if looks_like_dummy_secret(spec.label, match.group(0), content, match.end()):
+                        findings.append(
+                            ctx.finding(
+                                self,
+                                file=tf.rel,
+                                line=line_no,
+                                evidence=tf.line_text(line_no),
+                                severity=Severity.LOW,
+                                description=(
+                                    f"{spec.label} format, but the value looks like a placeholder or "
+                                    "test value; make sure it is not a real credential."
+                                ),
+                            )
+                        )
+                        continue
                     findings.append(
                         ctx.finding(
                             self,

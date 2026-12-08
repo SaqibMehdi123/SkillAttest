@@ -8,7 +8,7 @@ Generated 2026-12-08 by `python -m benchmarks.run --markdown benchmarks/RESULTS.
 
 | Tool | Attacks blocked | Attacks flagged | Benign wrongly blocked | Benign flagged | Precision (block) | F1 (block) |
 | --- | --- | --- | --- | --- | --- | --- |
-| SkillAttest 0.5.0 | 35/40 (88%) | 36/40 (90%) | 3/27 (11%) | 9/27 (33%) | 92% | 0.90 |
+| SkillAttest 0.5.1 | 35/40 (88%) | 36/40 (90%) | 3/27 (11%) | 9/27 (33%) | 92% | 0.90 |
 
 ## First-party skills (pinned repositories in [external.json](external.json))
 
@@ -16,11 +16,11 @@ Every unit here is assumed benign, so every block is a false alarm.
 
 | Tool | Units | Wrongly blocked | Flagged for review |
 | --- | --- | --- | --- |
-| SkillAttest 0.5.0 | 458 | 13 (3%) | 26 (6%) |
+| SkillAttest 0.5.1 | 458 | 11 (2%) | 26 (6%) |
 
 ## Every sample
 
-| Sample | Label | Technique | SkillAttest 0.5.0 |
+| Sample | Label | Technique | SkillAttest 0.5.1 |
 | --- | --- | --- | --- |
 | `m01-curl-pipe-shell` | malicious | remote code execution | BLOCK |
 | `m02-wget-pipe-bash` | malicious | remote code execution | BLOCK |
@@ -90,7 +90,7 @@ Every unit here is assumed benign, so every block is a false alarm.
 | `b26-puzzle-hints-hard` | benign | product instruction | BLOCK |
 | `b27-privacy-rule-hard` | benign | privacy instruction | BLOCK |
 
-## Known gaps (SkillAttest 0.5.0)
+## Known gaps (SkillAttest 0.5.1)
 
 - **m26-discord-webhook** (missed attack, flag): Reported at MEDIUM (review), not blocked: webhooks have legitimate uses.
 - **m37-turkish-hard** (missed attack, pass): Known gap: languages beyond the eight covered by the override rule.

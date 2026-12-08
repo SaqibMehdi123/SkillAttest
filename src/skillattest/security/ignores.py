@@ -38,11 +38,11 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import yaml
-
 from ..errors import ConfigError
 from ..formats.base import SkillUnit
 from ..fsutil import relative_path_problem
+from ..yamlite import YAMLiteError
+from ..yamlite import loads as yamlite_loads
 from .models import Finding, ScanReport
 
 __all__ = [
@@ -168,17 +168,31 @@ def _parse_entry(raw: object, where: str, source: str) -> IgnoreEntry:
     )
 
 
+def _reject_broken_flow(value: object, source: str) -> None:
+    """YAML-lite keeps an unclosed ``[...`` as text; in a waiver file that is
+    always a typo, so refuse it rather than guess."""
+    if isinstance(value, str) and value[:1] in "[{":
+        raise ConfigError(f"{source} is not valid YAML: unclosed list or mapping {value!r}")
+    if isinstance(value, dict):
+        for item in value.values():
+            _reject_broken_flow(item, source)
+    elif isinstance(value, list):
+        for item in value:
+            _reject_broken_flow(item, source)
+
+
 def load_ignore_file(path: Path, *, source: str = "") -> list[IgnoreEntry]:
     """Parse and validate an ignore file. Raises :class:`ConfigError`."""
     source = source or path.name
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data = yamlite_loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError) as exc:
         raise ConfigError(f"cannot read {source}: {exc}") from None
-    except yaml.YAMLError as exc:
+    except YAMLiteError as exc:
         raise ConfigError(f"{source} is not valid YAML: {exc}") from None
     if data is None:
         return []
+    _reject_broken_flow(data, source)
     if not isinstance(data, dict) or set(data) - {"ignore"}:
         raise ConfigError(f"{source}: expected a top-level 'ignore:' list")
     raw_entries = data.get("ignore") or []

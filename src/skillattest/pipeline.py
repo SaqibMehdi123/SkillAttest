@@ -22,7 +22,13 @@ from .formats.base import SkillUnit, discover_skills
 from .fsutil import ARTIFACT_DIRNAME, is_within
 from .report.markdown import render_markdown_report
 from .report.sarif import default_sarif_root, scan_to_sarif
-from .security import RULES_VERSION, apply_suppressions, resolve_rules, scan_units
+from .security import (
+    RULES_VERSION,
+    apply_ignore_files,
+    apply_suppressions,
+    resolve_rules,
+    scan_units,
+)
 from .security.models import ScanReport, Severity
 from .testing.hash import canonical_tree_hash
 from .testing.runner import RunSummary, run_suite
@@ -215,6 +221,7 @@ def certify(
     base_policy: SandboxPolicy | None = None,
     write_sarif: bool = True,
     keyless: bool = False,
+    use_ignore_files: bool = True,
 ) -> CertifyOutcome:
     """Run the full certification pipeline over ``path``.
 
@@ -243,6 +250,8 @@ def certify(
     units = discover_skills(target)
     report = scan_units(units, resolve_rules(custom_rules_dir), fail_on=fail_on)
     apply_suppressions(report, suppress)
+    if use_ignore_files:
+        warnings += apply_ignore_files(report, units, target)
 
     summaries = run_unit_suites(units, judge=judge, base_policy=base_policy, warnings=warnings)
     by_path = {s.skill_dir: s for s in summaries}

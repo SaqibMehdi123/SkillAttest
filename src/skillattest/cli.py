@@ -28,13 +28,21 @@ from .report import (
     default_sarif_root,
     print_cert_info,
     print_check_result,
+    print_ignored,
     print_scan_report,
     print_test_summaries,
     print_verify_result,
     scan_to_sarif,
     use_color,
 )
-from .security import RULES_VERSION, apply_suppressions, builtin_rules, resolve_rules, scan_units
+from .security import (
+    RULES_VERSION,
+    apply_ignore_files,
+    apply_suppressions,
+    builtin_rules,
+    resolve_rules,
+    scan_units,
+)
 from .security.models import Severity
 from .testing.judges import get_judge
 from .testing.sandbox import DEFAULT_MAX_CASE_TIMEOUT, SandboxPolicy, choose_mode
@@ -86,6 +94,18 @@ def _add_scan_options(parser: argparse.ArgumentParser) -> None:
         help="suppress a rule's findings (repeatable; recorded in the certificate)",
     )
     parser.add_argument("--sarif", metavar="PATH", help="also write a SARIF 2.1.0 report")
+    _add_ignore_option(parser)
+
+
+def _add_ignore_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--no-ignore-file",
+        action="store_true",
+        help=(
+            "do not apply the skill's own .skillattest-ignore.yaml waivers - use this "
+            "when checking a skill you did not write"
+        ),
+    )
 
 
 def _add_exec_options(parser: argparse.ArgumentParser) -> None:
@@ -156,6 +176,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="high",
         help="fail when problems reach this severity (default: high)",
     )
+    _add_ignore_option(p_check)
     _add_exec_options(p_check)
     _add_output_options(p_check)
 
@@ -208,6 +229,11 @@ def build_parser() -> argparse.ArgumentParser:
         choices=list(GRADE_ORDER),
         default="C",
         help="exit 1 when the certified grade is below this (default: C, i.e. F fails)",
+    )
+    p_verify.add_argument(
+        "--strict",
+        action="store_true",
+        help="exit 1 when the certificate waived any finding (--suppress or an ignore file)",
     )
     _add_output_options(p_verify)
 
@@ -284,12 +310,15 @@ def _cmd_scan(args) -> int:
     units = discover_skills(args.path)
     report = scan_units(units, resolve_rules(args.rules_dir), Severity.parse(args.fail_on))
     apply_suppressions(report, args.suppress)
+    warnings = [] if args.no_ignore_file else apply_ignore_files(report, units, args.path)
     if args.sarif:
         _write_json(args.sarif, scan_to_sarif(report, __version__, scan_root=default_sarif_root(args.path)))
     if args.json:
         _emit_json(report.to_dict())
     else:
         print_scan_report(report, color=_color(args))
+    for warning in warnings:
+        print(f"warning: {warning}", file=sys.stderr)
     return EXIT_OK if report.passed else EXIT_NEGATIVE
 
 
@@ -323,6 +352,7 @@ def _cmd_certify(args) -> int:
         key_path=args.key,
         unsigned=args.unsigned,
         keyless=args.keyless,
+        use_ignore_files=not args.no_ignore_file,
         out_dir=args.out,
         validity_days=args.validity_days,
         issuer_name=args.issuer_name,
@@ -370,6 +400,7 @@ def _cmd_check(args) -> int:
         docker_image=args.docker_image,
         allow_unsafe=_allow_unsafe(args),
         judge=get_judge(),
+        use_ignore_files=not args.no_ignore_file,
     )
     if args.json:
         _emit_json(outcome.to_dict())
@@ -401,6 +432,9 @@ def _cmd_verify(args) -> int:
     grade_failed = grade not in GRADE_ORDER or GRADE_ORDER.index(grade) > GRADE_ORDER.index(args.min_grade)
     policy = payload.get("policy") if isinstance(payload.get("policy"), dict) else {}
     suppressed = list(policy.get("suppressed_rules") or [])
+    ignored = [i for i in (policy.get("ignored") or []) if isinstance(i, dict)]
+    waived = bool(suppressed or ignored)
+    strict_failed = args.strict and waived
     if args.json:
         _emit_json(
             {
@@ -413,6 +447,8 @@ def _cmd_verify(args) -> int:
                 "grade_below_min": grade_failed,
                 "min_grade": args.min_grade,
                 "suppressed_rules": suppressed,
+                "ignored": ignored,
+                "strict_failed": strict_failed,
             }
         )
     else:
@@ -421,8 +457,12 @@ def _cmd_verify(args) -> int:
         print(f"  Grade:    {grade}{below}")
         if suppressed:
             print(f"  Suppressed rules: {', '.join(suppressed)}")
+        print_ignored(ignored, color=_color(args))
+        if strict_failed:
+            print("  REJECTED (--strict): the certificate waived findings - see above")
         print()
-    return EXIT_OK if result.valid and not warnings and not grade_failed else EXIT_NEGATIVE
+    ok = result.valid and not warnings and not grade_failed and not strict_failed
+    return EXIT_OK if ok else EXIT_NEGATIVE
 
 
 def _cmd_keygen(args) -> int:

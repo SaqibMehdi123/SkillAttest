@@ -1,5 +1,6 @@
 """Security scanning for agent skills."""
 
+from .ignores import IGNORE_FILENAMES, apply_ignore_files
 from .models import Finding, ScanReport, Severity, UnitScan
 from .rules import RULES_VERSION, Rule, ScanContext
 from .scanner import (
@@ -11,6 +12,7 @@ from .scanner import (
 )
 
 __all__ = [
+    "IGNORE_FILENAMES",
     "RULES_VERSION",
     "Finding",
     "Rule",
@@ -18,6 +20,7 @@ __all__ = [
     "ScanReport",
     "Severity",
     "UnitScan",
+    "apply_ignore_files",
     "apply_suppressions",
     "builtin_rules",
     "load_custom_rules",

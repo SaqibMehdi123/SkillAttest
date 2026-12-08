@@ -50,6 +50,19 @@ def _echo(message: str = "") -> None:
     print(message)
 
 
+def print_ignored(ignored: list[dict], color: bool = True, indent: str = "  ") -> None:
+    """Waivers from ignore files (dicts as in ``policy.ignored``)."""
+    used = [i for i in ignored if i.get("findings")]
+    if not used:
+        return
+    total = sum(int(i.get("findings") or 0) for i in used)
+    sources = sorted({str(i.get("source") or "") for i in used})
+    _echo(_c(f"{indent}Ignored:   {total} finding(s) waived by {', '.join(sources)}", _YELLOW, color))
+    for i in used:
+        files = ", ".join(i.get("files") or [])
+        _echo(_c(f"{indent}           {i.get('rule')} in {files} ({i.get('findings')}) - {i.get('reason')}", _DIM, color))
+
+
 def print_scan_report(report: ScanReport, color: bool = True) -> None:
     _echo(_c("SkillAttest security scan", _BOLD, color))
     _echo()
@@ -83,6 +96,7 @@ def print_scan_report(report: ScanReport, color: bool = True) -> None:
     _echo(f"  Findings: {', '.join(parts) if parts else 'none'}")
     _echo(f"  Policy: fails on {_c(report.fail_on.label + '+', _BOLD, color)}  |  "
           f"Rules run: {report.rules_run}  |  Duration: {report.duration_ms} ms")
+    print_ignored([i.to_dict() for i in report.ignored], color=color)
     if report.passed:
         _echo(_c("  RESULT: PASS", _GREEN + _BOLD, color))
     else:
@@ -93,6 +107,10 @@ def print_scan_report(report: ScanReport, color: bool = True) -> None:
 def print_test_summaries(summaries, color: bool = True, judge_available: bool = False) -> None:
     _echo(_c("SkillAttest functional tests", _BOLD, color))
     _echo()
+    if not summaries:
+        _echo(f"  {_c('no test suite', _YELLOW, color)}  "
+              f"{_c('(add one with: skillattest init <skill> - grade A needs passing tests)', _DIM, color)}")
+        _echo()
     for summary in summaries:
         header = f"  {summary.skill_name} - suite '{summary.suite_name}'"
         _echo(_c(header, _BOLD, color))
@@ -147,6 +165,7 @@ def print_cert_info(payload: dict, cert_path: str, badge_path: str, signed: bool
     tests = payload.get("tests", {})
     _echo(f"  Tests:   {tests.get('passed', 0)}/{tests.get('cases', 0)} passed"
           + (f"  (judge: {tests.get('judge_skipped', 0)} skipped)" if tests.get("judge_skipped") else ""))
+    print_ignored(list((payload.get("policy") or {}).get("ignored") or []), color=color, indent="  ")
     for skill in payload.get("skills", []):
         _echo(_c(f"  Skill:   {skill.get('name')} [{skill.get('format')}] "
                  f"hash {str(skill.get('content_hash', ''))[:16]}\u2026", _DIM, color))
@@ -186,6 +205,9 @@ def print_check_result(outcome, color: bool = True) -> None:
         f"{len(outcome.minor)} minor notes"
     )
     _echo(f"  Tests:     {outcome.tests_line}")
+    print_ignored([i.to_dict() for i in outcome.report.ignored], color=color)
+    if outcome.report.ignored_count:
+        _echo(_c(f"             To see them anyway: skillattest check {outcome.path} --no-ignore-file", _DIM, color))
 
     problems = outcome.top_problems()
     if problems:

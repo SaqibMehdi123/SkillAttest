@@ -145,6 +145,19 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _policy_section(report: ScanReport, suppressed_rules: list[str]) -> dict:
+    """What was waived, and how: ``--suppress`` rules and ignore-file entries.
+
+    ``ignored`` is present only when an ignore file waived something, so
+    certificates without waivers are unchanged.
+    """
+    policy = {"fail_on": report.fail_on.label, "suppressed_rules": sorted(set(suppressed_rules))}
+    ignored = [i.to_dict() for i in getattr(report, "ignored", []) if i.findings]
+    if ignored:
+        policy["ignored"] = ignored
+    return policy
+
+
 def build_payload(
     *,
     units,
@@ -246,7 +259,7 @@ def build_payload(
         "grade": grade.grade,
         "score": grade.score,
         "grade_reasons": grade.reasons,
-        "policy": {"fail_on": report.fail_on.label, "suppressed_rules": sorted(set(suppressed_rules))},
+        "policy": _policy_section(report, suppressed_rules),
         "evaluation": evaluation,
         "security": {
             "passed": report.passed,
@@ -388,8 +401,11 @@ def verify_certificate(
             actual_collection = canonical_tree_hash(root)
             if actual_collection != expected_collection:
                 result.valid = False
-                result.errors.append(
-                    "collection hash mismatch: the target contains files that were "
-                    "not present when the certificate was issued"
-                )
+                # A changed skill already explains the mismatch; only report
+                # it on its own when every skill still matches.
+                if not result.errors:
+                    result.errors.append(
+                        "collection hash mismatch: files outside the certified skills were "
+                        "added, removed or changed after the certificate was issued"
+                    )
     return result, warnings

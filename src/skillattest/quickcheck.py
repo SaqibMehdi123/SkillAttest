@@ -19,7 +19,7 @@ from pathlib import Path
 from .cert.models import UnitGrade
 from .formats.base import SkillUnit, discover_skills
 from .pipeline import grade_units, run_unit_suites
-from .security import resolve_rules, scan_units
+from .security import apply_ignore_files, resolve_rules, scan_units
 from .security.models import Finding, ScanReport, Severity
 from .testing.runner import RunSummary
 from .testing.sandbox import DEFAULT_MAX_CASE_TIMEOUT, SandboxPolicy, choose_mode
@@ -133,7 +133,9 @@ class CheckOutcome:
                 "serious": len(self.serious),
                 "to_review": len(self.to_review),
                 "minor": len(self.minor),
+                "ignored": self.report.ignored_count,
             },
+            "ignored": [i.to_dict() for i in self.report.ignored],
             "tests": {
                 "has_tests": self.has_tests,
                 "ran": bool(self.summaries),
@@ -164,6 +166,7 @@ def check(
     docker_image: str = "python:3.12-slim",
     allow_unsafe: bool = False,
     judge=None,
+    use_ignore_files: bool = True,
 ) -> CheckOutcome:
     """Scan, test (when isolation is available) and grade ``path``.
 
@@ -173,10 +176,12 @@ def check(
     target = Path(path)
     units = discover_skills(target)
     report = scan_units(units, resolve_rules(None), fail_on=fail_on)
+    warnings: list[str] = []
+    if use_ignore_files:
+        warnings += apply_ignore_files(report, units, target)
 
     has_tests = any(_has_real_suite(u) for u in units)
     summaries: list[RunSummary] = []
-    warnings: list[str] = []
     note = ""
     mode = None
     if has_tests:

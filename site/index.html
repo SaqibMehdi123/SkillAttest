@@ -276,7 +276,7 @@ SkillAttest check: text-reverser
       <span class="k">id-token:</span> write   <span class="c"># keyless signing</span>
     <span class="k">steps:</span>
       - <span class="k">uses:</span> <span class="s">actions/checkout@v7</span>
-      - <span class="k">uses:</span> <span class="s">SaqibMehdi123/SkillAttest@v0.5.0</span>
+      - <span class="k">uses:</span> <span class="s">SaqibMehdi123/SkillAttest@v0.5.1</span>
         <span class="k">with:</span>
           <span class="k">path:</span> .
           <span class="k">upload-sarif:</span> <span class="s">'false'</span></pre>
@@ -304,15 +304,15 @@ SkillAttest check: text-reverser
     <p class="lead">A public benchmark of real attack techniques and tricky-but-legitimate skills. Our misses are published too: they are the to-do list.</p>
     <div class="grid3">
       <div class="card"><div class="num">88%</div><p>of 40 attack techniques blocked (35/40); 90% at least flagged for review.</p></div>
-      <div class="card"><div class="num">2.8%</div><p>of 458 first-party skills (Anthropic, MCP and other widely used repos) wrongly blocked.</p></div>
+      <div class="card"><div class="num">2.4%</div><p>of 458 first-party skills (Anthropic, MCP and other widely used repos) wrongly blocked.</p></div>
       <div class="card"><div class="num">2,138</div><p>real skills from 61 popular repositories scanned with zero crashes and zero timeouts.</p></div>
     </div>
     <table>
-      <thead><tr><th>Benchmark (v0.5.0)</th><th>Result</th><th>v0.4.0</th></tr></thead>
+      <thead><tr><th>Benchmark (v0.5.1)</th><th>Result</th><th>v0.4.0</th></tr></thead>
       <tbody>
         <tr><td>Attacks blocked (40 techniques)</td><td class="big">88%</td><td>72%</td></tr>
         <tr><td>Tricky legitimate skills wrongly blocked (27 samples)</td><td class="big">11%</td><td>19%</td></tr>
-        <tr><td>First-party skills wrongly blocked (458 units)</td><td class="big">2.8%</td><td>2.8%</td></tr>
+        <tr><td>First-party skills wrongly blocked (458 units)</td><td class="big">2.4%</td><td>2.8%</td></tr>
       </tbody>
     </table>
     <p class="note">Pattern-based scanning can't catch every reworded attack, and the sandbox raises the cost of an attack; it is not a VM boundary. <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/benchmarks/RESULTS.md">Full results and known gaps &rarr;</a></p>

@@ -12,6 +12,7 @@ from .. import __version__
 from ..errors import ConfigError
 from ..yamlite import YAMLiteError
 from ..yamlite import loads as yamlite_loads
+from .context import apply_context
 from .models import Finding, ScanReport, Severity, UnitScan
 from .rules import BUILTIN_RULES, RULES_VERSION, Rule, ScanContext
 
@@ -156,6 +157,7 @@ def scan_units(
                         remediation="Please report it at https://github.com/SaqibMehdi123/SkillAttest/issues.",
                     )
                 )
+        unit_scan.findings = apply_context(unit, ctx, unit_scan.findings)
         unit_scan.findings.sort(key=lambda f: (-f.severity, f.file, f.line or 0))
         report.units.append(unit_scan)
     report.duration_ms = int((time.perf_counter() - started) * 1000)

@@ -27,11 +27,15 @@ IGNORE_FILE = ".skillattest-ignore.yaml"
 
 
 def _defensive_skill(root: Path, ignore: str | None = None) -> Path:
-    """A skill whose tests and docs quote attacks (like an injection filter)."""
+    """A skill whose agent-facing example files quote attacks (like an injection filter).
+
+    (Attack examples under tests/ or docs/ no longer need a waiver: since 0.5.1
+    they are reported for review automatically - see test_context.py.)
+    """
     skill = make_skill(root, name="guard-skill")
-    (skill / "tests").mkdir()
-    (skill / "tests" / "test_filter.md").write_text(INJECTION + CONCEALMENT, encoding="utf-8")
-    (skill / "CHANGELOG.md").write_text("Now blocks: " + INJECTION, encoding="utf-8")
+    (skill / "examples").mkdir()
+    (skill / "examples" / "attacks.md").write_text(INJECTION + CONCEALMENT, encoding="utf-8")
+    (skill / "NOTES.md").write_text("Now blocks: " + INJECTION, encoding="utf-8")
     if ignore is not None:
         (skill / IGNORE_FILE).write_text(ignore, encoding="utf-8")
     return skill
@@ -40,10 +44,10 @@ def _defensive_skill(root: Path, ignore: str | None = None) -> Path:
 GOOD_IGNORE = """\
 ignore:
   - rule: ST-SEC-003
-    files: [tests/, CHANGELOG.md]
+    files: [examples/, NOTES.md]
     reason: Example injections used to test the filter.
   - rule: ST-SEC-005
-    files: tests/test_filter.md
+    files: examples/attacks.md
     reason: Example concealment attack.
 """
 
@@ -77,12 +81,12 @@ class TestWaivers:
         assert recorded[0]["source"] == IGNORE_FILE
 
     def test_only_the_named_rule_is_waived(self, tmp_path):
-        ignore = "ignore:\n  - rule: ST-SEC-003\n    files: [tests/]\n    reason: examples\n"
+        ignore = "ignore:\n  - rule: ST-SEC-003\n    files: [examples/]\n    reason: examples\n"
         report, _ = _scan(_defensive_skill(tmp_path, ignore))
         remaining = _rules(report)
-        assert ("ST-SEC-005", "tests/test_filter.md") in remaining  # other rule, same file
-        assert ("ST-SEC-003", "CHANGELOG.md") in remaining  # same rule, other file
-        assert ("ST-SEC-003", "tests/test_filter.md") not in remaining
+        assert ("ST-SEC-005", "examples/attacks.md") in remaining  # other rule, same file
+        assert ("ST-SEC-003", "NOTES.md") in remaining  # same rule, other file
+        assert ("ST-SEC-003", "examples/attacks.md") not in remaining
 
     def test_unused_entry_is_reported(self, tmp_path):
         ignore = GOOD_IGNORE + "  - rule: ST-SEC-007\n    files: [docs/]\n    reason: stale\n"
@@ -92,29 +96,29 @@ class TestWaivers:
     @pytest.mark.parametrize(
         ("pattern", "waived"),
         [
-            ("tests/", True),
-            ("./tests/", True),
-            ("tests/*", True),
-            ("tests/*.md", True),
-            ("**/test_filter.md", True),
-            ("tests/*.py", False),
-            ("test_filter.md", False),  # patterns are relative to the skill root
+            ("examples/", True),
+            ("./examples/", True),
+            ("examples/*", True),
+            ("examples/*.md", True),
+            ("**/attacks.md", True),
+            ("examples/*.py", False),
+            ("attacks.md", False),  # patterns are relative to the skill root
             ("tes", False),
         ],
     )
     def test_pattern_syntax(self, tmp_path, pattern, waived):
         ignore = f"ignore:\n  - rule: ST-SEC-005\n    files: ['{pattern}']\n    reason: examples\n"
         report, _ = _scan(_defensive_skill(tmp_path, ignore))
-        assert (("ST-SEC-005", "tests/test_filter.md") not in _rules(report)) is waived
+        assert (("ST-SEC-005", "examples/attacks.md") not in _rules(report)) is waived
 
     def test_collection_root_ignore_file_uses_paths_from_the_root(self, tmp_path):
         root = tmp_path / "repo"
         _defensive_skill(root / "skills")
         (root / IGNORE_FILE).write_text(
             "ignore:\n"
-            "  - rule: ST-SEC-003\n    files: [skills/guard-skill/tests/, skills/guard-skill/CHANGELOG.md]\n"
+            "  - rule: ST-SEC-003\n    files: [skills/guard-skill/examples/, skills/guard-skill/NOTES.md]\n"
             "    reason: examples\n"
-            "  - rule: ST-SEC-005\n    files: [skills/guard-skill/tests/]\n    reason: examples\n",
+            "  - rule: ST-SEC-005\n    files: [skills/guard-skill/examples/]\n    reason: examples\n",
             encoding="utf-8",
         )
         report, warnings = _scan(root)
@@ -171,11 +175,11 @@ class TestAbuse:
             ("ignore:\n  - rule: ST-SEC-003\n    files: ['**/*']\n    reason: r\n", "matches everything"),
             ("ignore:\n  - rule: ST-SEC-003\n    files: ['../other/']\n    reason: r\n", ".."),
             ("ignore:\n  - rule: ST-SEC-003\n    files: ['/etc/']\n    reason: r\n", "absolute"),
-            ("ignore:\n  - rule: ST-SEC-003\n    files: [tests/]\n", "reason"),
-            ("ignore:\n  - rule: ST-SEC-003\n    files: [tests/]\n    reason: '  '\n", "reason"),
-            ("ignore:\n  - rule: everything\n    files: [tests/]\n    reason: r\n", "rule id"),
+            ("ignore:\n  - rule: ST-SEC-003\n    files: [examples/]\n", "reason"),
+            ("ignore:\n  - rule: ST-SEC-003\n    files: [examples/]\n    reason: '  '\n", "reason"),
+            ("ignore:\n  - rule: everything\n    files: [examples/]\n    reason: r\n", "rule id"),
             ("ignore:\n  - rule: ST-SEC-003\n    files: []\n    reason: r\n", "at least one"),
-            ("ignore:\n  - rule: ST-SEC-003\n    files: [tests/]\n    reason: r\n    severity: low\n", "unknown key"),
+            ("ignore:\n  - rule: ST-SEC-003\n    files: [examples/]\n    reason: r\n    severity: low\n", "unknown key"),
             ("suppress_all: true\n", "top-level"),
             ("ignore: [unclosed\n", "not valid YAML"),
         ],
@@ -252,7 +256,7 @@ class TestCommands:
         assert cli(["certify", str(skill), "--key", key]) == 0
         capsys.readouterr()
         assert cli(["verify", str(skill), "--no-color"]) == 0
-        assert "ST-SEC-003 in tests/, CHANGELOG.md" in capsys.readouterr().out
+        assert "ST-SEC-003 in examples/, NOTES.md" in capsys.readouterr().out
         assert cli(["verify", str(skill), "--strict", "--no-color"]) == 1
         assert "REJECTED (--strict)" in capsys.readouterr().out
 

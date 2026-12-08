@@ -25,6 +25,8 @@ The scanner is **static, heuristic and crash-bounded**:
 
 - **Static** — scanning never executes skill code; there is no scan-time attack surface from the skill itself.
 - **Heuristic** — rules are curated regex/structure detectors tuned for precision on known attack patterns. They are not a proof of safety; novel or sophisticated obfuscation can evade them.
+- **Context-aware** — a high finding in a test, documentation or `.github/` file that no `SKILL.md` mentions is reported at medium (still listed, not blocking). Leaked credentials, hidden Unicode, `SKILL.md`, manifests and custom company rules keep their severity everywhere. See [RULES.md](RULES.md) for the exact file list.
+- **Binary-aware** — images, fonts and other binary files are scanned by their printable strings (like the Unix `strings` tool), so a payload hidden in a fake image is still found without scanning megabytes of noise.
 - **Crash-bounded** — a rule that raises becomes an `ST-SEC-000`-style internal info finding, never a scanner crash. Malformed files, binary blobs and hostile encodings degrade to findings.
 
 Evidence in findings is **redacted** (credentials show first/last characters only) so reports and SARIF uploads never leak the secrets they detect.
@@ -62,6 +64,7 @@ Per-case scratch directories are always deleted afterwards.
 
 ## What SkillAttest does not protect against
 
+- **Attacks placed in tests or docs with an indirect pointer** — an instruction in `docs/x.md` that `SKILL.md` reaches only indirectly (for example "read the guide linked in README") is reported at medium, not blocked. Review medium findings before installing third-party skills.
 - **Novel attacks** not covered by the current rule set (please report missed samples — see below).
 - **Semantic maliciousness** that only shows at runtime against live systems — functional suites catch behavior the author chose to test; they cannot prove intent.
 - **Compromise of the signing key** — protect your private key; rotate with a new keypair and re-certify if you suspect leakage.

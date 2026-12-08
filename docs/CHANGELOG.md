@@ -4,6 +4,49 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.5.1] — 2026-12-08
+
+Precision and speed on whole repositories. Rule pack `2026.12.5`. Driven by
+a scan of 60 popular skill repositories, where most "serious" findings sat
+in files the agent never loads.
+
+### Changed
+
+- **Context-aware severity.** A high finding in a test, documentation or
+  `.github/` file is reported at medium ("to review") with a note naming
+  the context, instead of failing the scan. It keeps its severity when a
+  `SKILL.md` mentions the file or a folder containing it, for `SKILL.md`
+  and manifests, for leaked credentials (ST-SEC-001/002), hidden Unicode
+  (ST-SEC-012) and for custom rule packs. Nothing is hidden. See
+  [RULES.md](RULES.md) for the exact file list.
+- **Placeholder credentials** (AWS's documentation key, `sk-test-…`,
+  `…0000…`, a private-key header with no key body, `postgres://…:password@localhost`)
+  are reported at low instead of high. Real-looking keys stay high in any
+  file.
+- **Binary files are scanned by their printable strings.** A payload
+  hidden in a fake image is still found; megabytes of image noise are no
+  longer pushed through every rule. Scans of repositories with images or
+  WASM are several times faster (one went from 158 s to 33 s) with
+  identical findings.
+
+### Fixed
+
+- ST-SEC-001 matched words shaped like tokens: a URL slug containing
+  `-sk-` ("samsung-sk-hynix-sell-off…") as an OpenAI key, and a label like
+  `xoxb-from-keyring` as a Slack token. Keys now need the digits and
+  capitals real keys always have, and must not continue a hyphenated word.
+- ST-SEC-003 flagged ordinary sentences ending in "...and new rules." as an
+  injected instruction set. "New instructions:" anywhere, and "New rules."
+  opening a line, are still detected.
+
+### Benchmark
+
+- Sample m21 now uses a random-looking AWS key: its old value,
+  `AKIAIOSFODNN7EXAMPLE`, is AWS's documentation key and is now correctly
+  treated as a placeholder. Attack recall and false-block rate are
+  unchanged (35/40 blocked, 3/27 benign wrongly blocked); first-party
+  skills wrongly blocked fell from 13/458 to 11/458.
+
 ## [0.5.0] — 2026-12-08
 
 Fewer false alarms for skills that quote attacks, and better detection of

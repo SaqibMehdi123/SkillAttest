@@ -1,10 +1,20 @@
 # Security rules reference
 
-SkillAttest ships **22 built-in rules** (rule pack version `2026.12.4`) organized in seven packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
+SkillAttest ships **22 built-in rules** (rule pack version `2026.12.5`) organized in seven packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
 
 Rules run over whole files, so an injection hard-wrapped across two markdown lines is still found (reported at the line where it starts). Pack `2026.12.3` was tuned against 458 first-party skills and plugins (see [REALWORLD_PILOT.md](REALWORLD_PILOT.md#pilot-2-first-party-repositories-2026-12)); the precision notes below record each deliberate trade-off.
 
 Severity ladder: `critical > high > medium > low > info`. The default policy fails a scan (`--fail-on high`) when findings reach HIGH; grades of F block certification.
+
+**Context-aware severity (since `2026.12.5`).** An agent loads `SKILL.md` and what it points to; it does not load a repository's tests, contributor docs or GitHub issue templates. A **high** finding in such a file is reported at **medium** ("to review"), with a note naming the context, so it no longer fails the scan:
+
+| Context | Files |
+| --- | --- |
+| tests | anything under `test/`, `tests/`, `__tests__/`, `spec/`, `fixtures/`, `testdata/`, `e2e/`; `*.test.*`, `*.spec.*`, `test_*.py`, `*_test.py`, `*_test.go` |
+| documentation | anything under `docs/`, `doc/`, `documentation/`, `READMEs/`; `README*`, `CHANGELOG*`, `CONTRIBUTING*`, `SECURITY*`, `LICENSE*` |
+| repository metadata | anything under `.github/` |
+
+The finding keeps its severity when: the file (or a folder containing it, e.g. `docs/`) is **mentioned in a `SKILL.md`** of the skill, since the agent may then read or run it; the file is `SKILL.md` or the manifest; the rule is ST-SEC-001 (a real credential leaks from a test file too), ST-SEC-002 or ST-SEC-012 (invisible characters are concealment anywhere); or the rule comes from a custom pack (company policy applies everywhere). Nothing is hidden: every finding is still listed. Measured on 60 popular skill repositories, 83% of high findings were in these files.
 
 Suppressions: `--suppress ST-SEC-014` removes a rule's findings and **records the suppression in the certificate** — consumers can see what was waived.
 
@@ -36,6 +46,8 @@ Custom packs: `--rules-dir <dir>` loads extra regex rules from `*.json` / `*.yam
 ### ST-SEC-001 — Exposed credential · severity: high
 
 Detects hardcoded credentials: AWS keys (`AKIA…`), Anthropic/OpenAI-style API keys (`sk-ant…`, `sk-…`), GitHub tokens (`ghp_…`), private key blocks, generic `PASSWORD=`/`TOKEN=`/`SECRET=` assignments with populated values. Evidence is redacted to the first and last characters.
+
+*New in 2026.12.5:* values that are evidently not real credentials are reported at **low** ("make sure it is not a real credential") instead of high: AWS's documentation key `AKIAIOSFODNN7EXAMPLE`, values containing `example`, `test`, `dummy`, `fake`, `your`, `0000`, `1234`, `abcd` and similar markers (exact lower or upper case), values with fewer than ten distinct characters, a `-----BEGIN … PRIVATE KEY-----` header with no key body after it, `postgres://user:password@localhost`-style URLs, and JWTs whose payload is the jwt.io example. A random credential practically never matches (measured: 2 in 20,000 random 95-character keys), and a real key in any file, tests included, stays high.
 
 *Remediation:* move the secret to the environment, rotate the leaked credential, and scrub history before publishing.
 

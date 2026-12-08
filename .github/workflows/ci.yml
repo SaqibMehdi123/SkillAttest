@@ -131,14 +131,16 @@ jobs:
         env:
           REPO: ${{ github.repository }}
         run: |
-          set -uo pipefail
+          # Actions runs bash with -e; two checks below MUST exit 1, so exit
+          # codes are captured explicitly instead of aborting the script.
+          set +e -uo pipefail
           # expect LABEL EXIT_CODE COMMAND... - runs COMMAND and, when its exit
           # code differs, surfaces its output as a PR annotation (job logs are
           # not public, annotations are).
           expect() {
             local label="$1" want="$2"; shift 2
             local out rc
-            out=$("$@" 2>&1); rc=$?
+            out=$("$@" 2>&1) && rc=0 || rc=$?
             printf '%s\n' "$out"
             if [ "$rc" -ne "$want" ]; then
               local msg

@@ -1,0 +1,35 @@
+name: Teams or marketplace inquiry
+description: Interested in SkillAttest for your company or skill marketplace?
+title: "[Inquiry] "
+labels: ["inquiry"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Tell us a little about what you need and we'll follow up.
+        Issues are public. Add only what you're comfortable sharing; we can continue privately.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: I'm asking about
+      options:
+        - Teams (controlling which skills a company may use)
+        - Marketplace or registry integration
+        - Commercial licence (redistribution or embedding)
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: org
+    attributes:
+      label: Organisation or project (optional)
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: input
+    id: contact
+    attributes:
+      label: How should we reach you privately? (optional)

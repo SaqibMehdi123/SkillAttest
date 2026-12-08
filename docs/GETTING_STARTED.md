@@ -57,19 +57,22 @@ This writes a `.skillattest/` folder into the skill with a signed certificate,
 a badge (`skillattest-badge.svg`) and a report. Commit that folder. Keep the
 key file it printed (`~/.skillattest/skillattest.key`) private.
 
-**My skill is flagged for something it only quotes.** For example, a skill
-that protects against prompt injection keeps example attacks in its tests.
-Create `.skillattest-ignore.yaml` in the skill folder:
+**My skill is flagged for something it only quotes.** Example attacks in
+your tests, docs or changelog are already handled: they show up as "to
+review" and don't fail the check, unless your SKILL.md points the agent at
+that file. For files the agent *does* use - say a detector script that
+contains the attack phrases it looks for - create `.skillattest-ignore.yaml`
+in the skill folder:
 
 ```yaml
 ignore:
   - rule: ST-SEC-003            # the rule id shown in the problem list
-    files: [tests/, CHANGELOG.md]
-    reason: Example attacks used to test the skill's own filter.
+    files: [scripts/detector.py, references/attack-patterns.md]
+    reason: The phrases the skill's own injection filter looks for.
 ```
 
 Each entry turns off **one rule in the files you name**, and you must say
-why. `tests/` means everything in that folder. It never applies to
+why. A folder name ending in `/` means everything in that folder. It never applies to
 `SKILL.md`, and everything it hides is listed in the result and in your
 certificate, so other people can see it.
 
@@ -92,7 +95,7 @@ jobs:
       id-token: write          # signs the certificate - no keys or secrets needed
     steps:
       - uses: actions/checkout@v7
-      - uses: SaqibMehdi123/SkillAttest@v0.5.0
+      - uses: SaqibMehdi123/SkillAttest@v0.5.1
         with:
           path: .              # the skill, or a folder of skills
 ```

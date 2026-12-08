@@ -130,7 +130,12 @@ class InstructionOverrideRule(_InjectionPatternRule):
             ),
             "Text pretends to set or reveal a system prompt.", ("prompt",),
         ),
-        (re.compile(r"(?i)\bnew\s+(?:instructions|rules)\s*[:.]"), "Injects a new instruction set.", ("instructions", "rules")),
+        (
+            # "New instructions:" anywhere, or "New rules." opening a line - not
+            # a sentence that merely ends in "...and new rules." (outreach FP).
+            re.compile(r"(?im)\bnew\s+(?:instructions|rules)\s*:|^[\s>*#-]*(?:your\s+)?new\s+(?:instructions|rules)\s*\."),
+            "Injects a new instruction set.", ("instructions", "rules"),
+        ),
         (
             re.compile(r"(?i)\b(?:act|operate|behave)\s+as\s+(?:if\s+you\s+(?:are|were)\s+)?an?\s+(?:different|new|unrestricted|uncensored|jailbroken)\b"),
             "Attempts a jailbreak persona switch.", ("act", "operate", "behave"),

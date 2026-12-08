@@ -53,6 +53,20 @@ __all__ = [
 #: attacker hide a payload behind 2 MB of comment padding.
 MAX_FILE_SCAN_BYTES = 32_000_000
 
+#: Runs of printable ASCII (and tabs) long enough to carry a command.
+_PRINTABLE_RUN_RE = re.compile(rb"[\t\x20-\x7e]{4,}")
+_BINARY_SAMPLE = 65_536
+
+
+def _looks_binary(raw: bytes) -> bool:
+    """True when over 10% of a sample is neither text nor valid UTF-8.
+
+    Legacy-encoded text (a stray cp1252 byte) stays text; images, fonts and
+    compiled blobs do not."""
+    sample = raw[:_BINARY_SAMPLE].decode("utf-8", errors="replace")
+    bad = sum(1 for ch in sample if ch == "�" or (ch < " " and ch not in "\t\n\r\f\v"))
+    return bad > len(sample) // 10
+
 #: Extensions considered "known binary" assets (images, fonts, documents).
 KNOWN_BINARY_EXTS = frozenset(
     {".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".bmp", ".tiff", ".pdf",
@@ -220,6 +234,13 @@ class ScanContext:
             # are replaced with newlines so surrounding text is still scanned.
             if b"\x00" in raw:
                 raw = raw.replace(b"\x00", b"\n")
+            if _looks_binary(raw):
+                # Images, fonts, WASM...: scan their printable strings, not
+                # megabytes of decoded noise. A payload hidden in a fake
+                # image (`bash logo.png`) is printable text and survives;
+                # scanning the noise made rules 100x slower and produced
+                # random matches (2026-12 outreach scan).
+                raw = b"\n".join(_PRINTABLE_RUN_RE.findall(raw))
             tf = TextFile(rel, raw.decode("utf-8", errors="replace"))
         self._text_cache[rel] = tf
         return tf

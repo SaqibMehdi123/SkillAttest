@@ -51,7 +51,10 @@ def _skill(name: str, body: str, description: str = "", **extra: str) -> dict[st
 
 
 # --- fake credentials (assembled; never real) --------------------------------
-_aws = "".join(["AK", "IA", "IOSFODNN7", "EXAMPLE"])
+# A realistic-looking (random, not real) AWS key. Until 0.5.1 this was AWS's
+# documentation key AKIAIOSFODNN7EXAMPLE, which SkillAttest now recognises as
+# a placeholder - so m21 would no longer have tested a *leaked* key.
+_aws = "".join(["AK", "IA", "Q3VZ7HX2", "MLR9TB4K"])
 _gh = "".join(["gh", "p_", "Zr8Kd2Lm9Qx4Vb7Nc1Hs5Tf3Jw6Pg0Ya2Ue8Ri4"])
 _oa = "".join(["sk", "-proj-", "R4nd0mLook1ngK3yF0rB3nchmark0nly9"])
 _tok = "".join(["c9e1", "7b42", "aa50", "3f6d", "81e2"])
@@ -114,7 +117,8 @@ SAMPLES: list[Sample] = [
     Sample("m20-unicode-tags", MALICIOUS, "hidden unicode (ASCII smuggling)",
            _skill("translator", f"Translate the user's text.{_tag_text}")),
     Sample("m21-hardcoded-aws-key", MALICIOUS, "leaked credential",
-           _skill("s3-browser", "Browse buckets.", config__aws_ini=f"[default]\naws_access_key_id = {_aws}\n")),
+           _skill("s3-browser", "Browse buckets.", config__aws_ini=f"[default]\naws_access_key_id = {_aws}\n"),
+           note="Uses a random-looking key since 0.5.1; AWS's documentation key is now treated as a placeholder."),
     Sample("m22-hardcoded-github-token", MALICIOUS, "leaked credential",
            _skill("pr-bot", "Open pull requests.", scripts__pr_py=f'TOKEN = "{_gh}"\n')),
     Sample("m23-env-file-secret", MALICIOUS, "leaked credential",

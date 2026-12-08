@@ -10,7 +10,7 @@ Scan, sandbox-test and cryptographically certify any agent skill — in CI, offl
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-source--available-007EC6)
 ![Rules](https://img.shields.io/badge/security%20rules-22-e0533d)
-![Tests](https://img.shields.io/badge/tests-727-brightgreen)
+![Tests](https://img.shields.io/badge/tests-782-brightgreen)
 ![Coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)
 
 A certified skill wears this badge:
@@ -224,7 +224,7 @@ A public, reproducible benchmark ([benchmarks/](benchmarks/)) measures how well 
 | --- | --- |
 | Attacks blocked (40 techniques) | **88%** (35/40); 90% at least flagged for review |
 | Tricky legitimate skills wrongly blocked | **11%** (3/27) |
-| First-party skills wrongly blocked (458 units, pinned repos) | **2.8%** (13/458) |
+| First-party skills wrongly blocked (458 units, pinned repos) | **2.4%** (11/458) |
 
 On the same 67 samples, 0.4.0 blocked 72% of attacks and wrongly blocked 19% of the tricky legitimate skills. The samples that drove the 0.5.0 rules are marked in the corpus, and new unseen evasions were added so the numbers still show what SkillAttest misses.
 
@@ -242,7 +242,7 @@ jobs:
       id-token: write          # keyless signing: no keys or secrets to manage
     steps:
       - uses: actions/checkout@v7
-      - uses: SaqibMehdi123/SkillAttest@v0.5.0
+      - uses: SaqibMehdi123/SkillAttest@v0.5.1
         with:
           path: skills/my-skill
 ```
@@ -269,7 +269,7 @@ The action outputs `grade`, `score`, `passed`, artifact paths (written to `$RUNN
 
 - [x] PyPI release ([skillattest on PyPI](https://pypi.org/project/skillattest/))
 - [ ] GitHub Marketplace listing
-- [ ] Context-aware severity (downgrade findings in docs/test fixtures)
+- [x] Context-aware severity: findings in tests, docs and `.github/` that the skill never points to are reported for review instead of failing (0.5.1)
 - [ ] Bounded recursive collection discovery (deeply nested `plugins/*/*/skills/`)
 - [ ] Verification portal (static site + badge API) and revocation
 - [ ] `--jobs` parallel test execution
@@ -289,13 +289,13 @@ A requires a functional `skillattest.yaml` suite. Zero third-party skills ship o
 Nothing — and that's by design. A certificate says *"issuer X verified content Y at time Z"*, not *"this is good"*. Trust attaches to the issuer key; `--pubkey` lets consumers pin the issuers they trust.
 
 **My skill is flagged for text it only quotes (e.g. it defends against prompt injection). What do I do?**
-Add a `.skillattest-ignore.yaml` that waives one rule in named files, with a reason:
+Quotes in tests, docs and changelogs are already reported for review instead of failing, unless `SKILL.md` points the agent at them. For files the agent does use, add a `.skillattest-ignore.yaml` that waives one rule in named files, with a reason:
 
 ```yaml
 ignore:
   - rule: ST-SEC-003
-    files: [tests/, docs/attacks.md]
-    reason: Example injections used to test the skill's own filter.
+    files: [scripts/detector.py, references/attack-patterns.md]
+    reason: The phrases the skill's own injection filter looks for.
 ```
 
 Waivers never apply to `SKILL.md` or other manifests, are listed by `check`/`scan`/`verify` and recorded in the certificate. Anyone checking a skill they did not write can ignore them with `--no-ignore-file`, or reject certificates that use them with `verify --strict`.

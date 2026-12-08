@@ -34,6 +34,10 @@ alarm rate), precision and F1.
   typosquatted packages) and legitimate skills it wrongly blocks. They stay in
   the corpus until they are fixed — removing a sample to improve a number is
   not allowed.
+- When a sample drives a rule change, it no longer measures anything unseen:
+  its note says so ("fixed in 0.5.0"), held-out variants of the technique go
+  into the unit tests (for example `tests/test_detection_0_5.py`), and new
+  unseen evasions are added so the corpus keeps showing real gaps.
 - Fake credentials are assembled at runtime and are obviously not real.
 - The first-party commits are pinned; bumping them is a deliberate change.
 

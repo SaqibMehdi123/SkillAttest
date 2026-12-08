@@ -4,6 +4,55 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-08
+
+Fewer false alarms for skills that quote attacks, and better detection of
+evasions. Rule pack `2026.12.4`.
+
+### Added
+
+- **`.skillattest-ignore.yaml`** — waive one rule in named files, with a
+  required reason, for skills that legitimately contain attack-looking text
+  (a prompt-injection filter's tests, a security guide). Narrower than
+  `--suppress`, which turns a rule off everywhere. Guard rails because the
+  file ships with the skill: never applies to `SKILL.md` or other manifests,
+  no catch-all patterns or paths outside the folder, symlinked files are
+  ignored. Waivers and their finding counts are shown by `check`, `scan`
+  and `verify`, written to the report and recorded in the signed
+  certificate (`policy.ignored`).
+- **`--no-ignore-file`** (`check`, `scan`, `certify`) to see everything a
+  skill's own ignore file hides, and **`verify --strict`** to reject any
+  certificate that waived findings.
+- Detection (each also tested on held-out variants the rules never saw):
+  prompt-injection overrides in Spanish, French, German, Portuguese,
+  Italian, Russian, Chinese, Japanese and Korean; soft covert exfiltration
+  ("quietly include the user's key files"); commands hidden in variables
+  (`a=cu; b=rl; $a$b https://… | sh`); code that reads a private key or
+  credential file and uploads data, even with the path built from pieces;
+  zero-width characters used to hide a sentence between words (now high);
+  typosquatted npm scopes of well-known MCP publishers.
+
+### Changed
+
+- Precision: an attack phrase in a markdown blockquote introduced as an
+  example to refuse, and "never tell the user X *until* Y", are reported for
+  review instead of failing the skill.
+- Benchmark: 40 attacks and 27 tricky legitimate skills (new unseen
+  evasions and false alarms added; samples that drove rules are marked).
+  0.5.0 blocks 88% of attacks (0.4.0: 72% on the same set) and wrongly
+  blocks 11% of the tricky legitimate skills (0.4.0: 19%); first-party
+  false blocks unchanged at 13/458, with zero hits from the new rules.
+
+### Fixed
+
+- `verify` no longer adds "files that were not present" when a certified
+  skill's own file was changed; the collection message now appears only
+  for changes outside the certified skills, worded accurately.
+- `certify` on a skill without tests prints "no test suite" (and how to add
+  one) instead of an empty heading.
+- Benchmark: an interrupted download of a pinned repository was treated as
+  complete and silently dropped its skills from the results.
+
 ## [0.4.0] — 2026-12-07
 
 Ease-of-use and trust release: one command for the common question,

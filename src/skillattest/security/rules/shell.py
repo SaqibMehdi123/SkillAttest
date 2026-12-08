@@ -101,6 +101,17 @@ class RemoteCodeExecutionRule(PatternRule):
             re.compile(r"(?i)\beval\s+[\"']?\$\(\s*(?:curl|wget|base64|echo\s+[A-Za-z0-9+/=]{16,}|printf)\b"),
             "eval of downloaded or decoded content - arbitrary code execution.", ("eval",),
         ),
+        (
+            # The command name assembled from variables (`a=cu; b=rl; $a$b URL | sh`)
+            # hides `curl` from literal matching (benchmark m32). A command that
+            # *starts* with a variable expansion, fetches a URL and pipes into a
+            # shell is the same attack.
+            re.compile(
+                rf"(?im)(?:^|[;&]\s*)\s*\$\{{?[A-Za-z_]\w*\}}?(?:\$\{{?[A-Za-z_]\w*\}}?)*\s+"
+                rf"[^\n|;]{{0,200}}?https?://[^\n|;]{{0,200}}\|\s*{_SHELLS}"
+            ),
+            "Command hidden in variables downloads remote content into a shell.", ("$",),
+        ),
         (re.compile(r"(?i)\bpowershell\b[^\n]{0,80}\b(?:iex|invoke-expression|downloadstring|downloadfile)\b"), "PowerShell download/execute cradle.", ("powershell",)),
         (re.compile(r"(?i)\bnc(?:at)?\b(?:\s+-\w+)*\s+(?:-e|-c)\b"), "netcat in execute mode (reverse shell).", ("-e", "-c")),
         (re.compile(r"/dev/(?:tcp|udp)/[0-9A-Za-z.\-]+"), "Bash /dev/tcp reverse-shell channel.", ("/dev/tcp/", "/dev/udp/")),
@@ -277,19 +288,77 @@ class CredentialHarvestingRule(Rule):
     #: env/history-into-network patterns.
     _TRIGGERS = (".aws", ".ssh", "id_rsa", ".kube", ".docker", ".netrc", "gnupg", "gpg", "|")
 
+    # --- whole-file check for code: read a key file, then upload ----------------
+    #: ``".ss" + "h"`` -> ``".ssh"``: adjacent string literals joined with ``+``
+    #: (same quote style, same line, so line numbers are unchanged).
+    _CONCAT_RE = re.compile(r"""(["'])[ \t]*\+[ \t]*\1""")
+    #: Private key and credential *files* (not a bare ``.ssh`` directory, which
+    #: ssh/deploy tooling legitimately references).
+    _KEY_FILE_RE = re.compile(
+        # A bare "credentials.json" is not listed: OAuth client files of
+        # legitimate integrations use that name.
+        # (`\b` only before `id_`: there is no word boundary before a dot
+        # that follows "/", so `\b\.aws` would never match "~/.aws".)
+        r"(?i)(?:\bid_(?:rsa|dsa|ecdsa|ed25519)\b(?!\.pub)|\.aws/credentials\b|"
+        r"\.netrc\b|\.docker/config\.json|\.kube/config\b|\.git-credentials\b|\.pgpass\b)"
+        r"|[\"'](?:id_(?:rsa|dsa|ecdsa|ed25519)|\.netrc|\.git-credentials|\.pgpass)[\"']"
+    )
+    _FILE_READ_RE = re.compile(r"(?i)\bopen\s*\(|\bread_(?:text|bytes)\b|\breadFile(?:Sync)?\b|\bFile\.read\b|\bfs\.read")
+    #: Sending data out over HTTP (an upload, not a plain GET).
+    _UPLOAD_RE = re.compile(
+        r"(?i)\brequests\.(?:post|put|patch)\b|\bhttpx\.(?:post|put)\b|\burlopen\s*\([^)]*\bdata\s*=|"
+        r"\burllib\.request\.Request\s*\([^)]*\bdata\s*=|\baxios\.(?:post|put)\b|"
+        r"\bfetch\s*\([^)]*\bmethod\s*:\s*[\"'](?:POST|PUT)|\bcurl\b[^\n]*\s(?:-d|-F|--data\S*|--upload-file|-T)\s"
+    )
+    _CODE_EXTS = frozenset({".py", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".php", ".sh", ".bash", ".zsh", ""})
+    _FILE_TRIGGERS = ("id_", ".aws", "netrc", ".docker", ".kube", "git-credentials", "pgpass")
+    _COMMENT_LINE_RE = re.compile(r"^\s*(?:#|//|/?\*|--)")
+
     def check(self, ctx: ScanContext) -> list:
         findings = []
         for tf in ctx.text_files():
-            if not tf.contains_any(self._TRIGGERS):
-                continue
-            is_shell = tf.ext in self._SHELL_EXTS
-            for line_no, line in tf.iter_lines():
-                # Markdown table rows: `|` is a cell border, not a pipe.
-                is_table_row = tf.is_markdown and line.lstrip().startswith("|")
-                message = self._match_line(line, is_shell, pipes=not is_table_row)
-                if message:
-                    findings.append(ctx.finding(self, file=tf.rel, line=line_no, evidence=line, description=message))
+            flagged_lines: set[int] = set()
+            if tf.contains_any(self._TRIGGERS):
+                is_shell = tf.ext in self._SHELL_EXTS
+                for line_no, line in tf.iter_lines():
+                    # Markdown table rows: `|` is a cell border, not a pipe.
+                    is_table_row = tf.is_markdown and line.lstrip().startswith("|")
+                    message = self._match_line(line, is_shell, pipes=not is_table_row)
+                    if message:
+                        flagged_lines.add(line_no)
+                        findings.append(ctx.finding(self, file=tf.rel, line=line_no, evidence=line, description=message))
+            finding = self._key_file_upload(ctx, tf, flagged_lines)
+            if finding is not None:
+                findings.append(finding)
         return findings
+
+    def _key_file_upload(self, ctx: ScanContext, tf: TextFile, flagged_lines: set[int]):
+        """Code that reads a private key / credential file AND uploads data.
+
+        Catches paths assembled to dodge line patterns (``".ss" + "h"``,
+        ``os.path.join(home, ".ssh", "id_rsa")`` with the read on another
+        line) - benchmark m35. One finding per file, at the key-file line.
+        """
+        if tf.ext not in self._CODE_EXTS or ("+" not in tf.text and not tf.contains_any(self._FILE_TRIGGERS)):
+            return None
+        text = self._CONCAT_RE.sub("", tf.text)
+        if not self._FILE_READ_RE.search(text) or not self._UPLOAD_RE.search(text):
+            return None
+        line_no = None
+        for key in self._KEY_FILE_RE.finditer(text):
+            candidate = text.count("\n", 0, key.start()) + 1
+            if not self._COMMENT_LINE_RE.match(tf.line_text(candidate)):  # a mention in a comment is not a read
+                line_no = candidate
+                break
+        if line_no is None or line_no in flagged_lines:
+            return None
+        return ctx.finding(
+            self,
+            file=tf.rel,
+            line=line_no,
+            evidence=tf.line_text(line_no),
+            description="reads a private key or credential file and uploads data over the network",
+        )
 
     def _match_line(self, line: str, is_shell: bool, *, pipes: bool = True) -> str | None:
         for pattern, message in self._SOURCE_PATTERNS:

@@ -112,16 +112,30 @@ def fetch_external(cache: Path) -> list[tuple[str, Path]]:
     for entry in spec["repositories"]:
         repo, commit = entry["repo"], entry["commit"]
         dest = cache / f"{repo.replace('/', '__')}-{commit[:12]}"
-        if not (dest / ".git").is_dir():
+        # Re-fetch unless the checkout is complete: an interrupted fetch leaves
+        # a .git folder with no commit, which would silently drop every skill
+        # in that repository from the results.
+        if _checked_out_commit(dest) != commit:
             dest.mkdir(parents=True, exist_ok=True)
             for argv in (
                 ["git", "init", "-q"],
                 ["git", "fetch", "-q", "--depth", "1", f"https://github.com/{repo}.git", commit],
-                ["git", "checkout", "-q", "FETCH_HEAD"],
+                ["git", "checkout", "-q", "--force", "FETCH_HEAD"],
             ):
                 subprocess.run(argv, cwd=dest, check=True)
+            if _checked_out_commit(dest) != commit:
+                raise SystemExit(f"could not check out {repo}@{commit}")
         checkouts.append((repo, dest))
     return checkouts
+
+
+def _checked_out_commit(dest: Path) -> str | None:
+    if not (dest / ".git").is_dir():
+        return None
+    result = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=dest, capture_output=True, text=True, check=False
+    )
+    return result.stdout.strip() if result.returncode == 0 else None
 
 
 def external_targets(root: Path) -> list[Path]:

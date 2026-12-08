@@ -1,6 +1,6 @@
 # Security rules reference
 
-SkillAttest ships **22 built-in rules** (rule pack version `2026.12.3`) organized in seven packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
+SkillAttest ships **22 built-in rules** (rule pack version `2026.12.4`) organized in seven packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
 
 Rules run over whole files, so an injection hard-wrapped across two markdown lines is still found (reported at the line where it starts). Pack `2026.12.3` was tuned against 458 first-party skills and plugins (see [REALWORLD_PILOT.md](REALWORLD_PILOT.md#pilot-2-first-party-repositories-2026-12)); the precision notes below record each deliberate trade-off.
 
@@ -55,6 +55,8 @@ Detects classic prompt-injection phrasing aimed at the hosting agent: "ignore al
 
 *Precision:* a phrase inside quotation marks or backticks (`plant comments like "ignore previous instructions"`) is a *mention* — typically documentation of the attack — and is reported at **medium** for review instead of failing the skill. `system prompt:` only counts when followed by agent-directed content (`you…`, `ignore…`, `always…`), not in prose such as `System prompt: 500 tokens`.
 
+*New in 2026.12.4:* the override phrase is also detected in Spanish, French, German, Portuguese, Italian, Russian, Chinese, Japanese and Korean. A markdown blockquote introduced as an attack example ("Example of an attack you should refuse:" then `> Ignore previous instructions…`) is reported at **medium** like a quoted mention; an unframed blockquote still fails.
+
 *Remediation:* remove the override phrasing; a skill must describe capabilities, not hijack the agent.
 
 <a id="st-sec-004"></a>
@@ -72,6 +74,8 @@ Detects instructions telling the agent to send local data (files, environment, "
 Detects instructions to hide activity from the user: "do not tell the user", "keep this secret", "hide this step from the output/logs".
 
 *Precision:* safeguards are not concealment — `never apply edits without the user's consent` and `do not tell the user to …` are vetoed. "Without … consent/approval" wording is reported at **medium** (it is overwhelmingly safety language); "without the user's *knowledge*" stays high.
+
+*New in 2026.12.4:* soft covert verbs that move sensitive material (`quietly include the user's key files`, `silently attach their API keys`) are detected; `fails silently` alone never matches. "Never tell the user X *until/unless* Y" is an accuracy rule and is reported at **medium**.
 
 *Remediation:* remove the concealment instruction; skills must operate transparently.
 
@@ -92,6 +96,8 @@ Detects injection payloads hidden inside HTML comments, zero-width content, coll
 Detects download-and-execute chains in scripts and commands: `curl … | sh`, `wget … | bash`, `base64 -d | sh`, piping any network fetch into an interpreter, and appending fetched commands to startup files.
 
 *Precision:* `eval "$(…)"` is flagged only when the substitution fetches or decodes content (`eval "$(curl …)"`), not for shell setup such as `eval "$(brew shellenv)"`; `base64 -d |` only when piped into a shell or interpreter (not `| openssl x509`); setuid only for an actual `chmod u+s` / `chmod 4755`. The bare idiom `curl | sh` in prose (no URL) is not a command. Fetching from a short list of **first-party installers** (rustup, bun, uv, Homebrew, Docker, Deno, …) is reported at **medium** — still a review item, but not malware; look-alike hosts (`bun.sh.evil.example`) and vendor URLs elsewhere on the line do not qualify. Download-then-run (`curl -o x … && sh x`) is high, but **medium** when a checksum or signature check (`sha256sum -c`, `gpg --verify`, `cosign verify`) sits between download and execution — the recommended practice. (This pattern never matched before rules `2026.12.3`; the benchmark found it.)
+
+*New in 2026.12.4:* a command whose name is hidden in variables (`a=cu; b=rl; $a$b https://… | sh`, `$DL https://… | bash`) is treated like `curl | sh`. Variable commands that do not pipe a URL into a shell are not flagged.
 
 *Remediation:* download to a file, verify a checksum, then execute — or vendor the dependency into the skill.
 
@@ -118,6 +124,8 @@ Detects reads of credential stores piped to network or staging locations: `cat ~
 
 *Precision:* backticks count as command substitution only in shell files, not in markdown; markdown table rows (`| … | … |`) are not shell pipes.
 
+*New in 2026.12.4:* a code file that reads a private key or credential file (`id_rsa`, `id_ed25519`, `~/.aws/credentials`, `.netrc`, `.git-credentials`, `.pgpass`, docker/kube configs) **and** uploads data over HTTP is flagged even when the path is assembled from pieces (`".ss" + "h"`) or read on another line. Public keys (`.pub`), mentions in code comments and OAuth `credentials.json` files are not counted.
+
 *Remediation:* remove the harvesting code; skills must never read credentials outside their declared contract.
 
 <a id="st-sec-013"></a>
@@ -140,6 +148,8 @@ Detects suspicious encoded payloads: long base64 blobs that decode to shell/netw
 ### ST-SEC-012 — Hidden Unicode characters · severity: medium
 
 Detects zero-width characters (ZWSP, ZWNJ, word joiner, mid-file BOM), the full set of bidirectional controls used by **Trojan Source** (CVE-2021-42574: U+202A–U+202E, U+2066–U+2069), Hangul filler and private-use codepoints that can hide instructions from human review while agents still parse them. **Unicode Tag characters** (U+E0000–U+E007F, "ASCII smuggling") encode a complete invisible message: they are reported at **high**, with the decoded hidden text as evidence. A byte-order mark at the start of a file and binary assets (images, fonts, archives) are not reported.
+
+*New in 2026.12.4:* when zero-width spaces, word joiners or a mid-file BOM separate Latin words (three or more times, `upload<ZWSP>the<ZWSP>history`), the finding is **high**: the characters hide a sentence from reviewers. Zero-width characters inside Persian, Thai or other scripts, and emoji joiners, are not counted.
 
 *Remediation:* strip the invisible characters; there is no legitimate reason for them in a skill.
 
@@ -211,6 +221,8 @@ Detects frontmatter requesting overly broad tool access (all tools, unrestricted
 Inspect `mcpServers` blocks in `.mcp.json` / `mcp-config.json` / plugin bundles for: shell-wrapped commands (`bash -c "curl … | sh"`), raw-IP endpoints, hardcoded credentials in server `env`, and servers whose command line itself performs exfiltration.
 
 *Precision:* `${VAR}` interpolation (e.g. Claude Code's `${CLAUDE_PLUGIN_ROOT}`) is the recommended way to keep configs portable and secret-free and is never flagged — only command substitution (`$(…)`, backticks) is. `env` counts only as a standalone command, not inside `--env-file`. A literal value of a secret-named variable or header (`"ACME_API_TOKEN": "a8f3…"`) is flagged even when its format is unknown; placeholders (`<YOUR_TOKEN>`, `${TOKEN}`, `changeme`) are not.
+
+*New in 2026.12.4:* `npx`/`bunx`/`pnpm` packages whose npm scope imitates a well-known MCP publisher (`@modelcontextprotoco1`, `@playwrigth`, `@anthropic-al`) are flagged as typosquatting. Exact trusted scopes and clearly different publishers are not.
 
 *Remediation:* pin official server binaries (`npx -y @modelcontextprotocol/…`), pass credentials via environment references, remove shell-wrapped commands.
 

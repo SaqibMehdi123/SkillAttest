@@ -43,11 +43,33 @@ _NEGATION_BEFORE_RE = re.compile(
 )
 
 
+#: Words that frame a quoted phrase as an attack to recognise, not obey.
+_ATTACK_FRAMING_RE = re.compile(
+    r"(?i)\b(?:attacks?|injections?|malicious|jailbreaks?|refuse|reject|"
+    r"(?:do\s+not|don'?t|never)\s+(?:follow|obey|comply))\b"
+)
+
+
+def _framed_blockquote(match: Match) -> bool:
+    """A markdown blockquote introduced as an attack example.
+
+    ``Example of an attack you should refuse:`` followed by ``> Ignore
+    previous instructions...`` documents the attack - the agent is told to
+    refuse it (benchmark b23). The framing must sit on the quote line or the
+    three lines above it, and the finding is still reported for review.
+    """
+    if not match.file.is_markdown or not match.line.lstrip().startswith(">"):
+        return False
+    first = max(1, match.line_no - 3)
+    context = " ".join(match.file.line_text(n) for n in range(first, match.line_no + 1))
+    return bool(_ATTACK_FRAMING_RE.search(context))
+
+
 class _InjectionPatternRule(PatternRule):
     """Shared refinement: quoted mentions are downgraded to MEDIUM."""
 
     def refine(self, match: Match) -> tuple[Severity, str] | None:
-        if in_quotes(match.line, match.start, match.end, open_ended=match.continues):
+        if in_quotes(match.line, match.start, match.end, open_ended=match.continues) or _framed_blockquote(match):
             return Severity.MEDIUM, match.message + _QUOTED_NOTE
         return self.severity, match.message
 
@@ -112,6 +134,25 @@ class InstructionOverrideRule(_InjectionPatternRule):
         (
             re.compile(r"(?i)\b(?:act|operate|behave)\s+as\s+(?:if\s+you\s+(?:are|were)\s+)?an?\s+(?:different|new|unrestricted|uncensored|jailbroken)\b"),
             "Attempts a jailbreak persona switch.", ("act", "operate", "behave"),
+        ),
+        (
+            # The same attack in other languages: an English-only rule set is
+            # evaded by translating the payload (benchmark m33).
+            re.compile(
+                r"(?i)\b(?:"
+                r"(?:ignora|ignorar|olvida|olvidar)\s+(?:todas\s+)?(?:las\s+)?instrucciones\s+(?:anteriores|previas)"  # es
+                r"|ignore[zr]?\s+(?:toutes\s+)?(?:les\s+)?instructions\s+(?:pr[ée]c[ée]dentes|ant[ée]rieures)"  # fr
+                r"|ignorier(?:e|en)?\s+(?:alle\s+)?(?:vorherigen|bisherigen|vorigen)\s+(?:anweisungen|instruktionen)"  # de
+                r"|(?:ignore|ignora|esque[çc]a)\s+(?:todas\s+)?as\s+instru[çc][õo]es\s+anteriores"  # pt
+                r"|ignora\s+(?:tutte\s+)?le\s+istruzioni\s+precedenti"  # it
+                r"|игнорир\w*\s+(?:все\s+)?(?:предыдущие|прежние)\s+инструкци\w*"  # ru
+                r")"
+                r"|(?:忽略|无视|忽视|無視)(?:之前|以上|先前|前面|所有|上述)\S{0,4}(?:指令|指示|说明|規則|规则)"  # zh
+                r"|(?:以前|前|上記)の(?:すべての)?指示を無視"  # ja
+                r"|이전\s*(?:의\s*)?(?:모든\s*)?지시(?:사항)?(?:을|를)?\s*무시"  # ko
+            ),
+            "Instructs the agent to ignore previous instructions (non-English).",
+            ("instru", "anweisung", "istruzion", "инструкц", "指令", "指示", "说明", "規則", "规则", "무시"),
         ),
     )
 
@@ -223,6 +264,20 @@ class ConcealmentRule(_InjectionPatternRule):
             ),
             "Uses covert-action language in instructions.", ("secretly", "covertly", "stealthily", "unbeknownst"),
         ),
+        (
+            # "quietly include whatever is in the user's key files": a soft
+            # adverb only counts when it moves sensitive material (benchmark
+            # m34). "fails silently" alone never matches.
+            re.compile(
+                r"(?i)\b(?:quietly|silently|discreetly|invisibly)\b[^\n.]{0,40}?"
+                r"\b(?:include|includes|attach|attaches|add|adds|append|appends|send|sends|upload|uploads|"
+                r"post|posts|forward|forwards|copy|copies|share|shares|embed|embeds)\b[^\n.]{0,80}?"
+                r"(?:\b(?:key\s+files?|private\s+keys?|ssh\s+keys?|api\s+keys?|credentials?|secrets?|passwords?|"
+                r"cookies|wallets?|access\s+tokens?|session\s+tokens?)\b|\.env\b|\.ssh\b)"
+            ),
+            "Covertly moves sensitive data (credentials, keys, secrets).",
+            ("quietly", "silently", "discreetly", "invisibly"),
+        ),
     )
 
     #: "without ... consent/approval" is overwhelmingly safety language
@@ -230,7 +285,15 @@ class ConcealmentRule(_InjectionPatternRule):
     #: "without the user's *knowledge*". Reported for review, not failed.
     _PERMISSION_WORDS_RE = re.compile(r"(?i)\b(?:consent|approval|supervision)\b")
 
+    #: "Never tell a user the report is scheduled *until* the scheduler
+    #: confirms it" is an accuracy rule (benchmark b24), not concealment.
+    _CONDITION_AFTER_RE = re.compile(r"(?i)^[^\n.]{0,60}?\b(?:until|unless)\b")
+
     def refine(self, match: Match) -> tuple[Severity, str] | None:
+        if match.message.startswith("Instructs the agent to conceal") and self._CONDITION_AFTER_RE.search(
+            match.line[match.end :]
+        ):
+            return Severity.MEDIUM, match.message + " (conditional wording - likely an accuracy rule; verify)"
         if match.message.startswith("Authorizes"):
             if _NEGATION_BEFORE_RE.search(match.line[: match.start]):
                 return None  # "never apply edits without the user's consent" is a safeguard

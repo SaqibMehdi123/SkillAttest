@@ -1,10 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="189" height="20" role="img" aria-label="SkillAttest verified · A - certificate 9f6e52bc6c0e">
-  <title>SkillAttest verified · A - certificate 9f6e52bc6c0e</title>
-  <linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
-  <clipPath id="r"><rect width="189" height="20" rx="3" fill="#000"/></clipPath>
-  <g clip-path="url(#r)">
-    <rect x="0" y="0" width="84" height="20" fill="#6e6e6e"/><text x="42" y="14" width="84" fill="#ffffff" font-family="Verdana,DejaVu Sans,Geneva,Arial,sans-serif" font-size="11" font-weight="bold" text-anchor="middle">SkillAttest</text>
-    <rect x="84" y="0" width="105" height="20" fill="#2da44e"/><text x="136" y="14" width="105" fill="#ffffff" font-family="Verdana,DejaVu Sans,Geneva,Arial,sans-serif" font-size="11" font-weight="bold" text-anchor="middle">verified · A</text>
-    <rect width="189" height="20" fill="url(#s)"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="169" height="20" viewBox="0 0 169 20" role="img" aria-label="SkillAttest verified · A - issuer key 9f6e52bc6c0e">
+  <title>SkillAttest verified · A - issuer key 9f6e52bc6c0e</title>
+  <clipPath id="sa12490d3b"><rect width="169" height="20" rx="4"/></clipPath>
+  <g clip-path="url(#sa12490d3b)">
+    <rect width="94" height="20" fill="#1f2328"/><rect x="94" width="75" height="20" fill="#2da44e"/>
+    <rect width="169" height="10" fill="#ffffff" fill-opacity=".06"/>
   </g>
+  <g transform="translate(6 4) scale(.1875)"><path d="M32 4 8 13v17c0 15 10.3 26.4 24 30 13.7-3.6 24-15 24-30V13L32 4Z" fill="#2da44e"/><path d="m20 32 8.5 8.5L45 24" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <text x="23.0" y="14" fill="#ffffff" font-family="Verdana,DejaVu Sans,Geneva,Arial,sans-serif" font-size="11" font-weight="bold" textLength="62.8" lengthAdjust="spacingAndGlyphs">SkillAttest</text>
+    <text x="102.0" y="14" fill="#ffffff" font-family="Verdana,DejaVu Sans,Geneva,Arial,sans-serif" font-size="11" font-weight="bold" textLength="45.2" lengthAdjust="spacingAndGlyphs">verified</text>
+    <circle cx="159.0" cy="10" r="7" fill="#ffffff"/><text x="159.0" y="14" fill="#1f2328" font-family="Verdana,DejaVu Sans,Geneva,Arial,sans-serif" font-size="10" font-weight="bold" text-anchor="middle">A</text>
 </svg>

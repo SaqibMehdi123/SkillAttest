@@ -165,14 +165,20 @@ code.inline { font-size: .88em; padding: 2px 6px; border-radius: 6px; background
 .why-points { display: grid; gap: 10px; margin: 28px 0 0; padding: 0; list-style: none; }
 .why-points li { display: flex; align-items: center; gap: 10px; font-size: .95rem; color: var(--body); }
 .why-points b { display: inline-grid; place-items: center; min-width: 26px; height: 22px; padding: 0 6px; border-radius: 6px; background: var(--red-soft); color: var(--red); font: 600 .72rem var(--mono); }
-.reasons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; margin-top: 72px; counter-reset: r; }
-.reason { position: relative; padding-top: 26px; border-top: 1px solid var(--line); }
-.reason::after { content: ""; position: absolute; top: -1px; left: 0; width: 56px; height: 2px; border-radius: 2px; background: var(--blue); transform-origin: left; }
-.reason::before { counter-increment: r; content: counter(r, decimal-leading-zero); display: block; margin-bottom: 14px; font: 800 3.4rem/1 var(--sans); letter-spacing: -.05em; color: #93c5fd; transition: color .3s; }
-@supports (-webkit-text-stroke: 1px #000) { .reason::before { color: transparent; -webkit-text-stroke: 1.25px var(--blue); } .reason:hover::before { color: var(--blue-soft); } }
-.js .reason.reveal::after { transform: scaleX(0); transition: transform .9s cubic-bezier(.22,1,.36,1) calc(var(--d, 0) * 80ms + 250ms); }
-.js .reason.reveal.in::after { transform: none; }
-.reason p { margin-top: 8px; color: var(--muted); font-size: .95rem; }
+.numlist { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 14px; background: #fff; overflow: hidden; counter-reset: n; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+.numlist > li { position: relative; display: flex; flex-direction: column; padding: 26px 24px 24px; transition: background .2s; }
+.numlist > li + li { border-left: 1px solid var(--line); }
+.numlist > li::before { counter-increment: n; content: counter(n, decimal-leading-zero); display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 20px; border-radius: 9px; border: 1px solid var(--blue-line); background: var(--blue-soft); color: var(--blue); font: 600 .78rem var(--mono); transition: background .2s, color .2s, border-color .2s; }
+.numlist > li:hover { background: var(--alt); }
+.numlist > li:hover::before { background: var(--blue); border-color: var(--blue); color: #fff; }
+.numlist h3 { font-size: 1rem; }
+.numlist p { margin: 8px 0 20px; color: var(--muted); font-size: .93rem; }
+.numlist .tag { margin-top: auto; align-self: flex-start; font: 500 .72rem/1.5 var(--mono); color: var(--body); background: var(--alt); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; white-space: nowrap; transition: background .2s; }
+.numlist > li:hover .tag { background: #fff; }
+.reasons { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 64px; }
+.steps { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 48px; }
+.steps > li { padding-left: 22px; padding-right: 22px; }
+.steps > li + li::after { content: ""; position: absolute; top: 31px; left: -11px; z-index: 1; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line); background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2364748b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.5 6.5 12 10l-3.5 3.5'/%3E%3C/svg%3E") center / 16px no-repeat; }
 
 /* file window (light) */
 .file { margin: 0; border: 1px solid var(--line); border-radius: 14px; background: #fff; overflow: hidden; box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 18px 44px -22px rgba(15,23,42,.22); }
@@ -197,15 +203,6 @@ code.inline { font-size: .88em; padding: 2px 6px; border-radius: 6px; background
 @media (max-width: 560px) { .file-foot { flex-direction: column; align-items: flex-start; gap: 2px; } .why-points li { align-items: flex-start; } }
 
 /* steps */
-.steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 24px; margin-top: 48px; counter-reset: s; }
-.step { position: relative; }
-.step::before { counter-increment: s; content: counter(s, decimal-leading-zero); display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 18px; border-radius: 14px; background: #fff; border: 1px solid var(--blue-line); box-shadow: inset 0 -3px 0 var(--blue-soft), 0 1px 2px rgba(37,99,235,.08), 0 10px 20px -12px rgba(37,99,235,.5); color: var(--blue); font: 600 .9rem var(--mono); position: relative; z-index: 1; }
-.step:last-child::before { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: inset 0 -3px 0 var(--blue-dark), 0 12px 24px -10px rgba(37,99,235,.7); }
-.step::after { content: ""; position: absolute; top: 23px; left: 58px; right: -14px; height: 2px; background: repeating-linear-gradient(90deg, #93c5fd 0 6px, transparent 6px 12px); transform-origin: left; }
-.js .step.reveal::after { transform: scaleX(0); transition: transform .8s cubic-bezier(.22,1,.36,1) calc(var(--d, 0) * 80ms + 250ms); }
-.js .step.reveal.in::after { transform: none; }
-.step:last-child::after { display: none; }
-.step p { margin-top: 6px; color: var(--muted); font-size: .93rem; }
 
 /* action */
 .action-grid { display: grid; grid-template-columns: .9fr 1.1fr; gap: 56px; align-items: start; margin-top: 48px; }
@@ -273,14 +270,14 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
 .hero-grid > *, .why-top > *, .action-grid > *, .offer > * { min-width: 0; }
 @media (max-width: 980px) {
   .hero-grid, .why-top, .action-grid { grid-template-columns: 1fr; gap: 44px; }
-  .reasons { grid-template-columns: 1fr; gap: 28px; margin-top: 56px; }
-  .steps { grid-template-columns: 1fr; gap: 20px; max-width: 560px; }
-  .step { display: grid; grid-template-columns: 48px 1fr; column-gap: 18px; align-content: start; padding-bottom: 8px; }
-  .step::before { grid-row: span 2; margin: 0; }
-  .step h3 { padding-top: 12px; }
-  .step::after { top: 56px; bottom: -20px; left: 23px; right: auto; width: 2px; height: auto; background: repeating-linear-gradient(180deg, #93c5fd 0 6px, transparent 6px 12px); transform-origin: top; }
-  .js .step.reveal::after { transform: scaleY(0); }
-  .js .step.reveal.in::after { transform: none; }
+  .reasons, .steps { grid-template-columns: 1fr; margin-top: 48px; }
+  .numlist > li { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 16px; padding: 22px 20px; }
+  .numlist > li + li { border-left: 0; border-top: 1px solid var(--line); }
+  .numlist > li::before { grid-row: span 3; margin: 0; }
+  .numlist h3 { padding-top: 4px; }
+  .numlist p { margin-bottom: 12px; }
+  .numlist .tag { justify-self: start; }
+  .steps > li + li::after { top: -11px; left: 26px; transform: rotate(90deg); }
   .g3 { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 680px) {
@@ -300,7 +297,7 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
   .line i { padding-right: 10px; }
   th, td { padding: 12px 12px; font-size: .88rem; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } .js .reveal { opacity: 1; transform: none; } .js .hero-copy > *, .js .hero-demo, .js .hero-formats { animation: none; } .card:hover, .js .reveal.in.card:hover { transform: none; } .js .step.reveal::after, .js .reason.reveal::after { transform: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } .js .reveal { opacity: 1; transform: none; } .js .hero-copy > *, .js .hero-demo, .js .hero-formats { animation: none; } .card:hover, .js .reveal.in.card:hover { transform: none; } }
 </style>
 </head>
 <body>
@@ -437,11 +434,11 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
         <figcaption class="file-foot"><span>A real test fixture from the SkillAttest repository.</span><span>19 serious in total</span></figcaption>
       </figure>
     </div>
-    <div class="reasons">
-      <div class="reason"><h3>Hidden instructions</h3><p>One line can tell your agent to ignore your rules, read your secrets or quietly send files elsewhere. It can hide in comments, invisible characters or another language.</p></div>
-      <div class="reason"><h3>Risky code</h3><p>Setup scripts that pipe the internet into your shell or copy SSH keys. A lockfile proves the file is the one you expected, not that it's safe.</p></div>
-      <div class="reason"><h3>No proof it works</h3><p>Nobody runs a skill's own tests before you trust it. SkillAttest does, in a sandbox with the network blocked and your keys kept out.</p></div>
-    </div>
+    <ol class="numlist reasons" role="list">
+      <li class="reason"><h3>Hidden instructions</h3><p>One line can tell your agent to ignore your rules, read your secrets or quietly send files elsewhere. It can hide in comments, invisible characters or another language.</p><span class="tag">prompt injection</span></li>
+      <li class="reason"><h3>Risky code</h3><p>Setup scripts that pipe the internet into your shell or copy SSH keys. A lockfile proves the file is the one you expected, not that it's safe.</p><span class="tag">curl | sh</span></li>
+      <li class="reason"><h3>No proof it works</h3><p>Nobody runs a skill's own tests before you trust it. SkillAttest does, in a sandbox with the network blocked and your keys kept out.</p><span class="tag">sandboxed tests</span></li>
+    </ol>
   </div>
 </section>
 
@@ -453,13 +450,13 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
       <h2>One command. One signed answer.</h2>
       <p>Everything runs on your machine or in your CI. Nothing is uploaded, and no account is needed.</p>
     </div>
-    <div class="steps">
-      <div class="step"><h3>Discover</h3><p>Finds every skill in a folder: SKILL.md, Claude plugins and marketplaces, MCP configs, Vercel skills.</p></div>
-      <div class="step"><h3>Scan</h3><p>22 rules for prompt injection, secrets, dangerous shell, credential theft, obfuscation and risky MCP setups.</p></div>
-      <div class="step"><h3>Test</h3><p>Runs the skill's own tests in a sandbox: network blocked, environment stripped, time-limited.</p></div>
-      <div class="step"><h3>Grade</h3><p>A, B, C or F, with a plain "how to fix" line for every problem found.</p></div>
-      <div class="step"><h3>Sign</h3><p>A certificate with grade, findings, content hash and expiry. Your key, or keyless via Sigstore.</p></div>
-    </div>
+    <ol class="numlist steps" role="list">
+      <li class="step"><h3>Discover</h3><p>Finds every skill in a folder: SKILL.md, Claude plugins and marketplaces, MCP configs, Vercel skills.</p><span class="tag">4 formats</span></li>
+      <li class="step"><h3>Scan</h3><p>22 rules for prompt injection, secrets, dangerous shell, credential theft, obfuscation and risky MCP setups.</p><span class="tag">22 rules</span></li>
+      <li class="step"><h3>Test</h3><p>Runs the skill's own tests in a sandbox: network blocked, environment stripped, time-limited.</p><span class="tag">network off</span></li>
+      <li class="step"><h3>Grade</h3><p>A, B, C or F, with a plain "how to fix" line for every problem found.</p><span class="tag">A &middot; B &middot; C &middot; F</span></li>
+      <li class="step"><h3>Sign</h3><p>A certificate with grade, findings, content hash and expiry. Your key, or keyless via Sigstore.</p><span class="tag">Ed25519 &middot; Sigstore</span></li>
+    </ol>
   </div>
 </section>
 

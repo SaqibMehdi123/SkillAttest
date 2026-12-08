@@ -217,15 +217,6 @@ code.inline { font-size: .88em; padding: 2px 6px; border-radius: 6px; background
 .more svg { width: 15px; height: 15px; }
 
 /* numbers */
-.stat { padding: 28px; }
-.stat .n { font-size: 2.6rem; font-weight: 700; letter-spacing: -.03em; color: var(--text); line-height: 1.1; }
-.stat p { margin-top: 10px; }
-table { width: 100%; border-collapse: collapse; margin-top: 20px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; font-size: .95rem; }
-th, td { text-align: left; padding: 14px 20px; border-bottom: 1px solid var(--line); }
-th { font-size: .82rem; font-weight: 600; color: var(--muted); background: var(--alt); }
-tr:last-child td { border-bottom: 0; }
-td.now { font-weight: 700; color: var(--text); }
-td.old { color: var(--muted); }
 .note { margin-top: 16px; font-size: .88rem; color: var(--muted); }
 .note a { text-decoration: underline; text-underline-offset: 3px; }
 
@@ -238,33 +229,110 @@ td.old { color: var(--muted); }
 .offer .side small { text-align: center; color: var(--body); font-size: .85rem; }
 
 /* plans */
-.plan { display: flex; flex-direction: column; padding: 30px; }
-.plan.featured { border: 2px solid var(--blue); padding: 29px; }
+.plan { position: relative; display: flex; flex-direction: column; padding: 30px; }
+.plan .desc { margin: 6px 0 0; font-size: .9rem; color: var(--muted); min-height: 3.3em; }
+.plans { align-items: stretch; }
+.plan.featured { border: 2px solid var(--blue); padding: 29px; background: linear-gradient(180deg, var(--blue-soft), #fff 38%); box-shadow: 0 18px 40px -22px rgba(37,99,235,.45); }
+.ribbon { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 600 .72rem/1.5 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: #fff; background: var(--blue); border-radius: 999px; padding: 3px 12px; box-shadow: 0 4px 12px -4px rgba(37,99,235,.6); }
 .plan .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .plan .tag { font-size: .75rem; font-weight: 600; color: var(--blue); background: var(--blue-soft); border-radius: 999px; padding: 3px 10px; }
 .plan .price { margin-top: 14px; font-size: 1.8rem; font-weight: 700; letter-spacing: -.02em; color: var(--text); }
-.plan .ticks { margin: 22px 0 28px; flex: 1; font-size: .93rem; gap: 10px; align-content: start; }
+.plan .ticks { margin: 22px 0 28px; padding-top: 22px; border-top: 1px solid var(--line); flex: 1; font-size: .93rem; gap: 10px; align-content: start; }
 .plan .btn { width: 100%; }
 
 /* faq */
-.faq { max-width: 780px; margin: 40px auto 0; border-top: 1px solid var(--line); }
+.faq-grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 64px; align-items: start; }
+.faq-grid .intro { position: sticky; top: 96px; }
+.faq-grid .intro a { text-decoration: underline; text-underline-offset: 3px; }
+.faq { margin: 0; border-top: 1px solid var(--line); }
 .faq details { border-bottom: 1px solid var(--line); }
-.faq summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 20px 0; cursor: pointer; font-weight: 600; color: var(--text); }
+.faq summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 22px 0; cursor: pointer; font-weight: 600; color: var(--text); transition: color .15s; }
+.faq summary:hover { color: var(--blue); }
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: ""; flex: none; width: 10px; height: 10px; border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint); transform: rotate(45deg) translate(-3px, -3px); transition: transform .2s; }
-.faq details[open] summary::after { transform: rotate(-135deg) translate(-3px, -3px); }
-.faq details p { padding: 0 0 22px; color: var(--muted); }
+.faq summary::after { content: ""; flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: linear-gradient(var(--muted), var(--muted)) center / 11px 1.5px no-repeat, linear-gradient(var(--muted), var(--muted)) center / 1.5px 11px no-repeat, #fff; transition: background .2s, border-color .2s, transform .25s; }
+.faq summary:hover::after { border-color: var(--blue-line); }
+.faq details[open] summary::after { border-color: var(--blue); background: linear-gradient(#fff, #fff) center / 11px 1.5px no-repeat, var(--blue); transform: rotate(180deg); }
+.faq details p { margin: -4px 0 0; padding: 0 48px 24px 0; color: var(--muted); }
 
 /* final */
-.final { text-align: center; }
-.final .install { margin: 28px auto 0; text-align: left; }
-.final .buttons { justify-content: center; }
-
-footer { border-top: 1px solid var(--line); padding: 36px 0 44px; font-size: .88rem; color: var(--muted); }
-footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 32px; }
-footer nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
-footer nav a { color: var(--muted); }
+.final { padding-top: 64px; }
+.final-panel { position: relative; isolation: isolate; overflow: hidden; padding: 80px 32px; border-radius: 20px; background: #0b1220; border: 1px solid #1e293b; text-align: center; }
+.final-panel::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px); background-size: 44px 44px; -webkit-mask-image: radial-gradient(ellipse 60% 80% at 50% 0%, #000 30%, transparent 75%); mask-image: radial-gradient(ellipse 60% 80% at 50% 0%, #000 30%, transparent 75%); }
+.final-panel::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 45% 55% at 50% 0%, rgba(37,99,235,.38), transparent 72%); }
+.final-panel .label { margin-left: auto; margin-right: auto; background: rgba(37,99,235,.14); border-color: rgba(96,165,250,.35); box-shadow: none; color: #bfdbfe; }
+.final-panel .label::before { background: #60a5fa; box-shadow: 0 0 0 3px rgba(96,165,250,.2); }
+.final-panel h2 { color: #fff; }
+.final-panel p { margin: 14px auto 0; max-width: 520px; color: #94a3b8; font-size: 1.05rem; }
+.final-panel .install { margin: 32px auto 0; text-align: left; background: #0f172a; border-color: #1e293b; color: #e2e8f0; }
+.final-panel .install span { color: #64748b; }
+.final-panel .copy { background: #1e293b; border-color: #334155; color: #cbd5e1; }
+.final-panel .copy:hover { color: #fff; border-color: #475569; }
+.final-panel .copy.done { color: #4ade80; }
+.final-panel .buttons { justify-content: center; }
+.btn.ghost { background: transparent; border-color: #334155; color: #fff; }
+.btn.ghost:hover { background: #1e293b; border-color: #475569; }
+footer { border-top: 1px solid var(--line); font-size: .9rem; color: var(--muted); }
+footer .foot { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 40px; padding-top: 48px; padding-bottom: 40px; }
+.foot-brand p { margin: 12px 0 0; max-width: 320px; }
+footer nav { display: flex; flex-direction: column; gap: 10px; }
+footer nav h2 { margin-bottom: 4px; font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
+footer nav a { width: fit-content; color: var(--muted); }
 footer nav a:hover { color: var(--text); text-decoration: none; }
+footer .foot-base { display: flex; justify-content: space-between; gap: 16px; padding-top: 20px; padding-bottom: 32px; border-top: 1px solid var(--line-soft); font-size: .85rem; }
+.foot-base a { color: var(--muted); }
+
+/* shared chips */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 18px 0 0; list-style: none; }
+.chip { font: 500 .72rem/1.5 var(--mono); color: var(--body); background: var(--alt); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; white-space: nowrap; }
+
+/* features bento */
+.bento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "sign sign rules" "test sev rules" "waive waive priv"; gap: 16px; margin-top: 48px; }
+.tile { display: flex; flex-direction: column; border-radius: 14px; }
+.tile p { margin-top: 8px; }
+.tile .chips, .tile .sev { margin-top: auto; }
+.t-sign { grid-area: sign; } .t-rules { grid-area: rules; } .t-test { grid-area: test; } .t-sev { grid-area: sev; } .t-waive { grid-area: waive; } .t-priv { grid-area: priv; }
+.t-sign, .t-waive { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: center; }
+.t-waive .chips { margin-top: 0; padding: 0; justify-content: flex-end; }
+.t-rules { background: linear-gradient(180deg, var(--blue-soft), #fff 55%); border-color: var(--blue-line); }
+.t-rules h3 { font-size: 1.15rem; }
+.t-rules .big { display: block; margin-bottom: 10px; font-size: 4.5rem; font-weight: 800; line-height: 1; letter-spacing: -.05em; color: var(--blue); }
+.t-rules .chip { background: #fff; }
+.kv { margin: 0; padding: 14px 16px; border-radius: 10px; background: var(--alt); border: 1px solid var(--line-soft); font: .76rem/1.5 var(--mono); }
+.kv div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; padding: 3px 0; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.kv dd.ok { color: var(--green); font-weight: 600; }
+.sev { margin: 0; padding: 18px 0 0; list-style: none; display: grid; gap: 8px; }
+.sev li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
+.sev li:last-child { border-bottom: 0; padding-bottom: 0; }
+.sev code { font: .78rem var(--mono); color: var(--text); }
+.pill { font: 600 .7rem/1.5 var(--sans); border-radius: 999px; padding: 2px 9px; }
+.pill.bad { color: var(--red); background: var(--red-soft); border: 1px solid #fecaca; }
+.pill.warn { color: var(--amber); background: #fffbeb; border: 1px solid #fde68a; }
+
+/* personas */
+.persona { display: flex; flex-direction: column; }
+.p-icon { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 18px; border-radius: 11px; background: var(--blue-soft); border: 1px solid var(--blue-line); color: var(--blue); }
+.p-icon svg { width: 20px; height: 20px; }
+.persona p { margin-bottom: 22px; }
+.p-link { display: inline-flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 18px; border-top: 1px solid var(--line-soft); font-weight: 600; font-size: .92rem; }
+.p-link svg { width: 15px; height: 15px; transition: transform .2s; }
+.p-link:hover { text-decoration: none; }
+.p-link:hover svg { transform: translateX(3px); }
+
+/* results */
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin-top: 48px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.metric { display: flex; flex-direction: column; padding: 28px 24px; background: #fff; }
+.metric .n { font-size: 2.8rem; font-weight: 800; letter-spacing: -.04em; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+.bar { height: 6px; margin: 18px 0 16px; border-radius: 99px; background: var(--line-soft); overflow: hidden; }
+.bar span { display: block; width: var(--v); min-width: 6px; height: 100%; border-radius: inherit; background: var(--blue); transform-origin: left; transition: transform 1.1s cubic-bezier(.22,1,.36,1) .3s; }
+.bar.none { visibility: hidden; }
+.js .metric.reveal .bar span { transform: scaleX(0); }
+.js .metric.reveal.in .bar span { transform: none; }
+.metric h3 { font-size: .98rem; }
+.metric p { margin: 6px 0 18px; color: var(--muted); font-size: .9rem; }
+.delta { margin-top: auto; align-self: flex-start; font: 600 .74rem/1.5 var(--sans); color: var(--green); background: var(--green-soft); border: 1px solid #bbf7d0; border-radius: 999px; padding: 2px 10px; }
+.metrics + .note { margin-top: 20px; }
 
 /* responsive */
 .hero-grid > *, .why-top > *, .action-grid > *, .offer > * { min-width: 0; }
@@ -279,6 +347,14 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
   .numlist .tag { justify-self: start; }
   .steps > li + li::after { top: -11px; left: 26px; transform: rotate(90deg); }
   .g3 { grid-template-columns: 1fr 1fr; }
+  .bento { grid-template-columns: 1fr 1fr; grid-template-areas: "sign sign" "rules test" "rules sev" "waive priv"; }
+  .t-waive { display: flex; align-items: stretch; gap: 0; }
+  .t-waive .chips { margin-top: auto; padding-top: 18px; justify-content: flex-start; }
+  .metrics { grid-template-columns: 1fr 1fr; }
+  .faq-grid { grid-template-columns: 1fr; gap: 32px; }
+  .faq-grid .intro { position: static; }
+  .foot { grid-template-columns: 1fr 1fr; }
+  .foot-brand { grid-column: 1 / -1; }
 }
 @media (max-width: 680px) {
   section { padding: 64px 0; }
@@ -290,14 +366,22 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
   .hero-formats span { margin: 0 6px; }
   .wrap { padding: 0 20px; }
   .g2, .g3 { grid-template-columns: 1fr; }
+  .bento { grid-template-columns: 1fr; grid-template-areas: "sign" "rules" "test" "sev" "waive" "priv"; }
+  .t-sign { display: flex; align-items: stretch; gap: 20px; }
+  .t-rules .big { font-size: 3.5rem; }
+  .metrics { grid-template-columns: 1fr; }
+  .final-panel { padding: 56px 16px; }
+  .final-panel .install { font-size: .85rem; }
+  .final-panel .install code { white-space: nowrap; }
+  .faq details p { padding-right: 0; }
+  .plans { gap: 28px; }
   .offer { grid-template-columns: 1fr; padding: 28px 22px; }
   .window pre { font-size: .7rem; padding: 14px; }
   .lines { font-size: .72rem; }
   .line { grid-template-columns: 38px minmax(0, 1fr); }
   .line i { padding-right: 10px; }
-  th, td { padding: 12px 12px; font-size: .88rem; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } .js .reveal { opacity: 1; transform: none; } .js .hero-copy > *, .js .hero-demo, .js .hero-formats { animation: none; } .card:hover, .js .reveal.in.card:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } .js .reveal { opacity: 1; transform: none; } .js .hero-copy > *, .js .hero-demo, .js .hero-formats { animation: none; } .card:hover, .js .reveal.in.card:hover { transform: none; } .js .metric.reveal .bar span { transform: none; } }
 </style>
 </head>
 <body>
@@ -467,28 +551,72 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
       <div class="label">Features</div>
       <h2>Everything you need to trust a skill.</h2>
     </div>
-    <div class="grid g3">
-      <div class="card"><h3>Keyless signing</h3><p>In GitHub Actions, certificates are signed with your repository's own identity through Sigstore and recorded in a public log. No keys to store or leak.</p></div>
-      <div class="card"><h3>22 security rules</h3><p>Prompt injection, hidden Unicode, exposed credentials, <code class="inline">curl | sh</code>, persistence tricks, obfuscated payloads and dangerous MCP configs.</p></div>
-      <div class="card"><h3>Sandboxed tests</h3><p>Proves the skill works, not just that it's clean. Tests run on a copy with the network blocked and the environment stripped.</p></div>
-      <div class="card"><h3>Context-aware severity</h3><p>A risky line in a test or doc the agent never loads goes to review instead of failing your build. Findings in SKILL.md always keep their full severity.</p></div>
-      <div class="card"><h3>Honest waivers</h3><p>Waive a rule only in named files, with a reason. SKILL.md and manifests can never be waived, and every waiver is recorded in the certificate.</p></div>
-      <div class="card"><h3>Private by default</h3><p>Runs fully offline. Findings export as SARIF for GitHub code scanning, and exit codes make it a clean CI gate.</p></div>
+    <div class="bento">
+      <div class="card tile t-sign">
+        <div><h3>Keyless signing</h3><p>In GitHub Actions, certificates are signed with your repository's own identity through Sigstore and recorded in a public log. No keys to store or leak.</p></div>
+        <dl class="kv" aria-label="Example signature">
+          <div><dt>signer</dt><dd>github.com/OWNER/REPO</dd></div>
+          <div><dt>via</dt><dd>Sigstore, keyless</dd></div>
+          <div><dt>log</dt><dd>public transparency log</dd></div>
+          <div><dt>status</dt><dd class="ok">verified</dd></div>
+        </dl>
+      </div>
+      <div class="card tile t-rules">
+        <h3><span class="big">22</span> security rules</h3>
+        <p>Every rule targets a real technique seen in malicious skills, and every finding comes with a plain "how to fix" line.</p>
+        <ul class="chips" aria-label="What the rules cover">
+          <li class="chip">prompt injection</li><li class="chip">hidden Unicode</li><li class="chip">exposed credentials</li><li class="chip">curl | sh</li><li class="chip">persistence tricks</li><li class="chip">obfuscated payloads</li><li class="chip">risky MCP configs</li>
+        </ul>
+      </div>
+      <div class="card tile t-test">
+        <h3>Sandboxed tests</h3><p>Proves the skill works, not just that it's clean. Tests run on a copy of the skill.</p>
+        <ul class="chips" aria-label="Sandbox limits"><li class="chip">network blocked</li><li class="chip">env stripped</li><li class="chip">time-limited</li></ul>
+      </div>
+      <div class="card tile t-sev">
+        <h3>Context-aware severity</h3><p>A risky line in a test or doc the agent never loads goes to review instead of failing your build.</p>
+        <ul class="sev" aria-label="Example">
+          <li><code>SKILL.md</code><span class="pill bad">serious</span></li>
+          <li><code>tests/</code><span class="pill warn">review</span></li>
+        </ul>
+      </div>
+      <div class="card tile t-waive">
+        <div><h3>Honest waivers</h3><p>Waive a rule only in named files, with a reason. SKILL.md and manifests can never be waived, and every waiver is recorded in the certificate.</p></div>
+        <ul class="chips" aria-label="Waiver file"><li class="chip">.skillattest-ignore.yaml</li><li class="chip">reason required</li></ul>
+      </div>
+      <div class="card tile t-priv">
+        <h3>Private by default</h3><p>Runs fully offline. Findings export as SARIF for GitHub code scanning, and exit codes make it a clean CI gate.</p>
+        <ul class="chips" aria-label="Outputs"><li class="chip">runs offline</li><li class="chip">SARIF export</li><li class="chip">CI exit codes</li><li class="chip">no account</li></ul>
+      </div>
     </div>
   </div>
 </section>
 
 <!-- AUDIENCES -->
-<section>
+<section id="who">
   <div class="wrap">
     <div class="intro">
       <div class="label">Who it's for</div>
       <h2>Built for everyone in the skill supply chain.</h2>
     </div>
-    <div class="grid g3">
-      <div class="card"><h3>People installing skills</h3><p><code class="inline">skillattest check</code> tells you in seconds whether a skill is safe to use. <code class="inline">verify</code> checks a publisher's certificate: who signed it, whether it expired, whether anything changed.</p></div>
-      <div class="card"><h3>Skill authors</h3><p>Add the GitHub Action and every push gets a signed certificate and badge. Catch a committed secret or accidental injection wording before your users do.</p></div>
-      <div class="card"><h3>Teams and marketplaces</h3><p>Decide which skills your company may install, or grade every submission to your marketplace automatically.</p></div>
+    <div class="grid g3 personas">
+      <div class="card persona">
+        <span class="p-icon" aria-hidden="true"><svg><use href="#i-user"/></svg></span>
+        <h3>People installing skills</h3>
+        <p><code class="inline">skillattest check</code> tells you in seconds whether a skill is safe to use. <code class="inline">verify</code> checks a publisher's certificate: who signed it, whether it expired, whether anything changed.</p>
+        <a class="p-link" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/GETTING_STARTED.md">Read the quickstart <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      </div>
+      <div class="card persona">
+        <span class="p-icon" aria-hidden="true"><svg><use href="#i-code"/></svg></span>
+        <h3>Skill authors</h3>
+        <p>Add the GitHub Action and every push gets a signed certificate and badge. Catch a committed secret or accidental injection wording before your users do.</p>
+        <a class="p-link" href="#action">Add the GitHub Action <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      </div>
+      <div class="card persona">
+        <span class="p-icon" aria-hidden="true"><svg><use href="#i-building"/></svg></span>
+        <h3>Teams and marketplaces</h3>
+        <p>Decide which skills your company may install, or grade every submission to your marketplace automatically.</p>
+        <a class="p-link" href="#plans">See plans <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      </div>
     </div>
   </div>
 </section>
@@ -551,19 +679,36 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
       <h2>Measured, not claimed.</h2>
       <p>A public benchmark of real attack techniques and tricky-but-legitimate skills, re-run on every build. Our misses are published too.</p>
     </div>
-    <div class="grid g3">
-      <div class="card stat"><div class="n">88%</div><p>of 40 attack techniques blocked (35/40). 90% at least flagged for review.</p></div>
-      <div class="card stat"><div class="n">2.4%</div><p>of 458 first-party skills (Anthropic, MCP and other widely used repos) wrongly blocked.</p></div>
-      <div class="card stat"><div class="n">2,138</div><p>real skills from 61 popular repositories scanned with zero crashes and zero timeouts.</p></div>
+    <div class="metrics">
+      <div class="metric">
+        <div class="n">88%</div>
+        <div class="bar" aria-hidden="true"><span style="--v:88%"></span></div>
+        <h3>attack techniques blocked</h3>
+        <p>35 of 40. 90% are at least flagged for review.</p>
+        <span class="delta">up from 72% in v0.4.0</span>
+      </div>
+      <div class="metric">
+        <div class="n">11%</div>
+        <div class="bar" aria-hidden="true"><span style="--v:11%"></span></div>
+        <h3>tricky legitimate skills wrongly blocked</h3>
+        <p>Of 27 skills built to look suspicious. Lower is better.</p>
+        <span class="delta">down from 19% in v0.4.0</span>
+      </div>
+      <div class="metric">
+        <div class="n">2.4%</div>
+        <div class="bar" aria-hidden="true"><span style="--v:2.4%"></span></div>
+        <h3>first-party skills wrongly blocked</h3>
+        <p>Of 458 from Anthropic, MCP and other widely used repos.</p>
+        <span class="delta">down from 2.8% in v0.4.0</span>
+      </div>
+      <div class="metric">
+        <div class="n">2,138</div>
+        <div class="bar none" aria-hidden="true"></div>
+        <h3>real skills scanned</h3>
+        <p>From 61 popular repositories.</p>
+        <span class="delta">0 crashes, 0 timeouts</span>
+      </div>
     </div>
-    <table>
-      <thead><tr><th>Benchmark</th><th>v0.5.1</th><th>v0.4.0</th></tr></thead>
-      <tbody>
-        <tr><td>Attacks blocked (40 techniques)</td><td class="now">88%</td><td class="old">72%</td></tr>
-        <tr><td>Tricky legitimate skills wrongly blocked (27)</td><td class="now">11%</td><td class="old">19%</td></tr>
-        <tr><td>First-party skills wrongly blocked (458)</td><td class="now">2.4%</td><td class="old">2.8%</td></tr>
-      </tbody>
-    </table>
     <p class="note">Pattern-based scanning can't catch every reworded attack, and the sandbox raises the cost of an attack; it isn't a VM boundary. <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/benchmarks/RESULTS.md">Full results and known gaps</a></p>
   </div>
 </section>
@@ -598,9 +743,10 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
       <div class="label">Plans</div>
       <h2>Free for builders. Built for teams.</h2>
     </div>
-    <div class="grid g3">
+    <div class="grid g3 plans">
       <div class="card plan">
         <div class="top"><h3>Community</h3></div>
+        <p class="desc">For developers and open-source skill authors.</p>
         <div class="price">Free</div>
         <ul class="ticks">
           <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>CLI and GitHub Action</span></li>
@@ -612,7 +758,9 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
         <a class="btn" href="https://pypi.org/project/skillattest/">Install from PyPI</a>
       </div>
       <div class="card plan featured">
-        <div class="top"><h3>Teams</h3><span class="tag">Early access</span></div>
+        <span class="ribbon">Early access</span>
+        <div class="top"><h3>Teams</h3></div>
+        <p class="desc">For companies that control which skills get installed.</p>
         <div class="price">Coming soon</div>
         <ul class="ticks">
           <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>Only certified skills may be installed</span></li>
@@ -624,6 +772,7 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
       </div>
       <div class="card plan">
         <div class="top"><h3>Marketplaces</h3></div>
+        <p class="desc">For platforms that list and distribute skills.</p>
         <div class="price">Commercial licence</div>
         <ul class="ticks">
           <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>Grade every submission automatically</span></li>
@@ -640,9 +789,11 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
 <!-- FAQ -->
 <section id="faq">
   <div class="wrap">
-    <div class="intro center">
+    <div class="faq-grid">
+    <div class="intro">
       <div class="label">FAQ</div>
       <h2>Frequently asked questions</h2>
+      <p>Can't find what you need? <a href="https://github.com/SaqibMehdi123/SkillAttest/issues">Ask on GitHub</a> and we'll answer there.</p>
     </div>
     <div class="faq">
       <details><summary>Does SkillAttest upload my code anywhere?</summary><p>No. It runs entirely on your machine or in your CI. An optional AI reviewer exists, but it's off unless you set an API key yourself.</p></details>
@@ -652,17 +803,22 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
       <details><summary>Is it open source?</summary><p>It's source-available: free for personal projects, inside your company, in CI, and to certify skills you publish. Redistribution, hosted services and marketplace integration need a commercial licence. <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/LICENSE">Read the licence</a>.</p></details>
       <details><summary>Does a certificate mean a skill is 100% safe?</summary><p>No tool can promise that. A certificate shows exactly what was checked, what was found, and that the content hasn't changed since. It's evidence for your decision, not a guarantee.</p></details>
     </div>
+    </div>
   </div>
 </section>
 
 <!-- FINAL -->
 <section class="final">
   <div class="wrap">
-    <h2>Start checking skills in under a minute.</h2>
-    <div class="install"><span>$</span><code>pip install skillattest</code><button class="copy" type="button" data-copy="pip install skillattest" aria-label="Copy install command"><svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
-    <div class="buttons">
-      <a class="btn primary" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/GETTING_STARTED.md">Read the quickstart <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
-      <a class="btn" href="https://github.com/SaqibMehdi123/SkillAttest"><svg aria-hidden="true"><use href="#i-gh"/></svg>Star on GitHub</a>
+    <div class="final-panel">
+      <div class="label">Get started</div>
+      <h2>Start checking skills in under a minute.</h2>
+      <p>Free for personal, internal and CI use. Runs offline, with no account.</p>
+      <div class="install"><span>$</span><code>pip install skillattest</code><button class="copy" type="button" data-copy="pip install skillattest" aria-label="Copy install command"><svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+      <div class="buttons">
+        <a class="btn primary" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/GETTING_STARTED.md">Read the quickstart <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        <a class="btn ghost" href="https://github.com/SaqibMehdi123/SkillAttest"><svg aria-hidden="true"><use href="#i-gh"/></svg>Star on GitHub</a>
+      </div>
     </div>
   </div>
 </section>
@@ -670,16 +826,27 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
 </main>
 
 <footer>
-  <div class="wrap">
-    <a class="logo" href="#top"><img src="assets/favicon.svg" alt="">SkillAttest</a>
-    <nav aria-label="Footer">
-      <a href="https://github.com/SaqibMehdi123/SkillAttest">GitHub</a>
-      <a href="https://pypi.org/project/skillattest/">PyPI</a>
-      <a href="https://github.com/marketplace/actions/skillattest">Marketplace</a>
+  <div class="wrap foot">
+    <div class="foot-brand">
+      <a class="logo" href="#top"><img src="assets/favicon.svg" alt="">SkillAttest</a>
+      <p>Scan, test and sign AI agent skills before you install them.</p>
+    </div>
+    <nav aria-label="Product">
+      <h2>Product</h2>
       <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/GETTING_STARTED.md">Docs</a>
       <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RULES.md">Rules</a>
+      <a href="https://github.com/marketplace/actions/skillattest">GitHub Action</a>
+    </nav>
+    <nav aria-label="Project">
+      <h2>Project</h2>
+      <a href="https://github.com/SaqibMehdi123/SkillAttest">GitHub</a>
+      <a href="https://pypi.org/project/skillattest/">PyPI</a>
       <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md">Security</a>
     </nav>
+  </div>
+  <div class="wrap foot-base">
+    <span>SkillAttest v0.5.1</span>
+    <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/LICENSE">Licence</a>
   </div>
 </footer>
 
@@ -757,7 +924,7 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
 
   /* gentle fade-in as sections scroll into view */
   if (!reduce && "IntersectionObserver" in window) {
-    var groups = [".intro", ".why-top > .file", ".reasons > *", ".steps .step", ".grid > *", ".action-grid > *", "table", ".note", ".offer", ".faq", ".final .wrap"];
+    var groups = [".intro", ".why-top > .file", ".reasons > *", ".steps .step", ".grid > *", ".bento > *", ".metrics > *", ".action-grid > *", ".note", ".offer", ".faq-grid > *", ".final-panel"];
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); } });
     }, { rootMargin: "0px 0px -8% 0px" });

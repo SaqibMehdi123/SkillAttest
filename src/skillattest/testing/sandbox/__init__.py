@@ -41,6 +41,8 @@ __all__ = [
     "CommandResult",
     "SandboxPolicy",
     "assert_docker_daemon",
+    "choose_mode",
+    "docker_available",
     "make_scratch",
     "namespaces_supported",
     "preflight",
@@ -70,6 +72,31 @@ _NOT_LINUX = (
 def namespaces_supported() -> bool:
     """True when local-mode namespace isolation is available here."""
     return namespace.UNSHARE_AVAILABLE and namespace.namespaces_supported()
+
+
+def docker_available() -> bool:
+    """True when the docker CLI and daemon are usable (never raises)."""
+    try:
+        assert_docker_daemon()
+    except SandboxError:
+        return False
+    return True
+
+
+def choose_mode(requested: str = "auto") -> str | None:
+    """Resolve ``--sandbox auto`` to a concrete mode.
+
+    Prefers Linux namespace isolation (fast, no dependencies), then Docker
+    (works on macOS and Windows). Returns ``None`` when neither is available;
+    explicit ``local``/``docker`` requests are returned unchanged.
+    """
+    if requested != "auto":
+        return requested
+    if namespaces_supported():
+        return "local"
+    if docker_available():
+        return "docker"
+    return None
 
 
 def _isolation_refusal() -> str:

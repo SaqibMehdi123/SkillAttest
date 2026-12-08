@@ -157,6 +157,17 @@ def isolated_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.delenv("NO_COLOR", raising=False)
     monkeypatch.delenv("SKILLATTEST_SANDBOX", raising=False)
+    # Keyless signing must never see the CI runner's real OIDC identity.
+    monkeypatch.delenv("ACTIONS_ID_TOKEN_REQUEST_URL", raising=False)
+    monkeypatch.delenv("SIGSTORE_ID_TOKEN", raising=False)
+    # `--sandbox auto` must never silently pick a real Docker daemon (CI
+    # runners have one), and a cached "daemon OK" from one test must not leak
+    # into the next. Tests that exercise Docker selection patch these back.
+    import skillattest.testing.sandbox as sandbox
+    import skillattest.testing.sandbox.docker as docker_mode
+
+    monkeypatch.setattr(docker_mode, "_daemon_ok", False)
+    monkeypatch.setattr(sandbox, "docker_available", lambda: False)
     for var in (
         "SKILLATTEST_LLM_BASE_URL",
         "SKILLATTEST_LLM_API_KEY",

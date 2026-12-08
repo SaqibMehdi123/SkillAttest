@@ -29,7 +29,7 @@ jobs:
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet -e .[dev]
       - name: ruff
-        run: ruff check src/ tests/
+        run: ruff check src/ tests/ benchmarks/
 
   tests:
     name: Test suite (Python ${{ matrix.python }})
@@ -94,7 +94,70 @@ jobs:
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet -e .[dev]
       - name: Run tests
-        run: python -m pytest tests/ -q
+        run: python -m pytest tests/ -q --junitxml=junit.xml
+      - name: Annotate failing tests
+        if: failure()
+        shell: python
+        run: |
+          import os
+          import xml.etree.ElementTree as ET
+
+          if os.path.exists("junit.xml"):
+              for case in ET.parse("junit.xml").iter("testcase"):
+                  for problem in list(case.iter("failure")) + list(case.iter("error")):
+                      node = f"{case.get('classname')} > {case.get('name')}"
+                      text = (problem.get("message") or "") + "\n" + (problem.text or "")
+                      tail = text.strip()[-3000:].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+                      title = node.replace("%", "%25").replace(":", "%3A").replace(",", "%2C")
+                      print(f"::error title={title}::{tail}")
+
+  keyless-roundtrip:
+    # Real Sigstore signing with this workflow's OIDC identity, then
+    # verification pinned to this repository. Forks get no OIDC token.
+    name: Keyless signing round trip (Sigstore)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install with the keyless extra
+        run: python -m pip install --quiet ".[keyless]"
+      - name: Certify keyless, verify the signer, reject impostors and tampering
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          # Actions runs bash with -e; two checks below MUST exit 1, so exit
+          # codes are captured explicitly instead of aborting the script.
+          set +e -uo pipefail
+          # expect LABEL EXIT_CODE COMMAND... - runs COMMAND and, when its exit
+          # code differs, surfaces its output as a PR annotation (job logs are
+          # not public, annotations are).
+          expect() {
+            local label="$1" want="$2"; shift 2
+            local out rc
+            out=$("$@" 2>&1) && rc=0 || rc=$?
+            printf '%s\n' "$out"
+            if [ "$rc" -ne "$want" ]; then
+              local msg
+              msg=$(printf '%s' "$out" | tail -c 3000 | python3 -c 'import sys; print(sys.stdin.read().replace("%","%25").replace("\r","").replace("\n","%0A"), end="")')
+              echo "::error title=keyless - ${label} (exit ${rc}; expected ${want})::${msg}"
+              exit 1
+            fi
+          }
+          S="$RUNNER_TEMP/keyless-demo"
+          mkdir -p "$S"
+          printf -- '---\nname: keyless-demo\ndescription: Demo skill used to prove keyless certificate signing works.\n---\n\n# Keyless demo\n\nReverse the text the user gives you and return it.\n' > "$S/SKILL.md"
+          expect "certify" 0 skillattest certify "$S" --keyless --issuer-name "SkillAttest CI"
+          expect "verify own repo" 0 skillattest verify "$S" --github-repo "$REPO"
+          expect "reject other repo" 1 skillattest verify "$S" --github-repo someone-else/elsewhere
+          echo "tampered" >> "$S/SKILL.md"
+          expect "reject tampering" 1 skillattest verify "$S" --github-repo "$REPO"
+          echo "keyless round trip OK"
 
   self-certify:
     name: Self-certification demo

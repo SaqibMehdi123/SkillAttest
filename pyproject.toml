@@ -50,6 +50,10 @@ dev = [
     "coverage>=7.0",
     "ruff>=0.8",
 ]
+# Keyless (Sigstore) certificate signing and verification.
+keyless = [
+    "sigstore>=4.5,<5; python_version >= '3.11'",
+]
 
 [project.scripts]
 skillattest = "skillattest.cli:main"

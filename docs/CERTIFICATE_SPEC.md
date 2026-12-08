@@ -19,6 +19,30 @@ A SkillAttest certificate is a JSON envelope produced by `skillattest certify` a
 - `signature` is `null` for unsigned certificates (`--unsigned`); unsigned certificates **always fail verification**.
 - The raw public key is embedded so certificates are self-contained. Third-party verifiers should pass `--pubkey` to pin a trusted key (the fingerprint is then also checked).
 
+### Keyless envelope (`algorithm: "sigstore"`)
+
+Produced by `certify --keyless` (GitHub Actions with `id-token: write`):
+
+```json
+{
+  "payload": { "...": "see below" },
+  "algorithm": "sigstore",
+  "signature": null,
+  "sigstore_bundle": { "...": "Sigstore bundle v0.3 JSON: Fulcio certificate, signature over canonical_json(payload), Rekor inclusion proof" },
+  "signer_identity": "https://github.com/OWNER/REPO/.github/workflows/ci.yml@refs/heads/main",
+  "signer_issuer": "https://token.actions.githubusercontent.com",
+  "public_key": null,
+  "public_key_fingerprint": null,
+  "issuer_name": "...",
+  "tool_version": "..."
+}
+```
+
+- The bundle is verified against the Sigstore public-good trust root (shipped with the `sigstore` package and refreshed when online): the certificate chains to Fulcio, the signature covers `canonical_json(payload)`, and the entry is in the Rekor transparency log.
+- `signer_identity` / `signer_issuer` are **informational and unsigned** — `verify` reads the identity from the bundle's certificate, never from these fields.
+- `verify --github-repo OWNER/REPO` requires the GitHub Actions issuer and that repository in the certificate's extensions; `--identity` (+ `--identity-issuer`) pins any other identity. Without a pin the verified signer is displayed.
+- Verifying keyless certificates needs `pip install "skillattest[keyless]"` (Python 3.11+).
+
 ### Canonical JSON
 
 The signature covers exactly:

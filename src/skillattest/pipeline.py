@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import __version__
+from .cert import keyless as keyless_signing
 from .cert.badge import render_badge_from_certificate
 from .cert.models import UnitGrade, build_payload, compute_unit_grade, overall_grade
 from .cert.signer import key_fingerprint, load_private_key, sign_payload, unsigned_envelope
@@ -35,6 +36,7 @@ __all__ = [
     "SARIF_FILE",
     "CertifyOutcome",
     "certify",
+    "grade_units",
     "run_unit_suites",
 ]
 
@@ -119,7 +121,7 @@ def run_unit_suites(
     return [run_suite(suite, unit, judge=judge, base_policy=base_policy) for unit, suite in planned]
 
 
-def _grade(units: list[SkillUnit], report: ScanReport, by_path: dict[str, RunSummary]) -> UnitGrade:
+def grade_units(units: list[SkillUnit], report: ScanReport, by_path: dict[str, RunSummary]) -> UnitGrade:
     """Grade every unit (keyed by path, never by name) and combine them."""
     return overall_grade(
         [compute_unit_grade(report.findings_for(u.path), by_path.get(str(u.path))) for u in units]
@@ -212,6 +214,7 @@ def certify(
     judge=None,
     base_policy: SandboxPolicy | None = None,
     write_sarif: bool = True,
+    keyless: bool = False,
 ) -> CertifyOutcome:
     """Run the full certification pipeline over ``path``.
 
@@ -227,14 +230,23 @@ def certify(
     target = Path(path)
     warnings: list[str] = []
 
-    private_key = _load_signing_key(key_path, unsigned)
+    if keyless and (unsigned or key_path):
+        raise ConfigError("--keyless cannot be combined with --key or --unsigned")
+    if keyless and not keyless_signing.keyless_available():
+        raise SigningError("keyless signing needs the optional extra: pip install 'skillattest[keyless]' (Python 3.11+)")
+    if keyless and not keyless_signing.ambient_identity_available():
+        raise SigningError(
+            "keyless signing needs a CI identity: run it in GitHub Actions with "
+            "'permissions: id-token: write' (or set SIGSTORE_ID_TOKEN). Locally, use --key instead."
+        )
+    private_key = _load_signing_key(key_path, unsigned or keyless)
     units = discover_skills(target)
     report = scan_units(units, resolve_rules(custom_rules_dir), fail_on=fail_on)
     apply_suppressions(report, suppress)
 
     summaries = run_unit_suites(units, judge=judge, base_policy=base_policy, warnings=warnings)
     by_path = {s.skill_dir: s for s in summaries}
-    grade = _grade(units, report, by_path)
+    grade = grade_units(units, report, by_path)
 
     payload = build_payload(
         units=units,
@@ -253,7 +265,9 @@ def certify(
         evaluation_policy=_evaluation_policy(base_policy, summaries),
         collection_hash=_collection_hash(target),
     )
-    if private_key is not None:
+    if keyless:
+        envelope = keyless_signing.sign_payload_keyless(payload, issuer_name=issuer_name, tool_version=__version__)
+    elif private_key is not None:
         envelope = sign_payload(payload, private_key, issuer_name=issuer_name, tool_version=__version__)
     else:
         envelope = unsigned_envelope(payload, issuer_name=issuer_name, tool_version=__version__)
@@ -265,7 +279,7 @@ def certify(
         grade=grade,
         payload=payload,
         envelope=envelope,
-        signed=private_key is not None,
+        signed=keyless or private_key is not None,
         warnings=warnings,
     )
     _write_artifacts(

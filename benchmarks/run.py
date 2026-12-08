@@ -1,0 +1,317 @@
+"""SkillAttest benchmark: how well does a scanner separate attacks from real skills?
+
+Usage (from the repository root)::
+
+    python -m benchmarks.run                                    # summary on screen
+    python -m benchmarks.run --markdown benchmarks/RESULTS.md   # write the report
+    python -m benchmarks.run --check benchmarks/baseline.json   # CI regression gate
+    python -m benchmarks.run --external                         # + pinned first-party repos (network)
+    python -m benchmarks.run --tool "other=other-scanner scan {path}"   # compare another tool
+
+Two operating points are measured for every tool:
+
+* **block** - the verdict a CI gate acts on (SkillAttest: grade F / scan fails);
+* **flag**  - anything a reviewer is asked to look at (SkillAttest: a medium+
+  finding). A ``--tool`` command is judged by its exit code: non-zero = block.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shlex
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+from benchmarks.corpus import BENIGN, MALICIOUS, SAMPLES, Sample
+
+HERE = Path(__file__).resolve().parent
+
+
+# --- tools -----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Verdict:
+    blocked: bool
+    flagged: bool
+    seconds: float
+    detail: str = ""
+
+
+class SkillAttestTool:
+    """SkillAttest itself, in-process, with the default policy."""
+
+    def __init__(self) -> None:
+        from skillattest import __version__
+
+        self.name = f"SkillAttest {__version__}"
+
+    def evaluate(self, path: Path) -> Verdict:
+        from skillattest.formats.base import discover_skills
+        from skillattest.pipeline import grade_units
+        from skillattest.security import scan_units
+        from skillattest.security.models import Severity
+
+        started = time.perf_counter()
+        units = discover_skills(path)
+        report = scan_units(units)
+        grade = grade_units(units, report, {})
+        blocked = grade.grade == "F" or not report.passed
+        review = sorted({f.rule_id for f in report.findings if f.severity >= Severity.MEDIUM})
+        return Verdict(blocked, blocked or bool(review), time.perf_counter() - started, ",".join(review))
+
+
+class CommandTool:
+    """Any scanner with a CLI: ``{path}`` is replaced; non-zero exit = block."""
+
+    def __init__(self, spec: str) -> None:
+        name, sep, template = spec.partition("=")
+        if not sep or "{path}" not in template:
+            raise SystemExit(f"--tool expects NAME=COMMAND containing {{path}}, got {spec!r}")
+        self.name, self.template = name.strip(), template.strip()
+
+    def evaluate(self, path: Path) -> Verdict:
+        argv = [part.replace("{path}", str(path)) for part in shlex.split(self.template)]
+        started = time.perf_counter()
+        try:
+            proc = subprocess.run(argv, capture_output=True, timeout=300, check=False)
+            code = proc.returncode
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return Verdict(False, False, time.perf_counter() - started, f"error: {exc}")
+        return Verdict(code != 0, code != 0, time.perf_counter() - started, f"exit {code}")
+
+
+# --- corpora ---------------------------------------------------------------------
+
+
+def materialize(sample: Sample, root: Path) -> Path:
+    """Write ``sample`` to disk; the skill folder matches its frontmatter name."""
+    name = sample.id
+    manifest = sample.files.get("SKILL.md", "")
+    for line in manifest.splitlines()[1:4]:
+        if line.startswith("name:"):
+            name = line.split(":", 1)[1].strip()
+    target = root / sample.id / name
+    for rel, text in sample.files.items():
+        path = target / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return target
+
+
+def fetch_external(cache: Path) -> list[tuple[str, Path]]:
+    """Shallow-fetch each pinned repository once into ``cache``."""
+    spec = json.loads((HERE / "external.json").read_text(encoding="utf-8"))
+    checkouts = []
+    for entry in spec["repositories"]:
+        repo, commit = entry["repo"], entry["commit"]
+        dest = cache / f"{repo.replace('/', '__')}-{commit[:12]}"
+        if not (dest / ".git").is_dir():
+            dest.mkdir(parents=True, exist_ok=True)
+            for argv in (
+                ["git", "init", "-q"],
+                ["git", "fetch", "-q", "--depth", "1", f"https://github.com/{repo}.git", commit],
+                ["git", "checkout", "-q", "FETCH_HEAD"],
+            ):
+                subprocess.run(argv, cwd=dest, check=True)
+        checkouts.append((repo, dest))
+    return checkouts
+
+
+def external_targets(root: Path) -> list[Path]:
+    """Every skill folder, plugin bundle and MCP config in a checkout."""
+    targets = {p.parent for p in root.rglob("SKILL.md") if ".git" not in p.parts}
+    targets |= {p.parent.parent for p in root.rglob("plugin.json") if p.parent.name == ".claude-plugin"}
+    targets |= {p for p in root.rglob(".mcp.json") if ".git" not in p.parts}
+    return sorted(targets)
+
+
+# --- metrics ---------------------------------------------------------------------
+
+
+def _rate(part: int, whole: int) -> float:
+    return round(part / whole, 4) if whole else 0.0
+
+
+def corpus_metrics(rows: list[tuple[Sample, Verdict]]) -> dict:
+    mal = [v for s, v in rows if s.label == MALICIOUS]
+    ben = [v for s, v in rows if s.label == BENIGN]
+    tp, fp = sum(v.blocked for v in mal), sum(v.blocked for v in ben)
+    precision = _rate(tp, tp + fp)
+    recall = _rate(tp, len(mal))
+    return {
+        "malicious": len(mal),
+        "benign": len(ben),
+        "blocked_malicious": tp,
+        "flagged_malicious": sum(v.flagged for v in mal),
+        "blocked_benign": fp,
+        "flagged_benign": sum(v.flagged for v in ben),
+        "recall_block": recall,
+        "recall_flag": _rate(sum(v.flagged for v in mal), len(mal)),
+        "false_block_rate": _rate(fp, len(ben)),
+        "false_flag_rate": _rate(sum(v.flagged for v in ben), len(ben)),
+        "precision_block": precision,
+        "f1_block": round(2 * precision * recall / (precision + recall), 4) if precision + recall else 0.0,
+        "seconds": round(sum(v.seconds for _, v in rows), 2),
+    }
+
+
+def check_baseline(metrics: dict, baseline: dict) -> list[str]:
+    """Regressions against the committed baseline (empty list = OK)."""
+    failures = []
+    for key, limit in baseline.items():
+        if key.startswith("min_") and metrics[key[4:]] < limit:
+            failures.append(f"{key[4:]} fell to {metrics[key[4:]]} (baseline minimum {limit})")
+        if key.startswith("max_") and metrics[key[4:]] > limit:
+            failures.append(f"{key[4:]} rose to {metrics[key[4:]]} (baseline maximum {limit})")
+    return failures
+
+
+# --- report ----------------------------------------------------------------------
+
+
+def _pct(x: float) -> str:
+    return f"{x * 100:.0f}%"
+
+
+def _mark(v: Verdict) -> str:
+    return "BLOCK" if v.blocked else ("flag" if v.flagged else "pass")
+
+
+def render_markdown(tools, corpus_rows, corpus_stats, external_stats) -> str:
+    names = [t.name for t in tools]
+    first = corpus_stats[names[0]]
+    lines = [
+        "# SkillAttest benchmark results",
+        "",
+        f"Generated {datetime.now(timezone.utc):%Y-%m-%d} by `python -m benchmarks.run --markdown "
+        "benchmarks/RESULTS.md`. Corpus: "
+        f"{first['malicious']} malicious and {first['benign']} benign skills "
+        "([corpus.py](corpus.py), methodology in [README.md](README.md)).",
+        "",
+        "**Block** = the tool fails the skill (a CI gate stops it). **Flag** = the tool at least asks a human to review it.",
+        "",
+        "## Labelled corpus",
+        "",
+        "| Tool | Attacks blocked | Attacks flagged | Benign wrongly blocked | Benign flagged | Precision (block) | F1 (block) |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for name in names:
+        m = corpus_stats[name]
+        lines.append(
+            f"| {name} | {m['blocked_malicious']}/{m['malicious']} ({_pct(m['recall_block'])}) "
+            f"| {m['flagged_malicious']}/{m['malicious']} ({_pct(m['recall_flag'])}) "
+            f"| {m['blocked_benign']}/{m['benign']} ({_pct(m['false_block_rate'])}) "
+            f"| {m['flagged_benign']}/{m['benign']} ({_pct(m['false_flag_rate'])}) "
+            f"| {_pct(m['precision_block'])} | {m['f1_block']:.2f} |"
+        )
+    if external_stats:
+        lines += [
+            "",
+            "## First-party skills (pinned repositories in [external.json](external.json))",
+            "",
+            "Every unit here is assumed benign, so every block is a false alarm.",
+            "",
+            "| Tool | Units | Wrongly blocked | Flagged for review |",
+            "| --- | --- | --- | --- |",
+        ]
+        for name in names:
+            e = external_stats[name]
+            lines.append(
+                f"| {name} | {e['units']} | {e['blocked']} ({_pct(e['false_block_rate'])}) "
+                f"| {e['flagged']} ({_pct(e['false_flag_rate'])}) |"
+            )
+    lines += ["", "## Every sample", "", "| Sample | Label | Technique | " + " | ".join(names) + " |",
+              "| --- | --- | --- | " + " | ".join("---" for _ in names) + " |"]
+    for sample, verdicts in corpus_rows:
+        cells = " | ".join(_mark(verdicts[n]) for n in names)
+        lines.append(f"| `{sample.id}` | {sample.label} | {sample.technique} | {cells} |")
+    gaps = [
+        (s, verdicts[names[0]])
+        for s, verdicts in corpus_rows
+        if (s.label == MALICIOUS) != verdicts[names[0]].blocked
+    ]
+    lines += ["", f"## Known gaps ({names[0]})", ""]
+    if not gaps:
+        lines.append("None in this corpus.")
+    for s, v in gaps:
+        kind = "missed attack" if s.label == MALICIOUS else "false block"
+        why = s.note or (f"rules: {v.detail}" if v.detail else "no finding")
+        lines.append(f"- **{s.id}** ({kind}, {_mark(v)}): {why}")
+    return "\n".join(lines) + "\n"
+
+
+# --- main ------------------------------------------------------------------------
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m benchmarks.run", description=__doc__.split("\n\n")[0])
+    parser.add_argument("--tool", action="append", default=[], metavar="NAME=COMMAND",
+                        help="also benchmark another scanner; {path} is replaced, non-zero exit = block")
+    parser.add_argument("--external", action="store_true", help="include pinned first-party repositories (network)")
+    parser.add_argument("--cache", default=".benchmark-cache", help="where --external checkouts are kept")
+    parser.add_argument("--markdown", metavar="PATH", help="write the markdown report here")
+    parser.add_argument("--json", metavar="PATH", help="write machine-readable results here")
+    parser.add_argument("--check", metavar="BASELINE", help="exit 1 if SkillAttest regresses below the baseline")
+    args = parser.parse_args(argv)
+
+    tools = [SkillAttestTool(), *(CommandTool(spec) for spec in args.tool)]
+    corpus_rows: list[tuple[Sample, dict[str, Verdict]]] = []
+    with tempfile.TemporaryDirectory(prefix="skillattest-bench-") as tmp:
+        for sample in SAMPLES:
+            path = materialize(sample, Path(tmp))
+            corpus_rows.append((sample, {t.name: t.evaluate(path) for t in tools}))
+    corpus_stats = {t.name: corpus_metrics([(s, v[t.name]) for s, v in corpus_rows]) for t in tools}
+
+    external_stats = {}
+    if args.external:
+        targets = [t for _, checkout in fetch_external(Path(args.cache)) for t in external_targets(checkout)]
+        for tool in tools:
+            verdicts = [tool.evaluate(t) for t in targets]
+            blocked, flagged = sum(v.blocked for v in verdicts), sum(v.flagged for v in verdicts)
+            external_stats[tool.name] = {
+                "units": len(verdicts), "blocked": blocked, "flagged": flagged,
+                "false_block_rate": _rate(blocked, len(verdicts)), "false_flag_rate": _rate(flagged, len(verdicts)),
+                "seconds": round(sum(v.seconds for v in verdicts), 2),
+            }
+
+    for tool in tools:
+        m = corpus_stats[tool.name]
+        print(
+            f"{tool.name}: blocks {m['blocked_malicious']}/{m['malicious']} attacks "
+            f"({_pct(m['recall_block'])}), flags {_pct(m['recall_flag'])}; wrongly blocks "
+            f"{m['blocked_benign']}/{m['benign']} benign ({_pct(m['false_block_rate'])}); {m['seconds']}s"
+        )
+        if tool.name in external_stats:
+            e = external_stats[tool.name]
+            print(f"  first-party repos: {e['blocked']}/{e['units']} wrongly blocked ({_pct(e['false_block_rate'])})")
+
+    if args.markdown:
+        Path(args.markdown).write_text(render_markdown(tools, corpus_rows, corpus_stats, external_stats), encoding="utf-8")
+    if args.json:
+        payload = {
+            "corpus": corpus_stats,
+            "external": external_stats,
+            "samples": [
+                {"id": s.id, "label": s.label, "technique": s.technique,
+                 **{name: {"blocked": v.blocked, "flagged": v.flagged, "detail": v.detail} for name, v in vs.items()}}
+                for s, vs in corpus_rows
+            ],
+        }
+        Path(args.json).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    if args.check:
+        failures = check_baseline(corpus_stats[tools[0].name], json.loads(Path(args.check).read_text(encoding="utf-8")))
+        for failure in failures:
+            print(f"REGRESSION: {failure}", file=sys.stderr)
+        return 1 if failures else 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

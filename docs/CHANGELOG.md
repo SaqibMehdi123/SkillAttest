@@ -4,6 +4,57 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-07
+
+Ease-of-use and trust release: one command for the common question,
+keyless signing, and a public benchmark. Nothing existing was removed.
+
+### Added
+
+- **Keyless signing (Sigstore).** `skillattest certify --keyless` signs with
+  the CI run's own identity - no private key to create, store or leak. The
+  GitHub Action does it automatically when the job has `id-token: write`.
+  `skillattest verify <skill> --github-repo OWNER/REPO` proves which
+  repository's workflow issued the certificate (`--identity` for others).
+  Optional extra: `pip install "skillattest[keyless]"` (Python 3.11+).
+- **Public benchmark** (`benchmarks/`): 36 attack techniques and 24 tricky
+  legitimate skills (including known-hard cases published on purpose), plus
+  an optional run over 458 first-party skills at pinned commits. Results in
+  `benchmarks/RESULTS.md`: 81% of attacks blocked, 86% flagged, 8% of tricky
+  benign skills and 2.8% of first-party skills wrongly blocked. Any other
+  scanner can be measured with `--tool`; CI fails on any regression.
+
+- **`skillattest check [PATH]`** — the one-command answer to "is this skill
+  safe to use?". Scans, runs the skill's tests when this machine can isolate
+  them, grades, and prints a plain-language verdict (PASS/FAIL), the top
+  problems with a *How to fix* line each, and the single next step. Writes no
+  files and needs no key. `PATH` defaults to the current folder; `--json` for
+  scripts. Without Linux namespaces or Docker, tests are skipped and the
+  result says so (unlike `test`/`certify`, which still fail closed).
+- **`skillattest verify <skill-folder>`** — finds the folder's
+  `.skillattest/skillattest.cert.json` and checks the folder's content; the
+  two-argument form keeps working.
+- `skillattest` with no arguments prints a five-line quick start.
+- `docs/GETTING_STARTED.md`: plain-language guide for skill authors, CI
+  setup and companies vetting third-party skills.
+
+### Fixed
+
+- **Download-then-run detection never fired** (`curl -o x … && sh x`): the
+  pattern put `` before `-o` and `./`, which can never match. Found by the
+  new benchmark; fixed with regression tests. A checksum/signature check
+  between download and execution reports MEDIUM instead (rules `2026.12.3`).
+  The first-party false-block count is unchanged (13/458).
+
+### Changed
+
+- **`--sandbox auto` is the default** (CLI and GitHub Action): Linux
+  namespaces when available, otherwise Docker — macOS/Windows users with
+  Docker no longer need a flag. Without either, `test`/`certify` still stop
+  with exit 2.
+- README quickstart rewritten around `check`; the Action snippet pins a
+  release tag instead of `@main`.
+
 ## [0.3.0] — 2026-12-07
 
 Audit-and-quality release. The 0.2.2 code base was re-audited end to end and

@@ -16,15 +16,18 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .cert.keyless import IdentityPin
 from .cert.models import GRADE_ORDER, verify_certificate
 from .cert.signer import generate_keypair, key_fingerprint, load_private_key, load_public_key
 from .config import default_key_paths, env_flag
 from .errors import SkillAttestError
 from .formats.base import discover_skills, list_formats
-from .pipeline import certify, run_unit_suites
+from .pipeline import CERT_FILE, certify, run_unit_suites
+from .quickcheck import check as quick_check
 from .report import (
     default_sarif_root,
     print_cert_info,
+    print_check_result,
     print_scan_report,
     print_test_summaries,
     print_verify_result,
@@ -34,7 +37,7 @@ from .report import (
 from .security import RULES_VERSION, apply_suppressions, builtin_rules, resolve_rules, scan_units
 from .security.models import Severity
 from .testing.judges import get_judge
-from .testing.sandbox import DEFAULT_MAX_CASE_TIMEOUT, SandboxPolicy
+from .testing.sandbox import DEFAULT_MAX_CASE_TIMEOUT, SandboxPolicy, choose_mode
 
 EXIT_OK = 0
 EXIT_NEGATIVE = 1
@@ -107,9 +110,12 @@ def _add_exec_options(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--sandbox",
-        choices=["local", "docker"],
-        default="local",
-        help="sandbox mode (default: local namespace isolation; docker adds container isolation)",
+        choices=["auto", "local", "docker"],
+        default="auto",
+        help=(
+            "how tests are isolated (default: auto - Linux namespaces when available, "
+            "otherwise Docker; local/docker force one)"
+        ),
     )
     parser.add_argument("--docker-image", default="python:3.12-slim", help="image for docker sandbox mode")
     parser.add_argument(
@@ -133,14 +139,27 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="skillattest",
         description=(
-            "CI and trust layer for AI agent skills: security scanning, sandboxed "
-            "functional testing, signed certificates and badges."
+            "Check whether an AI agent skill is safe and works - then prove it with a "
+            "signed certificate. Start with: skillattest check <skill-folder>"
         ),
     )
     parser.add_argument("--version", action="version", version=f"skillattest {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
 
-    p_scan = sub.add_parser("scan", help="security-scan a skill or skill collection")
+    p_check = sub.add_parser(
+        "check", help="START HERE: is this skill safe to use? (scan + tests + plain-language result)"
+    )
+    p_check.add_argument("path", nargs="?", default=".", help="skill folder, collection or MCP config (default: .)")
+    p_check.add_argument(
+        "--fail-on",
+        choices=["info", "low", "medium", "high", "critical"],
+        default="high",
+        help="fail when problems reach this severity (default: high)",
+    )
+    _add_exec_options(p_check)
+    _add_output_options(p_check)
+
+    p_scan = sub.add_parser("scan", help="security-scan a skill or skill collection (full findings list)")
     _add_scan_options(p_scan)
     _add_output_options(p_scan)
 
@@ -156,15 +175,33 @@ def build_parser() -> argparse.ArgumentParser:
     p_certify.add_argument("--key", help="path to the Ed25519 private key (default: ~/.skillattest/skillattest.key)")
     p_certify.add_argument("--unsigned", action="store_true", help="produce an unsigned certificate (no key needed)")
     p_certify.add_argument(
+        "--keyless",
+        action="store_true",
+        help="sign with this CI run's identity via Sigstore - no key to manage "
+        "(GitHub Actions with 'id-token: write'; needs skillattest[keyless])",
+    )
+    p_certify.add_argument(
         "--validity-days", type=_positive_int, default=90, help="certificate validity window (default: 90)"
     )
     p_certify.add_argument("--issuer-name", default="", help="issuer name recorded in the certificate")
     p_certify.add_argument("--out", help="output directory (default: <path>/.skillattest)")
 
-    p_verify = sub.add_parser("verify", help="verify a certificate's signature, expiry and content hash")
-    p_verify.add_argument("cert", help="path to skillattest.cert.json")
-    p_verify.add_argument("path", nargs="?", help="optional skill path for content-hash verification")
+    p_verify = sub.add_parser("verify", help="check a skill's certificate: signature, expiry, unchanged content")
+    p_verify.add_argument(
+        "cert",
+        help="skill folder (its .skillattest/skillattest.cert.json is used) or a certificate file",
+    )
+    p_verify.add_argument(
+        "path", nargs="?", help="skill path to compare against (default: the folder given above)"
+    )
     p_verify.add_argument("--pubkey", help="trusted public key (overrides the embedded key)")
+    p_verify.add_argument(
+        "--github-repo",
+        metavar="OWNER/REPO",
+        help="keyless certificates: require that this GitHub repository's workflow signed it",
+    )
+    p_verify.add_argument("--identity", help="keyless certificates: require this exact signer identity")
+    p_verify.add_argument("--identity-issuer", help="keyless certificates: required OIDC issuer for --identity")
     p_verify.add_argument("--no-expiry-check", action="store_true", help="skip the expiry check")
     p_verify.add_argument(
         "--min-grade",
@@ -206,15 +243,36 @@ def _write_json(path: str | Path, data: dict) -> None:
     Path(path).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
+def _allow_unsafe(args) -> bool:
+    return bool(args.allow_unsafe_local) or env_flag("SKILLATTEST_ALLOW_UNSAFE")
+
+
 def _sandbox_policy(args) -> SandboxPolicy:
+    # `auto` -> namespaces, else Docker; with neither, "local" makes the
+    # preflight fail closed with an explanation (exit 2).
+    mode = choose_mode(args.sandbox) or "local"
     return SandboxPolicy(
         timeout=args.timeout,
         max_timeout=max(args.max_case_timeout, args.timeout),
         network=args.network,
-        mode=args.sandbox,
+        mode=mode,
         docker_image=args.docker_image,
-        allow_unsafe=bool(args.allow_unsafe_local) or env_flag("SKILLATTEST_ALLOW_UNSAFE"),
+        allow_unsafe=_allow_unsafe(args),
     )
+
+
+def _resolve_certificate(cert_arg: str, skill_arg: str | None) -> tuple[Path, str | None]:
+    """``verify <folder>`` uses the folder's own certificate and content.
+
+    Accepts a certificate file (classic form), a skill folder, or a
+    ``.skillattest`` artifact folder.
+    """
+    given = Path(cert_arg)
+    if not given.is_dir():
+        return given, skill_arg
+    if given.name == ".skillattest":
+        return given / CERT_FILE, skill_arg or str(given.parent)
+    return given / ".skillattest" / CERT_FILE, skill_arg or str(given)
 
 
 # ---------------------------------------------------------------------------
@@ -264,6 +322,7 @@ def _cmd_certify(args) -> int:
         suppress=args.suppress,
         key_path=args.key,
         unsigned=args.unsigned,
+        keyless=args.keyless,
         out_dir=args.out,
         validity_days=args.validity_days,
         issuer_name=args.issuer_name,
@@ -300,17 +359,41 @@ def _cmd_certify(args) -> int:
     return EXIT_OK if outcome.passed else EXIT_NEGATIVE
 
 
+def _cmd_check(args) -> int:
+    outcome = quick_check(
+        args.path,
+        fail_on=Severity.parse(args.fail_on),
+        timeout=args.timeout,
+        max_timeout=max(args.max_case_timeout, args.timeout),
+        network=args.network,
+        sandbox=args.sandbox,
+        docker_image=args.docker_image,
+        allow_unsafe=_allow_unsafe(args),
+        judge=get_judge(),
+    )
+    if args.json:
+        _emit_json(outcome.to_dict())
+    else:
+        print_check_result(outcome, color=_color(args))
+    return EXIT_OK if outcome.passed else EXIT_NEGATIVE
+
+
 def _cmd_verify(args) -> int:
+    cert_path, skill_path = _resolve_certificate(args.cert, args.path)
     try:
-        envelope = json.loads(Path(args.cert).read_text(encoding="utf-8"))
+        envelope = json.loads(cert_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        print(f"error: cannot read certificate {args.cert}: {exc}", file=sys.stderr)
+        hint = ""
+        if Path(args.cert).is_dir():
+            hint = " (no certificate in this folder yet - create one with: skillattest certify " + args.cert + ")"
+        print(f"error: cannot read certificate {cert_path}: {exc}{hint}", file=sys.stderr)
         return EXIT_ERROR
     public_key = load_public_key(args.pubkey) if args.pubkey else None
     result, warnings = verify_certificate(
         envelope,
-        skill_path=args.path,
+        skill_path=skill_path,
         public_key=public_key,
+        pin=IdentityPin(github_repo=args.github_repo, identity=args.identity, issuer=args.identity_issuer),
         check_expiry=not args.no_expiry_check,
     )
     payload = result.payload if isinstance(result.payload, dict) else {}
@@ -325,6 +408,7 @@ def _cmd_verify(args) -> int:
                 "errors": result.errors,
                 "warnings": warnings,
                 "fingerprint": result.fingerprint,
+                "signed_by": result.identity,
                 "grade": grade,
                 "grade_below_min": grade_failed,
                 "min_grade": args.min_grade,
@@ -441,7 +525,18 @@ def _cmd_formats(args) -> int:
     return EXIT_OK
 
 
+_QUICK_START = """\
+SkillAttest - is this AI agent skill safe, and does it work?
+
+  skillattest check  path/to/skill     is it safe to use? (start here)
+  skillattest init   path/to/skill     add tests so it can reach grade A
+  skillattest keygen                   create your signing key (once)
+  skillattest certify path/to/skill    publish a signed certificate + badge
+  skillattest verify path/to/skill     check a skill's certificate
+"""
+
 _COMMANDS = {
+    "check": _cmd_check,
     "scan": _cmd_scan,
     "test": _cmd_test,
     "certify": _cmd_certify,
@@ -475,6 +570,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if not args.command:
+        print(_QUICK_START)
         parser.print_help()
         return EXIT_ERROR
     try:

@@ -2,6 +2,7 @@
 
 from .console import (
     print_cert_info,
+    print_check_result,
     print_scan_report,
     print_test_summaries,
     print_verify_result,
@@ -13,6 +14,7 @@ from .sarif import default_sarif_root, scan_to_sarif
 __all__ = [
     "default_sarif_root",
     "print_cert_info",
+    "print_check_result",
     "print_scan_report",
     "print_test_summaries",
     "print_verify_result",

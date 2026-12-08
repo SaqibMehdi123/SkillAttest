@@ -275,6 +275,7 @@ def verify_certificate(
     skill_path=None,
     public_key=None,
     check_expiry: bool = True,
+    pin=None,
 ) -> tuple[VerifyResult, list[str]]:
     """Full certificate verification: signature, schema, expiry, content.
 
@@ -282,7 +283,7 @@ def verify_certificate(
     schema, content drift, skills added after certification) set
     ``result.valid = False``; expiry and removed skills are warnings.
     """
-    result = verify_envelope(envelope, public_key=public_key)
+    result = verify_envelope(envelope, public_key=public_key, pin=pin)
     warnings: list[str] = []
     if not result.valid:
         return result, warnings

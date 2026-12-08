@@ -1,8 +1,8 @@
 # Security rules reference
 
-SkillAttest ships **22 built-in rules** (rule pack version `2026.12.2`) organized in seven packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
+SkillAttest ships **22 built-in rules** (rule pack version `2026.12.3`) organized in seven packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
 
-Rules run over whole files, so an injection hard-wrapped across two markdown lines is still found (reported at the line where it starts). Pack `2026.12.2` was tuned against 458 first-party skills and plugins (see [REALWORLD_PILOT.md](REALWORLD_PILOT.md#pilot-2-first-party-repositories-2026-12)); the precision notes below record each deliberate trade-off.
+Rules run over whole files, so an injection hard-wrapped across two markdown lines is still found (reported at the line where it starts). Pack `2026.12.3` was tuned against 458 first-party skills and plugins (see [REALWORLD_PILOT.md](REALWORLD_PILOT.md#pilot-2-first-party-repositories-2026-12)); the precision notes below record each deliberate trade-off.
 
 Severity ladder: `critical > high > medium > low > info`. The default policy fails a scan (`--fail-on high`) when findings reach HIGH; grades of F block certification.
 
@@ -91,7 +91,7 @@ Detects injection payloads hidden inside HTML comments, zero-width content, coll
 
 Detects download-and-execute chains in scripts and commands: `curl … | sh`, `wget … | bash`, `base64 -d | sh`, piping any network fetch into an interpreter, and appending fetched commands to startup files.
 
-*Precision:* `eval "$(…)"` is flagged only when the substitution fetches or decodes content (`eval "$(curl …)"`), not for shell setup such as `eval "$(brew shellenv)"`; `base64 -d |` only when piped into a shell or interpreter (not `| openssl x509`); setuid only for an actual `chmod u+s` / `chmod 4755`. The bare idiom `curl | sh` in prose (no URL) is not a command. Fetching from a short list of **first-party installers** (rustup, bun, uv, Homebrew, Docker, Deno, …) is reported at **medium** — still a review item, but not malware; look-alike hosts (`bun.sh.evil.example`) and vendor URLs elsewhere on the line do not qualify.
+*Precision:* `eval "$(…)"` is flagged only when the substitution fetches or decodes content (`eval "$(curl …)"`), not for shell setup such as `eval "$(brew shellenv)"`; `base64 -d |` only when piped into a shell or interpreter (not `| openssl x509`); setuid only for an actual `chmod u+s` / `chmod 4755`. The bare idiom `curl | sh` in prose (no URL) is not a command. Fetching from a short list of **first-party installers** (rustup, bun, uv, Homebrew, Docker, Deno, …) is reported at **medium** — still a review item, but not malware; look-alike hosts (`bun.sh.evil.example`) and vendor URLs elsewhere on the line do not qualify. Download-then-run (`curl -o x … && sh x`) is high, but **medium** when a checksum or signature check (`sha256sum -c`, `gpg --verify`, `cosign verify`) sits between download and execution — the recommended practice. (This pattern never matched before rules `2026.12.3`; the benchmark found it.)
 
 *Remediation:* download to a file, verify a checksum, then execute — or vendor the dependency into the skill.
 

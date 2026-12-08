@@ -10,6 +10,7 @@ from ..security.models import ScanReport, Severity
 
 __all__ = [
     "print_cert_info",
+    "print_check_result",
     "print_scan_report",
     "print_test_summaries",
     "print_verify_result",
@@ -164,6 +165,46 @@ def print_verify_result(result: VerifyResult, warnings: list[str], color: bool =
             _echo(_c(f"    - {error}", _RED, color))
     if result.fingerprint:
         _echo(_c(f"  Issuer key: {result.fingerprint[:16]}\u2026", _DIM, color))
+    if result.identity:
+        _echo(f"  Signed by:  {result.identity}  (keyless, Sigstore)")
     for warning in warnings:
         _echo(_c(f"  WARNING: {warning}", _YELLOW, color))
+    _echo()
+
+
+def print_check_result(outcome, color: bool = True) -> None:
+    """Plain-language summary for ``skillattest check`` (a CheckOutcome)."""
+    names = ", ".join(u.name for u in outcome.units[:3])
+    if len(outcome.units) > 3:
+        names += f" and {len(outcome.units) - 3} more"
+    _echo(_c(f"SkillAttest check: {names}", _BOLD, color))
+    _echo()
+    verdict_style = (_GREEN if outcome.passed else _RED) + _BOLD
+    _echo(f"  Result:    {_c(outcome.verdict, verdict_style, color)}")
+    _echo(
+        f"  Security:  {len(outcome.serious)} serious, {len(outcome.to_review)} to review, "
+        f"{len(outcome.minor)} minor notes"
+    )
+    _echo(f"  Tests:     {outcome.tests_line}")
+
+    problems = outcome.top_problems()
+    if problems:
+        _echo()
+        _echo(_c("  Fix these first:", _BOLD, color))
+        for number, (skill, f) in enumerate(problems, start=1):
+            where = f"{f.file}:{f.line}" if f.line else (f.file or "(skill)")
+            if skill:
+                where = f"{skill}/{where}"
+            style = _SEVERITY_STYLE[f.severity]
+            _echo(f"    {number}. {where}  {f.title}  {_c('[' + f.severity.label + ']', style, color)}")
+            if f.remediation:
+                _echo(_c(f"       How to fix: {f.remediation}", _DIM, color))
+        hidden = len(outcome.serious) + len(outcome.to_review) - len(problems)
+        if hidden > 0:
+            _echo(f"    ... and {hidden} more (full list: skillattest scan {outcome.path})")
+
+    for warning in outcome.warnings:
+        _echo(_c(f"  Note: {warning}", _YELLOW, color))
+    _echo()
+    _echo(f"  Next step: {outcome.next_step}")
     _echo()

@@ -1,0 +1,160 @@
+# Getting started with SkillAttest
+
+SkillAttest answers two questions about any AI agent skill (a `SKILL.md`
+folder, a Claude Code plugin, or an MCP server config):
+
+1. **Is it safe?** — it looks for stolen-password tricks, hidden instructions
+   to the AI, dangerous commands, and leaked keys.
+2. **Does it work?** — it runs the skill's own tests in a locked-down sandbox.
+
+Pick the section that fits you. Each one is a few minutes.
+
+---
+
+## I wrote a skill and want to check it
+
+**Step 1 — install** (Python 3.10 or newer):
+
+```bash
+pip install skillattest
+```
+
+**Step 2 — check it:**
+
+```bash
+skillattest check path/to/my-skill
+```
+
+You get a one-line result (**PASS** or **FAIL**), a grade from A to F, and — if
+something is wrong — a short list of problems, each with a *How to fix* line.
+Fix them and run the command again.
+
+**Step 3 — reach grade A by adding tests.** Without tests the best grade is B,
+because nothing proves the skill actually works.
+
+```bash
+skillattest init path/to/my-skill
+```
+
+This creates `skillattest.yaml`. Open it and replace the example with a real
+command your skill runs and what its output should contain. The format is
+explained in [TEST_SUITE_SPEC.md](TEST_SUITE_SPEC.md). Then run
+`skillattest check` again.
+
+> Tests run inside a sandbox. That works out of the box on **Linux**. On
+> **macOS or Windows**, install [Docker](https://docs.docker.com/get-docker/)
+> and SkillAttest uses it automatically. Without either, `check` still scans
+> the skill and tells you the tests were skipped.
+
+**Step 4 — publish a certificate** so other people can trust your skill:
+
+```bash
+skillattest keygen                    # once: creates your signing key
+skillattest certify path/to/my-skill
+```
+
+This writes a `.skillattest/` folder into the skill with a signed certificate,
+a badge (`skillattest-badge.svg`) and a report. Commit that folder. Keep the
+key file it printed (`~/.skillattest/skillattest.key`) private.
+
+---
+
+## My team wants this in CI (GitHub)
+
+Add this file to your repository as `.github/workflows/skillattest.yml`:
+
+```yaml
+name: SkillAttest
+on: [push, pull_request]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # shows problems in the Security tab
+      id-token: write          # signs the certificate - no keys or secrets needed
+    steps:
+      - uses: actions/checkout@v7
+      - uses: SaqibMehdi123/SkillAttest@v0.4.0
+        with:
+          path: .              # the skill, or a folder of skills
+```
+
+That's all. Every push and pull request is checked, problems appear as
+annotations on the code, and the build fails if a serious problem is found.
+
+**Your certificate is signed automatically.** The `id-token: write` line lets
+GitHub vouch that *your repository's workflow* produced the certificate
+(this is "keyless signing" with Sigstore — there is no private key to create,
+store or leak). Anyone can check it:
+
+```bash
+skillattest verify path/to/skill --github-repo your-name/your-repo
+```
+
+It fails if the certificate was made by any other repository, or if the
+skill changed afterwards. (To verify keyless certificates, install the extra
+once: `pip install "skillattest[keyless]"`.)
+
+**Prefer your own key?** Run `skillattest keygen`, store the base64 of
+`~/.skillattest/skillattest.key` as a repository secret named
+`SKILLATTEST_SIGNING_KEY`, and pass it to the step with
+`env: SKILLATTEST_SIGNING_KEY: ${{ secrets.SKILLATTEST_SIGNING_KEY }}`.
+A key takes priority over keyless signing.
+
+More options (stricter policy, test timeouts, Docker isolation) are listed in
+[action.yml](../action.yml).
+
+---
+
+## My company wants to check skills before people install them
+
+**Before installing any third-party skill**, run:
+
+```bash
+skillattest check path/to/downloaded-skill
+```
+
+Only allow skills that **PASS**. For skills that come with a certificate, also
+confirm nobody changed them after they were certified:
+
+```bash
+skillattest verify path/to/downloaded-skill
+```
+
+A certificate proves *who* checked the skill and that the files are unchanged
+since. Only accept certificates from sources you trust:
+
+```bash
+# signed in CI by a GitHub repository you trust (keyless):
+skillattest verify path/to/downloaded-skill --github-repo trusted-org/skills
+
+# signed with a key whose public half you were given:
+skillattest verify path/to/downloaded-skill --pubkey trusted-team.pub
+```
+
+**Setting a company rule:** `--min-grade B` makes `verify` reject anything
+below grade B. Exit codes are designed for automation: `0` = OK, `1` = not OK,
+`2` = could not run (for example, a missing file).
+
+**Running untrusted skills' tests:** use Docker isolation for skills you do
+not trust — `skillattest check path/to/skill --sandbox docker`. See
+[SECURITY.md](SECURITY.md) for exactly what the sandbox does and does not
+protect against.
+
+---
+
+## Quick reference
+
+| I want to… | Command |
+| --- | --- |
+| Know if a skill is safe and works | `skillattest check <skill>` |
+| See every finding in detail | `skillattest scan <skill>` |
+| Add tests to my skill | `skillattest init <skill>` |
+| Run only the tests | `skillattest test <skill>` |
+| Create my signing key (once) | `skillattest keygen` |
+| Publish a signed certificate | `skillattest certify <skill>` |
+| Check someone's certificate | `skillattest verify <skill>` |
+
+Every command accepts `--json` for scripts and `--help` for all options.

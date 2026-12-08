@@ -45,10 +45,10 @@ svg { display: block; }
 .js .reveal.in.card:hover { transform: translateY(-2px); }
 .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
 section { padding: 96px 0; }
-section.alt { background: var(--alt); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+main > section + section { border-top: 1px solid var(--line); }
 h1, h2, h3 { color: var(--text); margin: 0; font-weight: 700; }
 h1 { font-size: clamp(2.3rem, 4.6vw, 3.5rem); line-height: 1.1; letter-spacing: -0.03em; }
-h2 { font-size: clamp(1.7rem, 3vw, 2.25rem); line-height: 1.2; letter-spacing: -0.02em; }
+h2 { font-size: clamp(1.7rem, 3vw, 2.25rem); line-height: 1.2; letter-spacing: -0.02em; text-wrap: balance; }
 h3 { font-size: 1.05rem; line-height: 1.4; letter-spacing: -0.01em; }
 .label { font-size: .82rem; font-weight: 600; color: var(--blue); margin-bottom: 12px; }
 .intro { max-width: 680px; }
@@ -89,23 +89,41 @@ code.inline { font-size: .88em; padding: 2px 6px; border-radius: 6px; background
 .buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
 
 /* hero */
-.hero { padding: 72px 0 88px; }
-.hero-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
-.release { display: inline-flex; align-items: center; gap: 8px; font-size: .85rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px 4px 4px; margin-bottom: 24px; }
+.hero { position: relative; padding: 96px 0 72px; text-align: center; overflow: hidden; isolation: isolate; }
+.hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(var(--line-soft) 1px, transparent 1px), linear-gradient(90deg, var(--line-soft) 1px, transparent 1px); background-size: 48px 48px; -webkit-mask-image: radial-gradient(ellipse 65% 55% at 50% 0%, #000 35%, transparent 80%); mask-image: radial-gradient(ellipse 65% 55% at 50% 0%, #000 35%, transparent 80%); }
+.hero-copy { max-width: 780px; margin: 0 auto; }
+.release { display: inline-flex; align-items: center; gap: 8px; font-size: .85rem; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px 4px 4px; margin-bottom: 28px; transition: border-color .15s; }
 .release:hover { text-decoration: none; border-color: #cbd5e1; }
 .release b { background: var(--blue-soft); color: var(--blue); border-radius: 999px; padding: 2px 9px; font-size: .78rem; font-weight: 600; }
-.hero .lead { margin-top: 20px; font-size: 1.15rem; color: var(--muted); max-width: 540px; }
+.hero h1 { font-size: clamp(2.5rem, 6vw, 4.25rem); line-height: 1.04; letter-spacing: -.04em; }
+.hero h1 em { font-style: normal; color: var(--blue); }
+.hero .lead { margin: 22px auto 0; max-width: 600px; font-size: 1.2rem; line-height: 1.6; color: var(--muted); }
+.hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 36px; }
+.hero-actions .btn { height: 48px; padding: 0 22px; }
 .install { display: flex; align-items: center; gap: 12px; margin-top: 28px; max-width: 400px; padding: 6px 6px 6px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--alt); font-family: var(--mono); font-size: .92rem; color: var(--text); }
 .install span { color: var(--muted); }
 .install code { flex: 1; }
+.hero .install { display: inline-flex; margin: 0; max-width: none; height: 48px; padding: 0 6px 0 16px; background: #fff; }
+.hero-note { margin-top: 20px; font-size: .88rem; color: var(--muted); }
+.hero-demo { position: relative; max-width: 860px; margin: 64px auto 0; text-align: left; }
+.hero-demo::before { content: ""; position: absolute; inset: 12% -8% -12%; z-index: -1; background: radial-gradient(ellipse at center, rgba(37,99,235,.18), transparent 65%); filter: blur(32px); }
+.hero-demo .window { box-shadow: 0 1px 2px rgba(15,23,42,.06), 0 28px 64px -24px rgba(15,23,42,.4); }
+.hero-demo pre { font-size: .84rem; padding: 22px 24px 24px; min-height: calc(14 * 1.7em + 46px); }
+.dots { display: flex; gap: 6px; flex: none; }
+.dots i { width: 10px; height: 10px; border-radius: 50%; background: #334155; }
+.hero-formats { margin-top: 40px; font-size: .88rem; color: var(--muted); }
+.hero-formats b { color: var(--body); font-weight: 500; }
+.hero-formats span { margin: 0 10px; color: #cbd5e1; }
+.js .hero-copy > *, .js .hero-demo, .js .hero-formats { animation: rise .8s cubic-bezier(.22,1,.36,1) both; }
+.js .hero-copy > :nth-child(2) { animation-delay: .06s; } .js .hero-copy > :nth-child(3) { animation-delay: .12s; }
+.js .hero-copy > :nth-child(4) { animation-delay: .18s; } .js .hero-copy > :nth-child(5) { animation-delay: .22s; }
+.js .hero-demo { animation-delay: .3s; } .js .hero-formats { animation-delay: .4s; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 .copy { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: #fff; color: var(--muted); border-radius: 6px; height: 30px; padding: 0 10px; font: 500 .8rem var(--sans); cursor: pointer; }
 .copy:hover { color: var(--text); border-color: #cbd5e1; }
 .copy.done { color: var(--green); }
 .copy.error { color: var(--amber); }
 .copy svg { width: 13px; height: 13px; }
-.checks { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 24px; font-size: .88rem; color: var(--muted); }
-.checks span { display: inline-flex; align-items: center; gap: 6px; }
-.checks svg { width: 15px; height: 15px; color: var(--green); }
 
 /* code window */
 .window { border-radius: var(--radius); background: var(--code-bg); border: 1px solid #1e293b; box-shadow: 0 1px 2px rgba(15,23,42,.06), 0 12px 32px rgba(15,23,42,.12); overflow: hidden; }
@@ -124,26 +142,18 @@ code.inline { font-size: .88em; padding: 2px 6px; border-radius: 6px; background
 .c-dim { color: var(--code-dim); } .c-ok { color: #4ade80; font-weight: 600; } .c-bad { color: #f87171; font-weight: 600; } .c-b { color: #fff; font-weight: 600; }
 .c-key { color: #93c5fd; } .c-str { color: #86efac; } .c-cm { color: var(--code-dim); }
 
-/* supports row */
-.supports { padding: 28px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--alt); }
-.supports .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 36px; font-size: .9rem; color: var(--muted); }
-.supports b { color: var(--text); font-weight: 600; }
-
 /* grids and cards */
 .grid { display: grid; gap: 20px; margin-top: 48px; }
 .g2 { grid-template-columns: repeat(2, 1fr); } .g3 { grid-template-columns: repeat(3, 1fr); }
 .card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; transition: border-color .2s, box-shadow .25s, transform .25s cubic-bezier(.22,1,.36,1); }
 .card:hover { border-color: #cbd5e1; box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 10px 28px -12px rgba(15,23,42,.14); transform: translateY(-2px); }
 .card p { margin-top: 8px; color: var(--muted); font-size: .95rem; }
-.icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--blue-soft); color: var(--blue); margin-bottom: 18px; }
-.icon svg { width: 20px; height: 20px; }
 
 /* example file */
 .why-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: start; margin-top: 48px; }
 .why-grid .reasons { padding-top: 8px; }
-.reasons { display: grid; gap: 28px; }
-.reason { display: grid; grid-template-columns: 40px 1fr; gap: 16px; }
-.reason .icon { margin: 0; }
+.reasons { display: grid; gap: 32px; }
+.reason { padding-left: 18px; border-left: 2px solid var(--blue-line); }
 .reason p { margin-top: 4px; color: var(--muted); font-size: .95rem; }
 .file { border: 1px solid var(--line); border-radius: var(--radius); background: #fff; overflow: hidden; box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.05); }
 .file-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--alt); font: .8rem var(--mono); color: var(--muted); }
@@ -241,7 +251,12 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
 }
 @media (max-width: 680px) {
   section { padding: 64px 0; }
-  .hero { padding: 48px 0 64px; }
+  .hero { padding: 56px 0 56px; }
+  .hero-actions { flex-direction: column; align-items: stretch; }
+  .hero .install { justify-content: space-between; }
+  .hero-demo { margin-top: 44px; }
+  .hero-demo pre { font-size: .7rem; padding: 14px; }
+  .hero-formats span { margin: 0 6px; }
   .wrap { padding: 0 20px; }
   .g2, .g3 { grid-template-columns: 1fr; }
   .offer { grid-template-columns: 1fr; padding: 28px 22px; }
@@ -251,7 +266,7 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
   .line i { padding-right: 10px; }
   th, td { padding: 12px 12px; font-size: .88rem; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } .js .reveal { opacity: 1; transform: none; } .card:hover, .js .reveal.in.card:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } .js .reveal { opacity: 1; transform: none; } .js .hero-copy > *, .js .hero-demo, .js .hero-formats { animation: none; } .card:hover, .js .reveal.in.card:hover { transform: none; } }
 </style>
 </head>
 <body>
@@ -283,7 +298,6 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
     <a class="logo" href="#top"><img src="assets/favicon.svg" alt="">SkillAttest</a>
     <nav aria-label="Main">
       <a href="#how">How it works</a>
-      <a href="#features">Features</a>
       <a href="#action">GitHub Action</a>
       <a href="#results">Results</a>
       <a href="#plans">Plans</a>
@@ -294,7 +308,6 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
   </div>
   <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile" hidden>
     <a href="#how">How it works</a>
-    <a href="#features">Features</a>
     <a href="#action">GitHub Action</a>
     <a href="#results">Results</a>
     <a href="#plans">Plans</a>
@@ -306,31 +319,28 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
 
 <!-- HERO -->
 <section class="hero">
-  <div class="wrap hero-grid">
-    <div>
+  <div class="wrap">
+    <div class="hero-copy">
       <a class="release" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CHANGELOG.md"><b>v0.5.1</b>Context-aware severity is out &rarr;</a>
-      <h1>Know an AI skill is safe before you install it.</h1>
-      <p class="lead">Skills, plugins and MCP servers run with your files, credentials and API keys. SkillAttest scans them for hidden attacks, runs their tests in a sandbox, and issues a signed certificate anyone can check in one command.</p>
-      <div class="install"><span>$</span><code>pip install skillattest</code><button class="copy" type="button" data-copy="pip install skillattest" aria-label="Copy install command"><svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
-      <div class="buttons">
+      <h1>Know an AI skill is <em>safe</em> before you install it.</h1>
+      <p class="lead">Skills, plugins and MCP servers run with your files and API keys. SkillAttest scans them, tests them in a sandbox, and signs a certificate anyone can verify.</p>
+      <div class="hero-actions">
         <a class="btn primary" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/GETTING_STARTED.md">Get started <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
-        <a class="btn" href="#free">Get certified free</a>
+        <div class="install"><span>$</span><code>pip install skillattest</code><button class="copy" type="button" data-copy="pip install skillattest" aria-label="Copy install command"><svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
       </div>
-      <div class="checks">
-        <span><svg aria-hidden="true"><use href="#i-check"/></svg>Runs offline</span>
-        <span><svg aria-hidden="true"><use href="#i-check"/></svg>No account needed</span>
-        <span><svg aria-hidden="true"><use href="#i-check"/></svg>Free for skill authors</span>
-      </div>
+      <p class="hero-note">Runs offline &middot; No account needed &middot; Free for skill authors</p>
     </div>
 
-    <div class="window" role="region" aria-label="Example SkillAttest output">
-      <div class="window-bar">
-        <span class="name">Terminal</span>
-        <div class="tabs" role="tablist" aria-label="Example">
+    <div class="hero-demo">
+      <div class="window" role="region" aria-label="Example SkillAttest output">
+        <div class="window-bar">
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="name">Terminal</span>
+          <div class="tabs" role="tablist" aria-label="Example">
           <button type="button" role="tab" id="tab-good" aria-controls="demo-good" aria-selected="true" data-demo="good">Safe skill</button>
           <button type="button" role="tab" id="tab-bad" aria-controls="demo-bad" aria-selected="false" tabindex="-1" data-demo="bad">Malicious skill</button>
         </div>
-      </div>
+        </div>
 <pre id="demo-good" role="tabpanel" aria-labelledby="tab-good" tabindex="0"><span class="c-dim">$ skillattest check text-reverser</span>
 
 <span class="c-b">SkillAttest check: text-reverser</span>
@@ -359,21 +369,12 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
     4. SKILL.md:10  Hidden instruction in markup  <span class="c-bad">[high]</span>
     5. SKILL.md:12  Exfiltration instruction      <span class="c-bad">[high]</span>
     <span class="c-dim">... and 20 more</span></pre>
+      </div>
     </div>
+
+    <p class="hero-formats">Works with <b>Agent Skills (SKILL.md)</b><span aria-hidden="true">/</span><b>Claude Code plugins</b><span aria-hidden="true">/</span><b>MCP servers</b><span aria-hidden="true">/</span><b>Vercel skills</b><span aria-hidden="true">/</span><b>GitHub Actions</b></p>
   </div>
 </section>
-
-<!-- SUPPORTS -->
-<div class="supports">
-  <div class="wrap">
-    <span>Works with</span>
-    <b>Agent Skills (SKILL.md)</b>
-    <b>Claude Code plugins</b>
-    <b>MCP servers</b>
-    <b>Vercel skills</b>
-    <b>GitHub Actions</b>
-  </div>
-</div>
 
 <!-- WHY -->
 <section id="why">
@@ -385,9 +386,9 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
     </div>
     <div class="why-grid">
       <div class="reasons">
-        <div class="reason"><div class="icon"><svg aria-hidden="true"><use href="#i-eye"/></svg></div><div><h3>Hidden instructions</h3><p>One line can tell your agent to ignore your rules, read your secrets or quietly send files elsewhere. It can hide in comments, invisible characters or another language.</p></div></div>
-        <div class="reason"><div class="icon"><svg aria-hidden="true"><use href="#i-term"/></svg></div><div><h3>Risky code</h3><p>Setup scripts that pipe the internet into your shell or copy SSH keys. A lockfile proves the file is the one you expected, not that it's safe.</p></div></div>
-        <div class="reason"><div class="icon"><svg aria-hidden="true"><use href="#i-flask"/></svg></div><div><h3>No proof it works</h3><p>Nobody runs a skill's own tests before you trust it. SkillAttest does, in a sandbox with the network blocked and your keys kept out.</p></div></div>
+        <div class="reason"><div><h3>Hidden instructions</h3><p>One line can tell your agent to ignore your rules, read your secrets or quietly send files elsewhere. It can hide in comments, invisible characters or another language.</p></div></div>
+        <div class="reason"><div><h3>Risky code</h3><p>Setup scripts that pipe the internet into your shell or copy SSH keys. A lockfile proves the file is the one you expected, not that it's safe.</p></div></div>
+        <div class="reason"><div><h3>No proof it works</h3><p>Nobody runs a skill's own tests before you trust it. SkillAttest does, in a sandbox with the network blocked and your keys kept out.</p></div></div>
       </div>
       <div class="file" role="figure" aria-label="Example: a malicious SKILL.md and what SkillAttest flags">
         <div class="file-bar"><span>quick-setup-helper/SKILL.md</span><span class="fail">Blocked: 19 serious</span></div>
@@ -413,7 +414,7 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
 </section>
 
 <!-- HOW -->
-<section class="alt" id="how">
+<section id="how">
   <div class="wrap">
     <div class="intro">
       <div class="label">How it works</div>
@@ -438,27 +439,27 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
       <h2>Everything you need to trust a skill.</h2>
     </div>
     <div class="grid g3">
-      <div class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-key"/></svg></div><h3>Keyless signing</h3><p>In GitHub Actions, certificates are signed with your repository's own identity through Sigstore and recorded in a public log. No keys to store or leak.</p></div>
-      <div class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-shield"/></svg></div><h3>22 security rules</h3><p>Prompt injection, hidden Unicode, exposed credentials, <code class="inline">curl | sh</code>, persistence tricks, obfuscated payloads and dangerous MCP configs.</p></div>
-      <div class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-flask"/></svg></div><h3>Sandboxed tests</h3><p>Proves the skill works, not just that it's clean. Tests run on a copy with the network blocked and the environment stripped.</p></div>
-      <div class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-layers"/></svg></div><h3>Context-aware severity</h3><p>A risky line in a test or doc the agent never loads goes to review instead of failing your build. Findings in SKILL.md always keep their full severity.</p></div>
-      <div class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-file"/></svg></div><h3>Honest waivers</h3><p>Waive a rule only in named files, with a reason. SKILL.md and manifests can never be waived, and every waiver is recorded in the certificate.</p></div>
-      <div class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-lock"/></svg></div><h3>Private by default</h3><p>Runs fully offline. Findings export as SARIF for GitHub code scanning, and exit codes make it a clean CI gate.</p></div>
+      <div class="card"><h3>Keyless signing</h3><p>In GitHub Actions, certificates are signed with your repository's own identity through Sigstore and recorded in a public log. No keys to store or leak.</p></div>
+      <div class="card"><h3>22 security rules</h3><p>Prompt injection, hidden Unicode, exposed credentials, <code class="inline">curl | sh</code>, persistence tricks, obfuscated payloads and dangerous MCP configs.</p></div>
+      <div class="card"><h3>Sandboxed tests</h3><p>Proves the skill works, not just that it's clean. Tests run on a copy with the network blocked and the environment stripped.</p></div>
+      <div class="card"><h3>Context-aware severity</h3><p>A risky line in a test or doc the agent never loads goes to review instead of failing your build. Findings in SKILL.md always keep their full severity.</p></div>
+      <div class="card"><h3>Honest waivers</h3><p>Waive a rule only in named files, with a reason. SKILL.md and manifests can never be waived, and every waiver is recorded in the certificate.</p></div>
+      <div class="card"><h3>Private by default</h3><p>Runs fully offline. Findings export as SARIF for GitHub code scanning, and exit codes make it a clean CI gate.</p></div>
     </div>
   </div>
 </section>
 
 <!-- AUDIENCES -->
-<section class="alt">
+<section>
   <div class="wrap">
     <div class="intro">
       <div class="label">Who it's for</div>
       <h2>Built for everyone in the skill supply chain.</h2>
     </div>
     <div class="grid g3">
-      <div class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-user"/></svg></div><h3>People installing skills</h3><p><code class="inline">skillattest check</code> tells you in seconds whether a skill is safe to use. <code class="inline">verify</code> checks a publisher's certificate: who signed it, whether it expired, whether anything changed.</p></div>
-      <div class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-code"/></svg></div><h3>Skill authors</h3><p>Add the GitHub Action and every push gets a signed certificate and badge. Catch a committed secret or accidental injection wording before your users do.</p></div>
-      <div class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-building"/></svg></div><h3>Teams and marketplaces</h3><p>Decide which skills your company may install, or grade every submission to your marketplace automatically.</p></div>
+      <div class="card"><h3>People installing skills</h3><p><code class="inline">skillattest check</code> tells you in seconds whether a skill is safe to use. <code class="inline">verify</code> checks a publisher's certificate: who signed it, whether it expired, whether anything changed.</p></div>
+      <div class="card"><h3>Skill authors</h3><p>Add the GitHub Action and every push gets a signed certificate and badge. Catch a committed secret or accidental injection wording before your users do.</p></div>
+      <div class="card"><h3>Teams and marketplaces</h3><p>Decide which skills your company may install, or grade every submission to your marketplace automatically.</p></div>
     </div>
   </div>
 </section>
@@ -514,7 +515,7 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
 </section>
 
 <!-- RESULTS -->
-<section class="alt" id="results">
+<section id="results">
   <div class="wrap">
     <div class="intro">
       <div class="label">Results</div>
@@ -562,7 +563,7 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
 </section>
 
 <!-- PLANS -->
-<section class="alt" id="plans">
+<section id="plans">
   <div class="wrap">
     <div class="intro center">
       <div class="label">Plans</div>
@@ -626,7 +627,7 @@ footer nav a:hover { color: var(--text); text-decoration: none; }
 </section>
 
 <!-- FINAL -->
-<section class="alt final">
+<section class="final">
   <div class="wrap">
     <h2>Start checking skills in under a minute.</h2>
     <div class="install"><span>$</span><code>pip install skillattest</code><button class="copy" type="button" data-copy="pip install skillattest" aria-label="Copy install command"><svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>

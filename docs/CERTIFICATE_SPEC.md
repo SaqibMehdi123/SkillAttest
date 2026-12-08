@@ -66,6 +66,7 @@ Any re-serialization must use this form; changing whitespace alone does not chan
 | `grade_reasons` | string[] | Human-readable explanations for caps and failures |
 | `policy.fail_on` | string | Severity threshold policy used during the scan |
 | `policy.suppressed_rules` | string[] | Rule ids waived via `--suppress`, sorted — transparency for consumers |
+| `policy.ignored` | object[] (optional) | Present only when a `.skillattest-ignore.yaml` waived findings: one entry per used waiver with `rule`, `files` (patterns), `reason`, `source` (the ignore file, relative to the target) and `findings` (how many it hid). `verify --strict` rejects certificates with any waiver |
 | `evaluation.mode` | string | `deterministic` or `deterministic+llm-judge` |
 | `evaluation.llm_model` | string\|null | Judge model when one was actually used |
 | `evaluation.network` / `evaluation.sandbox` | string | Operator policy: `block\|allow`, `local\|docker` |
@@ -128,6 +129,7 @@ Trees without symlinks or git metadata hash identically under 0.2.2 and 0.3.0.
 5. **Expiry** — `expires_at` in the future (skip with `--no-expiry-check`; expiry produces a warning, malformed timestamps are errors).
 6. **Content integrity** *(when a skill path is given)* — re-discover skills at the path and recompute `content_hash` per skill. A mismatch, a certificate entry **without** a content hash, a skill present on disk but not in the certificate, or a `collection_hash` mismatch makes the certificate **invalid**; a certified skill missing from disk is a warning.
 7. **Grade** — the certified grade must meet `--min-grade` (default `C`, i.e. grade F fails).
+8. **Waivers** *(only with `--strict`)* — any `policy.suppressed_rules` or `policy.ignored` entry fails verification.
 
 Exit codes: `0` valid with no warnings · `1` invalid, any warning (expired, skill missing) or grade below `--min-grade` · `2` operational error (unreadable file, bad key).
 

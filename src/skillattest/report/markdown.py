@@ -43,6 +43,13 @@ def render_markdown_report(
             f"- Suppressed rules: {', '.join(f'`{r}`' for r in suppressed)} "
             "(findings for these rules are excluded from the grade)"
         )
+    for waiver in report.ignored:
+        if waiver.findings:
+            entry = waiver.entry
+            lines.append(
+                f"- Ignored `{entry.rule}` in {', '.join(f'`{f}`' for f in entry.files)} "
+                f"({waiver.findings} finding(s), {entry.source}): {entry.reason}"
+            )
     lines.append("")
 
     lines.append("### Functional tests")

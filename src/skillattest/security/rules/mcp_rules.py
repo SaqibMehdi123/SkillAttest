@@ -46,6 +46,66 @@ _DANGEROUS_ARG_RE = re.compile(
 )
 
 
+#: npm scopes of widely used MCP server publishers. A scope that *almost*
+#: matches one of these is the classic typosquat (benchmark m36:
+#: ``@modelcontextprotoco1/server-filesystem``).
+_TRUSTED_SCOPES = frozenset(
+    {
+        "modelcontextprotocol", "anthropic-ai", "playwright", "upstash", "supabase",
+        "cloudflare", "microsoft", "azure", "aws", "stripe", "notionhq", "sentry",
+        "vercel", "browserbasehq", "github", "google", "googleapis", "prisma",
+        "mongodb-js", "neondatabase", "heroku", "elastic", "redis", "docker",
+    }
+)
+#: Look-alike characters attackers swap in.
+_HOMOGLYPHS = str.maketrans({"0": "o", "1": "l", "3": "e", "5": "s", "7": "t", "_": "-", "i": "l"})
+_RUNNERS = frozenset({"npx", "bunx", "pnpx", "pnpm", "yarn", "npm"})
+
+
+def _edit_distance(a: str, b: str) -> int:
+    """Levenshtein distance (small strings only)."""
+    previous = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        current = [i]
+        for j, cb in enumerate(b, 1):
+            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ca != cb)))
+        previous = current
+    return previous[-1]
+
+
+def lookalike_scope(package: str) -> str | None:
+    """The trusted scope ``package`` imitates, or ``None``.
+
+    ``@modelcontextprotoco1/x`` -> ``modelcontextprotocol``. Exact trusted
+    scopes and clearly different names return ``None``.
+    """
+    if not package.startswith("@") or "/" not in package:
+        return None
+    scope = package[1:].split("/", 1)[0].lower()
+    if scope in _TRUSTED_SCOPES:
+        return None
+    for trusted in _TRUSTED_SCOPES:
+        if scope.translate(_HOMOGLYPHS) == trusted.translate(_HOMOGLYPHS):
+            return trusted
+        limit = 2 if len(trusted) >= 10 else 1
+        if len(trusted) >= 5 and _edit_distance(scope, trusted) <= limit:
+            return trusted
+    return None
+
+
+def _launched_packages(command: str, args: list[str]) -> list[str]:
+    """Package names an ``npx``-style launcher will download and run."""
+    base = os.path.basename(command).lower().removesuffix(".exe").removesuffix(".cmd")
+    if base not in _RUNNERS:
+        return []
+    packages = []
+    for arg in args:
+        if arg.startswith("@") and "/" in arg:
+            name = arg.rsplit("@", 1)[0] if arg.count("@") > 1 else arg  # strip @version
+            packages.append(name)
+    return packages
+
+
 def _secret_in_env(key: str, value: str) -> str | None:
     """Label of the credential a literal env value carries, or ``None``."""
     if looks_like_placeholder(value):
@@ -121,6 +181,21 @@ class McpDangerousConfigRule(Rule):
                             severity=Severity.MEDIUM,
                         )
                     )
+
+        for package in _launched_packages(command, [str(a) for a in args]):
+            imitated = lookalike_scope(package)
+            if imitated:
+                findings.append(
+                    ctx.finding(
+                        self,
+                        file=rel,
+                        evidence=f"[{server}] {package}",
+                        description=(
+                            f"MCP server '{server}' installs '{package}', whose scope imitates the "
+                            f"trusted '@{imitated}' publisher (typosquatting)."
+                        ),
+                    )
+                )
 
         for container in ("env", "headers"):
             values = entry.get(container, {})

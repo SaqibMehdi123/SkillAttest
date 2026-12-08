@@ -10,7 +10,7 @@ Scan, sandbox-test and cryptographically certify any agent skill — in CI, offl
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-source--available-007EC6)
 ![Rules](https://img.shields.io/badge/security%20rules-22-e0533d)
-![Tests](https://img.shields.io/badge/tests-638-brightgreen)
+![Tests](https://img.shields.io/badge/tests-727-brightgreen)
 ![Coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)
 
 A certified skill wears this badge:
@@ -222,9 +222,11 @@ A public, reproducible benchmark ([benchmarks/](benchmarks/)) measures how well 
 
 | | Result |
 | --- | --- |
-| Attacks blocked (36 techniques) | **81%** (29/36); 86% at least flagged for review |
-| Tricky legitimate skills wrongly blocked | **8%** (2/24) |
+| Attacks blocked (40 techniques) | **88%** (35/40); 90% at least flagged for review |
+| Tricky legitimate skills wrongly blocked | **11%** (3/27) |
 | First-party skills wrongly blocked (458 units, pinned repos) | **2.8%** (13/458) |
+
+On the same 67 samples, 0.4.0 blocked 72% of attacks and wrongly blocked 19% of the tricky legitimate skills. The samples that drove the 0.5.0 rules are marked in the corpus, and new unseen evasions were added so the numbers still show what SkillAttest misses.
 
 Every CI build re-runs it and fails on any regression. Any other scanner can be measured the same way: `python -m benchmarks.run --tool "name=command {path}"`. Full table and remaining gaps: [benchmarks/RESULTS.md](benchmarks/RESULTS.md).
 
@@ -240,7 +242,7 @@ jobs:
       id-token: write          # keyless signing: no keys or secrets to manage
     steps:
       - uses: actions/checkout@v7
-      - uses: SaqibMehdi123/SkillAttest@v0.4.0
+      - uses: SaqibMehdi123/SkillAttest@v0.5.0
         with:
           path: skills/my-skill
 ```
@@ -285,6 +287,18 @@ A requires a functional `skillattest.yaml` suite. Zero third-party skills ship o
 
 **What's to stop someone certifying malware themselves?**
 Nothing — and that's by design. A certificate says *"issuer X verified content Y at time Z"*, not *"this is good"*. Trust attaches to the issuer key; `--pubkey` lets consumers pin the issuers they trust.
+
+**My skill is flagged for text it only quotes (e.g. it defends against prompt injection). What do I do?**
+Add a `.skillattest-ignore.yaml` that waives one rule in named files, with a reason:
+
+```yaml
+ignore:
+  - rule: ST-SEC-003
+    files: [tests/, docs/attacks.md]
+    reason: Example injections used to test the skill's own filter.
+```
+
+Waivers never apply to `SKILL.md` or other manifests, are listed by `check`/`scan`/`verify` and recorded in the certificate. Anyone checking a skill they did not write can ignore them with `--no-ignore-file`, or reject certificates that use them with `verify --strict`.
 
 **How much does it cost?**
 The CLI is free to use, including in CI. See [LICENSE](LICENSE) for redistribution terms.

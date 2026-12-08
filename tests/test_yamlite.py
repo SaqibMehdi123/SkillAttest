@@ -163,3 +163,29 @@ cases:
         assert case["expect"]["exit_code"] == 0
         assert case["expect"]["stdout"]["contains"] == "olleh"
         assert case["expect"]["files"]["out.txt"]["contains"] == "result"
+
+
+class TestUnclosedFlow:
+    def test_regex_starting_with_bracket_stays_text(self):
+        assert loads("pattern: [a-z]+\n") == {"pattern": "[a-z]+"}
+
+    def test_unclosed_list_is_not_silently_truncated(self):
+        assert loads("files: [unclosed\n") == {"files": "[unclosed"}
+
+    def test_closed_flow_still_parses(self):
+        assert loads("files: [a, b]\n") == {"files": ["a", "b"]}
+
+
+def test_package_never_imports_pyyaml():
+    """SkillAttest has no PyYAML dependency (pyproject lists only
+    cryptography); importing it would crash on a clean install."""
+    import re
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[1] / "src" / "skillattest"
+    offenders = [
+        p.relative_to(src).as_posix()
+        for p in src.rglob("*.py")
+        if re.search(r"^\s*(?:import yaml|from yaml\b)", p.read_text(encoding="utf-8"), re.M)
+    ]
+    assert offenders == []

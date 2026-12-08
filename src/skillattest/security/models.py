@@ -103,6 +103,8 @@ class ScanReport:
     started_at: float = field(default_factory=time.time)
     #: Root path that was scanned (used for SARIF artifact URIs).
     scan_root: str = ""
+    #: Waivers applied from ``.skillattest-ignore.yaml`` files (see :mod:`.ignores`).
+    ignored: list = field(default_factory=list)
 
     def scan_root_to_uri(self) -> str:
         """The scan root as a ``file:///.../`` base URI, or "" when unknown.
@@ -149,6 +151,11 @@ class ScanReport:
     def passed(self) -> bool:
         return not any(f.severity >= self.fail_on for f in self.findings)
 
+    @property
+    def ignored_count(self) -> int:
+        """Findings waived by ignore files (they are not in ``findings``)."""
+        return sum(i.findings for i in self.ignored)
+
     def to_dict(self) -> dict:
         return {
             "units": [u.to_dict() for u in self.units],
@@ -160,4 +167,5 @@ class ScanReport:
             "scanner_version": self.scanner_version,
             "duration_ms": self.duration_ms,
             "scan_root": self.scan_root,
+            "ignored": [i.to_dict() for i in self.ignored],
         }

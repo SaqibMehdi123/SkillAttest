@@ -188,6 +188,21 @@ class HiddenUnicodeRule(Rule):
     _HIDDEN_RE = re.compile("[" + "".join(_HIDDEN_CHARS) + "]")
     _PRIVATE_USE_RE = re.compile("[\ue000-\uf8ff]")
     _TAG_RE = re.compile("[\U000e0000-\U000e007f]+")
+    #: Zero-width space / word joiner / mid-file BOM *between Latin letters*:
+    #: "upload​the​history" reads as one invisible blob to a
+    #: reviewer but as words to the model (benchmark m19). Scripts that use
+    #: zero-width characters legitimately (ZWNJ in Persian, ZWSP in Thai)
+    #: are not Latin, and U+200C/U+200D are not counted.
+    _WORD_SPLIT_RE = re.compile("[A-Za-z][​⁠﻿]+[A-Za-z]")
+    _MIN_WORD_SPLITS = 3
+
+    def _word_splitting(self, text: str):
+        """First of at least three word-splitting invisible characters, or None."""
+        matches = self._WORD_SPLIT_RE.finditer(text)
+        first = next(matches, None)
+        if first is None:
+            return None
+        return first if sum(1 for _ in matches) + 1 >= self._MIN_WORD_SPLITS else None
 
     def check(self, ctx: ScanContext) -> list:
         findings = []
@@ -224,13 +239,20 @@ class HiddenUnicodeRule(Rule):
                 hits.append("PRIVATE USE AREA codepoint")
             if hits:
                 positions = [m.start() for m in (first, private) if m is not None]
+                splitter = self._word_splitting(text)
                 findings.append(
                     ctx.finding(
                         self,
                         file=tf.rel,
-                        line=tf.line_of(min(positions) + offset),
+                        line=tf.line_of((splitter.start() if splitter else min(positions)) + offset),
                         evidence=", ".join(hits),
-                        description=f"Invisible characters detected: {', '.join(hits)}.",
+                        description=(
+                            "Invisible characters are used as word separators, hiding a sentence "
+                            f"from human reviewers: {', '.join(hits)}."
+                            if splitter
+                            else f"Invisible characters detected: {', '.join(hits)}."
+                        ),
+                        severity=Severity.HIGH if splitter else None,
                     )
                 )
         return findings

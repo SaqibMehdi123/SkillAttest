@@ -93,6 +93,8 @@ def _scalar(raw: str):
             return _unescape_double(inner)
         return inner.replace("''", "'")
     if raw[0] in "[{":
+        if raw[-1] != ("]" if raw[0] == "[" else "}"):
+            return raw  # not a flow collection (e.g. a regex like [a-z]+)
         try:
             return json.loads(raw)
         except json.JSONDecodeError:

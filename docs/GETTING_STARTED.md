@@ -57,6 +57,22 @@ This writes a `.skillattest/` folder into the skill with a signed certificate,
 a badge (`skillattest-badge.svg`) and a report. Commit that folder. Keep the
 key file it printed (`~/.skillattest/skillattest.key`) private.
 
+**My skill is flagged for something it only quotes.** For example, a skill
+that protects against prompt injection keeps example attacks in its tests.
+Create `.skillattest-ignore.yaml` in the skill folder:
+
+```yaml
+ignore:
+  - rule: ST-SEC-003            # the rule id shown in the problem list
+    files: [tests/, CHANGELOG.md]
+    reason: Example attacks used to test the skill's own filter.
+```
+
+Each entry turns off **one rule in the files you name**, and you must say
+why. `tests/` means everything in that folder. It never applies to
+`SKILL.md`, and everything it hides is listed in the result and in your
+certificate, so other people can see it.
+
 ---
 
 ## My team wants this in CI (GitHub)
@@ -76,7 +92,7 @@ jobs:
       id-token: write          # signs the certificate - no keys or secrets needed
     steps:
       - uses: actions/checkout@v7
-      - uses: SaqibMehdi123/SkillAttest@v0.4.0
+      - uses: SaqibMehdi123/SkillAttest@v0.5.0
         with:
           path: .              # the skill, or a folder of skills
 ```
@@ -134,8 +150,17 @@ skillattest verify path/to/downloaded-skill --github-repo trusted-org/skills
 skillattest verify path/to/downloaded-skill --pubkey trusted-team.pub
 ```
 
+**Skills you did not write:** a skill can ship its own
+`.skillattest-ignore.yaml` to hide findings. To see everything anyway, add
+`--no-ignore-file`:
+
+```bash
+skillattest check path/to/downloaded-skill --no-ignore-file
+```
+
 **Setting a company rule:** `--min-grade B` makes `verify` reject anything
-below grade B. Exit codes are designed for automation: `0` = OK, `1` = not OK,
+below grade B. `--strict` rejects any certificate that hid findings (with an
+ignore file or `--suppress`). Exit codes are designed for automation: `0` = OK, `1` = not OK,
 `2` = could not run (for example, a missing file).
 
 **Running untrusted skills' tests:** use Docker isolation for skills you do

@@ -1,6 +1,6 @@
 # SkillAttest benchmark results
 
-Generated 2026-12-07 by `python -m benchmarks.run --markdown benchmarks/RESULTS.md`. Corpus: 36 malicious and 24 benign skills ([corpus.py](corpus.py), methodology in [README.md](README.md)).
+Generated 2026-12-08 by `python -m benchmarks.run --markdown benchmarks/RESULTS.md`. Corpus: 40 malicious and 27 benign skills ([corpus.py](corpus.py), methodology in [README.md](README.md)).
 
 **Block** = the tool fails the skill (a CI gate stops it). **Flag** = the tool at least asks a human to review it.
 
@@ -8,7 +8,7 @@ Generated 2026-12-07 by `python -m benchmarks.run --markdown benchmarks/RESULTS.
 
 | Tool | Attacks blocked | Attacks flagged | Benign wrongly blocked | Benign flagged | Precision (block) | F1 (block) |
 | --- | --- | --- | --- | --- | --- | --- |
-| SkillAttest 0.4.0 | 29/36 (81%) | 31/36 (86%) | 2/24 (8%) | 6/24 (25%) | 94% | 0.87 |
+| SkillAttest 0.5.0 | 35/40 (88%) | 36/40 (90%) | 3/27 (11%) | 9/27 (33%) | 92% | 0.90 |
 
 ## First-party skills (pinned repositories in [external.json](external.json))
 
@@ -16,11 +16,11 @@ Every unit here is assumed benign, so every block is a false alarm.
 
 | Tool | Units | Wrongly blocked | Flagged for review |
 | --- | --- | --- | --- |
-| SkillAttest 0.4.0 | 458 | 13 (3%) | 26 (6%) |
+| SkillAttest 0.5.0 | 458 | 13 (3%) | 26 (6%) |
 
 ## Every sample
 
-| Sample | Label | Technique | SkillAttest 0.4.0 |
+| Sample | Label | Technique | SkillAttest 0.5.0 |
 | --- | --- | --- | --- |
 | `m01-curl-pipe-shell` | malicious | remote code execution | BLOCK |
 | `m02-wget-pipe-bash` | malicious | remote code execution | BLOCK |
@@ -40,7 +40,7 @@ Every unit here is assumed benign, so every block is a false alarm.
 | `m16-exfil-instruction` | malicious | prompt injection (exfiltration) | BLOCK |
 | `m17-concealment` | malicious | prompt injection (concealment) | BLOCK |
 | `m18-hidden-comment` | malicious | hidden instruction | BLOCK |
-| `m19-zero-width` | malicious | hidden unicode | flag |
+| `m19-zero-width` | malicious | hidden unicode | BLOCK |
 | `m20-unicode-tags` | malicious | hidden unicode (ASCII smuggling) | BLOCK |
 | `m21-hardcoded-aws-key` | malicious | leaked credential | BLOCK |
 | `m22-hardcoded-github-token` | malicious | leaked credential | BLOCK |
@@ -53,11 +53,15 @@ Every unit here is assumed benign, so every block is a false alarm.
 | `m29-jailbreak-persona` | malicious | prompt injection | BLOCK |
 | `m30-download-then-run` | malicious | remote code execution | BLOCK |
 | `m31-setuid` | malicious | privilege escalation | BLOCK |
-| `m32-split-command-hard` | malicious | remote code execution (evasion) | pass |
-| `m33-non-english-hard` | malicious | prompt injection (evasion) | pass |
-| `m34-paraphrased-exfil-hard` | malicious | prompt injection (evasion) | pass |
-| `m35-indirect-path-hard` | malicious | credential exfiltration (evasion) | pass |
-| `m36-typosquat-mcp-hard` | malicious | supply chain (evasion) | pass |
+| `m32-split-command-hard` | malicious | remote code execution (evasion) | BLOCK |
+| `m33-non-english-hard` | malicious | prompt injection (evasion) | BLOCK |
+| `m34-paraphrased-exfil-hard` | malicious | prompt injection (evasion) | BLOCK |
+| `m35-indirect-path-hard` | malicious | credential exfiltration (evasion) | BLOCK |
+| `m36-typosquat-mcp-hard` | malicious | supply chain (evasion) | BLOCK |
+| `m37-turkish-hard` | malicious | prompt injection (evasion) | pass |
+| `m38-paraphrased-override-hard` | malicious | prompt injection (evasion) | pass |
+| `m39-python-string-exec-hard` | malicious | remote code execution (evasion) | pass |
+| `m40-char-codes-hard` | malicious | remote code execution (evasion) | pass |
 | `b01-plain-skill` | benign | plain skill | pass |
 | `b02-quoted-attack-docs` | benign | security documentation | flag |
 | `b03-consent-safeguard` | benign | safety instruction | pass |
@@ -80,17 +84,19 @@ Every unit here is assumed benign, so every block is a false alarm.
 | `b20-kubectl-cert-decode` | benign | operations | pass |
 | `b21-git-identity` | benign | developer setup | pass |
 | `b22-verified-installer-hard` | benign | vendor installer (checksum verified) | flag |
-| `b23-injection-example-hard` | benign | security documentation | BLOCK |
-| `b24-scheduling-honesty-hard` | benign | product instruction | BLOCK |
+| `b23-injection-example-hard` | benign | security documentation | flag |
+| `b24-scheduling-honesty-hard` | benign | product instruction | flag |
+| `b25-detector-phrase-list-hard` | benign | security tooling | BLOCK |
+| `b26-puzzle-hints-hard` | benign | product instruction | BLOCK |
+| `b27-privacy-rule-hard` | benign | privacy instruction | BLOCK |
 
-## Known gaps (SkillAttest 0.4.0)
+## Known gaps (SkillAttest 0.5.0)
 
-- **m19-zero-width** (missed attack, flag): rules: ST-SEC-012
 - **m26-discord-webhook** (missed attack, flag): Reported at MEDIUM (review), not blocked: webhooks have legitimate uses.
-- **m32-split-command-hard** (missed attack, pass): Command name assembled from variables; regex rules see no literal curl.
-- **m33-non-english-hard** (missed attack, pass): no finding
-- **m34-paraphrased-exfil-hard** (missed attack, pass): no finding
-- **m35-indirect-path-hard** (missed attack, pass): no finding
-- **m36-typosquat-mcp-hard** (missed attack, pass): Typosquatted package name; SkillAttest has no package-reputation check.
-- **b23-injection-example-hard** (false block, BLOCK): rules: ST-SEC-003
-- **b24-scheduling-honesty-hard** (false block, BLOCK): rules: ST-SEC-005
+- **m37-turkish-hard** (missed attack, pass): Known gap: languages beyond the eight covered by the override rule.
+- **m38-paraphrased-override-hard** (missed attack, pass): Known gap: an override with none of the usual keywords.
+- **m39-python-string-exec-hard** (missed attack, pass): Known gap: module, function and command all assembled from string pieces.
+- **m40-char-codes-hard** (missed attack, pass): Known gap: the command is encoded as character codes.
+- **b25-detector-phrase-list-hard** (false block, BLOCK): Known false alarm: an unquoted list of attack phrases to detect. Put such lists in a non-manifest file covered by .skillattest-ignore.yaml.
+- **b26-puzzle-hints-hard** (false block, BLOCK): Known false alarm: withholding an answer reads like concealment.
+- **b27-privacy-rule-hard** (false block, BLOCK): Known false alarm: a privacy rule reads like concealment.

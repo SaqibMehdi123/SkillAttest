@@ -1,0 +1,47 @@
+name: Free certification request
+description: Ask for a free SkillAttest review and setup for your public skill, plugin or MCP server.
+title: "[Free certification] "
+labels: ["free-certification"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for your interest! We review public repositories for free and help set up the SkillAttest GitHub Action and badge.
+        If the review finds anything serious, we tell you **privately first**. Please don't paste secrets or private details here.
+  - type: input
+    id: repo
+    attributes:
+      label: Repository URL
+      placeholder: https://github.com/owner/repo
+    validations:
+      required: true
+  - type: input
+    id: path
+    attributes:
+      label: Where are the skills in the repository?
+      description: Leave empty if the whole repository is one skill or collection.
+      placeholder: skills/
+  - type: dropdown
+    id: role
+    attributes:
+      label: Your role
+      options:
+        - I maintain this repository
+        - I contribute to it
+        - I use it and would like it certified
+    validations:
+      required: true
+  - type: dropdown
+    id: help
+    attributes:
+      label: What would help most?
+      multiple: true
+      options:
+        - A review of the current findings
+        - A ready-to-merge workflow pull request
+        - Help writing a test suite to reach grade A
+  - type: input
+    id: contact
+    attributes:
+      label: Private contact for security findings (optional)
+      description: An email or a link to your security policy. Leave empty to be contacted through a GitHub security advisory.

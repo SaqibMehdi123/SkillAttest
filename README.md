@@ -23,7 +23,7 @@ A skill that failed policy wears this:
 
 Anyone can check the JSON behind either one with a single command — no accounts, no network, no trust in us required.
 
-[Quickstart](#quickstart) · [How it works](#how-it-works) · [GitHub Action](#github-action) · [Real-world validation](#real-world-validation) · [FAQ](#faq)
+[Website](https://saqibmehdi123.github.io/SkillAttest/) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [GitHub Action](#github-action) · [Real-world validation](#real-world-validation) · [FAQ](#faq)
 
 </div>
 
@@ -268,7 +268,8 @@ The action outputs `grade`, `score`, `passed`, artifact paths (written to `$RUNN
 ## Roadmap
 
 - [x] PyPI release ([skillattest on PyPI](https://pypi.org/project/skillattest/))
-- [ ] GitHub Marketplace listing
+- [x] GitHub Marketplace listing ([SkillAttest on Marketplace](https://github.com/marketplace/actions/skillattest))
+- [x] Website ([saqibmehdi123.github.io/SkillAttest](https://saqibmehdi123.github.io/SkillAttest/))
 - [ ] Context-aware severity (downgrade findings in docs/test fixtures)
 - [ ] Bounded recursive collection discovery (deeply nested `plugins/*/*/skills/`)
 - [ ] Verification portal (static site + badge API) and revocation

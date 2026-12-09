@@ -4,6 +4,17 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+
+- **ST-SEC-024 — compiled Python bytecode (the "PyCache trap").** A skill can
+  ship a harmless `tool.py` next to a malicious `__pycache__/tool.*.pyc` that
+  Python runs instead; recent research shows this evades every skill scanner
+  it was tried on. SkillAttest now reads each `.pyc` header and reports
+  **high** when Python would load the cache instead of the reviewed source
+  (unchecked or matching hash-based caches, timestamp caches that match the
+  source on disk, sourceless `.pyc` modules), and **low** for stale or
+  orphaned caches that Python ignores. Rule pack `2026.12.6`.
+
 ## [0.5.2] — 2026-12-09
 
 Supply-chain hardening and two roadmap items.

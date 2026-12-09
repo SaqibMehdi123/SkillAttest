@@ -11,6 +11,7 @@ from skillattest.cert.signer import generate_keypair, load_public_key
 from skillattest.errors import SigningError
 from skillattest.pipeline import BADGE_FILE, CERT_FILE, REPORT_FILE, SARIF_FILE, certify
 from skillattest.security.models import Severity
+from tests.test_scanner import EXPECTED_RULES
 
 
 @pytest.fixture(scope="module")
@@ -164,7 +165,7 @@ class TestCustomRulesInPipeline:
             custom_rules_dir=rules_dir,
         )
         assert outcome.passed is True  # valid-skill has no banned domain
-        assert outcome.report.rules_run == 23  # 22 builtin + 1 custom
+        assert outcome.report.rules_run == EXPECTED_RULES + 1  # builtins + 1 custom
 
 
 class TestSarifArtifacts:

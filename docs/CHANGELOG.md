@@ -4,6 +4,11 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-09
+
+Check a skill before you install it, see what it can do, and add an AI
+review that cannot invent evidence. Rule pack `2026.12.8` (28 rules).
+
 ### Added
 
 - **Capability label.** Every scan records what each skill can do, in plain

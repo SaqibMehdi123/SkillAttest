@@ -42,13 +42,16 @@ SkillAttest fills that gap: **one tool, every major skill format, one signed ans
 
 ## Highlights
 
-- **26 security rules in 8 packs** — secrets, prompt injection, shell RCE/destruction/persistence, credential harvesting, obfuscation, suspicious endpoints, manifest hygiene, MCP configuration, and the agent runtime: hooks that run on their own, settings that switch permission prompts off, instructions fetched from a URL, and compiled bytecode that hides from source review. Custom packs load from JSON/YAML.
+- **28 security rules in 8 packs** — secrets, prompt injection, shell RCE/destruction/persistence, credential harvesting, obfuscation, suspicious endpoints, manifest hygiene, MCP configuration, and the agent runtime: hooks that run on their own, settings that switch permission prompts off, instructions fetched from a URL, compiled bytecode that hides from source review, skills whose behaviour contradicts their own description, and text written to sway AI reviewers. Custom packs load from JSON/YAML.
+- **Check before you install** — `skillattest check https://github.com/owner/repo` scans a skill straight from GitHub (static only, in a temporary folder, the exact commit reported); a stranger's skill cannot waive its own findings.
+- **What it can do, in plain words** — every scan and certificate carries a capability label ("ships scripts, uses the network, writes files") so you see a skill's reach before you trust it.
+- **Optional AI review (`--deep`)** — Claude reads the whole skill for intent that patterns miss; every finding must quote text that really is in the file, or it is dropped. Opt-in: only then are the skill's files sent to Anthropic.
 - **Mapped to the OWASP Agentic Skills Top 10** — every finding carries its OWASP risk (AST01–AST10) and CWE ids in JSON and SARIF; `skillattest rules --owasp` shows the coverage ([details](docs/OWASP.md)).
 - **Sandboxed functional testing** — the skill's own `skillattest.yaml` suite runs inside Linux user/mount/PID/network namespaces: network egress blocked at the kernel level, environment allowlisted (parent API keys never pass through), `/proc` and `/dev/shm` hidden, `~/.skillattest` and other secret dirs masked, symlinks never followed out of the skill, background processes killed with the namespace, rlimits and wall-clock timeouts. When the kernel refuses namespaces, SkillAttest fails closed (exit 2) before any case runs; opt in explicitly with `--allow-unsafe-local` or use `--sandbox docker`.
 - **Signed certificates, with or without keys** — grade, score, findings, content hash and expiry in a portable JSON envelope. Sign **keyless** in CI (Sigstore: the certificate proves *which GitHub repository* produced it, recorded in a public transparency log — nothing to store or leak) or with your own Ed25519 key. Hashes are clone-reproducible: a consumer's fresh `git clone` of the certified commit verifies.
 - **Measured, not claimed** — a public benchmark of attacks and tricky legitimate skills, re-run on every build ([results](benchmarks/RESULTS.md)).
 - **Every skill format** — Agent Skills (`SKILL.md`), Vercel skills (byte-compatible `computedHash`), Claude plugins and marketplaces, MCP configs, generic packages.
-- **Offline-first** — with no `SKILLATTEST_LLM_API_KEY` set, SkillAttest never touches the network. The LLM judge is strictly opt-in and pluggable.
+- **Offline-first** — SkillAttest only uses the network when you ask: checking a GitHub URL, `--deep`, keyless signing, or an LLM judge (`SKILLATTEST_LLM_API_KEY`).
 - **CI-native** — stable exit codes, SARIF 2.1.0 for GitHub code scanning, a ready-made GitHub Action, zero heavy dependencies (one: `cryptography`).
 
 ## Quickstart
@@ -96,12 +99,12 @@ New here? [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) walks through every
 
 ```text
 discover ──▶ scan ──▶ sandbox-test ──▶ grade ──▶ sign
- (format)   (26 rules)  (skillattest.yaml)  (A/B/C/F)  (Ed25519)
+ (format)   (28 rules)  (skillattest.yaml)  (A/B/C/F)  (Ed25519)
 ```
 
 | Command | Purpose |
 | --- | --- |
-| `skillattest check` | **Start here.** Is this skill safe and does it work? Plain-language result, no files written. |
+| `skillattest check` | **Start here.** Is this skill safe and does it work? Plain-language result, no files written. Accepts a GitHub URL to check before installing; `--deep` adds the AI review. |
 | `skillattest scan` | Full security findings list. SARIF output for code scanning. |
 | `skillattest test` | Run the skill's functional suite in the sandbox. |
 | `skillattest certify` | The whole pipeline → certificate + badge + report + SARIF. |
@@ -252,7 +255,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.5.3
+      - uses: SaqibMehdi123/SkillAttest@v0.6.0
         with:
           path: .              # the skill, or a folder of skills
           upload-sarif: 'false'
@@ -267,7 +270,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.5.3
+      - uses: SaqibMehdi123/SkillAttest@v0.6.0
         with:
           path: .
           upload-sarif: 'false'
@@ -302,9 +305,9 @@ The action outputs `grade`, `score`, `passed`, artifact paths (written to `$RUNN
 - [x] Bounded recursive collection discovery: skills nested up to 5 levels deep, such as `plugins/*/skills/*` (0.5.2)
 - [x] `--jobs` parallel test execution (0.5.2)
 - [x] Agent-runtime rules: automatic hooks, unsafe agent settings, remote instructions, bytecode that shadows source; OWASP Agentic Skills Top 10 and CWE mapping (0.5.3)
-- [ ] Capability label ("uses the network, runs commands automatically") recorded in certificates (0.6.0)
-- [ ] Optional AI security review (`--deep`) that reads the whole skill, with every claim checked against the files (0.6.0)
-- [ ] Scan before installing: `skillattest check https://github.com/owner/repo` (0.6.0)
+- [x] Capability label ("uses the network, runs commands automatically") recorded in certificates; behaviour-contradicts-description rule (0.6.0)
+- [x] Optional AI security review (`--deep`) that reads the whole skill, with every claim checked against the files; rule for text aimed at AI reviewers (0.6.0)
+- [x] Scan before installing: `skillattest check https://github.com/owner/repo` (0.6.0)
 - [ ] Verification portal and revocation list (0.7.0)
 
 ## FAQ
@@ -313,7 +316,7 @@ The action outputs `grade`, `score`, `passed`, artifact paths (written to `$RUNN
 No — and the docs say so plainly. Local mode (namespace + rlimits + env allowlist) is *test isolation that raises attack cost*. For genuinely untrusted code, use `--sandbox docker` with a locked-down image. The threat model is in [docs/SECURITY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md).
 
 **Does SkillAttest need the network or an AI account?**
-No. With no `SKILLATTEST_LLM_API_KEY` set, it never makes a network call. The LLM judge is opt-in and works with any OpenAI-compatible endpoint.
+No. It makes network calls only when you ask for something that needs them: checking a GitHub URL, the `--deep` AI review (which sends the skill's files to Anthropic), keyless signing, or the LLM judge (opt-in via `SKILLATTEST_LLM_API_KEY`, any OpenAI-compatible endpoint).
 
 **Why did no real-world skill earn an A in the pilot?**
 A requires a functional `skillattest.yaml` suite. Zero third-party skills ship one today — which is exactly the gap SkillAttest exists to close. `skillattest init` scaffolds one in a minute.
@@ -342,7 +345,7 @@ The CLI is free to use, including in CI. See [LICENSE](LICENSE) for redistributi
 | --- | --- |
 | [docs/RESEARCH.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RESEARCH.md) | Gap analysis: why no existing tool answers "is this skill safe?" |
 | [docs/ARCHITECTURE.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/ARCHITECTURE.md) | Module map, dataflow, sandbox layers, invariants |
-| [docs/RULES.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RULES.md) | All 26 security rules (ST-SEC-001 … ST-SEC-027), severities, evidence, remediation |
+| [docs/RULES.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RULES.md) | All 28 security rules (ST-SEC-001 … ST-SEC-029), the capability label and the AI review, with severities, evidence and remediation |
 | [docs/OWASP.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/OWASP.md) | OWASP Agentic Skills Top 10 coverage, risk by risk |
 | [docs/SECURITY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md) | Threat model, sandbox guarantees and limits, key handling, reporting vulnerabilities |
 | [docs/CERTIFICATE_SPEC.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CERTIFICATE_SPEC.md) | Certificate schema v1, canonical JSON, signatures, verification algorithm |

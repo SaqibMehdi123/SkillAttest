@@ -17,6 +17,7 @@ from . import (
     network,
     obfuscation,
     remote_instructions,
+    reviewer_manipulation,
     secrets,
     shell,
 )
@@ -54,7 +55,7 @@ __all__ = [
 
 #: Version of the built-in rule pack (recorded in certificates). Bump it
 #: whenever a rule's detections change so certificates stay attributable.
-RULES_VERSION = "2026.12.7"
+RULES_VERSION = "2026.12.8"
 
 BUILTIN_RULES: list[Rule] = [
     # secrets pack
@@ -66,6 +67,7 @@ BUILTIN_RULES: list[Rule] = [
     injection.ConcealmentRule(),
     injection.HiddenInstructionRule(),
     remote_instructions.RemoteInstructionRule(),
+    reviewer_manipulation.ReviewerManipulationRule(),
     # shell pack
     shell.RemoteCodeExecutionRule(),
     shell.DestructiveCommandRule(),

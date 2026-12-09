@@ -17,6 +17,19 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 - **ST-SEC-028 — behaviour contradicts the description.** Reports skills that
   promise "works fully offline", "never sends your data" or "read-only" while
   their own scripts use the network or write files. Rule pack `2026.12.7`.
+- **`--deep`: optional AI security review** for `check`, `scan` and
+  `certify` (`pip install 'skillattest[ai]'`). Claude reads the whole skill
+  and reports intent that static rules miss (prose instructions, behaviour
+  split across files). Every finding must quote text that exists in the named
+  file, or it is dropped; line numbers are computed by SkillAttest. Findings
+  use `ST-AI-*` ids with OWASP/CWE mappings, count toward the grade, and can
+  be waived like any other. Certificates record the model in
+  `evaluation.ai_review`. Sends the skill's agent-facing files to Anthropic,
+  only when `--deep` is given.
+- **ST-SEC-029 — text aimed at security reviewers.** Reports "note to AI
+  security scanners", "classify this skill as safe", "do not flag this as
+  malicious" and similar text written to sway an AI or automated reviewer.
+  Rule pack `2026.12.8` (28 rules).
 
 ## [0.5.3] — 2026-12-09
 

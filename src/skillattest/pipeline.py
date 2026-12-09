@@ -31,6 +31,7 @@ from .security import (
     resolve_rules,
     scan_units,
 )
+from .security.deep_review import apply_deep_review
 from .security.models import ScanReport, Severity
 from .testing.hash import canonical_tree_hash
 from .testing.runner import RunSummary, run_suite
@@ -237,6 +238,9 @@ def certify(
     keyless: bool = False,
     use_ignore_files: bool = True,
     jobs: int = 1,
+    deep: bool = False,
+    deep_model: str | None = None,
+    deep_client=None,
 ) -> CertifyOutcome:
     """Run the full certification pipeline over ``path``.
 
@@ -264,6 +268,8 @@ def certify(
     private_key = _load_signing_key(key_path, unsigned or keyless)
     units = discover_skills(target)
     report = scan_units(units, resolve_rules(custom_rules_dir), fail_on=fail_on)
+    if deep:
+        apply_deep_review(report, units, client=deep_client, model=deep_model)
     apply_suppressions(report, suppress)
     if use_ignore_files:
         warnings += apply_ignore_files(report, units, target)

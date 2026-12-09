@@ -63,6 +63,13 @@ inputs:
       (auto|false). No key or secret needed.
     required: false
     default: 'auto'
+  deep:
+    description: >-
+      Also run the AI security review (true|false). Sends the skill's
+      agent-facing files to Anthropic. Set ANTHROPIC_API_KEY in the calling
+      step's env from a repository secret.
+    required: false
+    default: 'false'
 
 outputs:
   grade:
@@ -119,9 +126,12 @@ runs:
       shell: bash
       env:
         SC_ACTION_PATH: ${{ github.action_path }}
+        SC_DEEP: ${{ inputs.deep }}
       run: |
         python -m pip install --quiet --upgrade pip
-        python -m pip install --quiet "$SC_ACTION_PATH[keyless]"
+        EXTRAS="keyless"
+        if [ "$SC_DEEP" = "true" ]; then EXTRAS="keyless,ai"; fi
+        python -m pip install --quiet "$SC_ACTION_PATH[$EXTRAS]"
         skillattest --version
 
     - name: Certify skills
@@ -140,6 +150,7 @@ runs:
         SC_ISSUER_NAME: ${{ inputs.issuer-name }}
         SC_UNSIGNED: ${{ inputs.unsigned }}
         SC_KEYLESS: ${{ inputs.keyless }}
+        SC_DEEP: ${{ inputs.deep }}
         # Signing: set SKILLATTEST_SIGNING_KEY in the *calling step's* env to the
         # base64 of your Ed25519 private key (e.g. from a repository secret);
         # the variable is inherited by these steps automatically:
@@ -174,6 +185,9 @@ runs:
         # against 'true' explicitly.
         if [ "$SC_ALLOW_UNSAFE" = "true" ]; then
           ARGS+=(--allow-unsafe-local)
+        fi
+        if [ "$SC_DEEP" = "true" ]; then
+          ARGS+=(--deep)
         fi
 
         KEY_FILE=""

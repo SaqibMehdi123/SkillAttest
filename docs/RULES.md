@@ -4,6 +4,8 @@ SkillAttest ships **26 built-in rules** (rule pack version `2026.12.6`) organize
 
 Rules run over whole files, so an injection hard-wrapped across two markdown lines is still found (reported at the line where it starts). Pack `2026.12.3` was tuned against 458 first-party skills and plugins (see [REALWORLD_PILOT.md](REALWORLD_PILOT.md#pilot-2-first-party-repositories-2026-12)); the precision notes below record each deliberate trade-off.
 
+**Standards.** Every rule maps to the [OWASP Agentic Skills Top 10](OWASP.md) and to CWE ids; the mapping appears on each finding (`owasp_ast`, `cwe`), as SARIF tags, and in `skillattest rules`.
+
 Severity ladder: `critical > high > medium > low > info`. The default policy fails a scan (`--fail-on high`) when findings reach HIGH; grades of F block certification.
 
 **Context-aware severity (since `2026.12.5`).** An agent loads `SKILL.md` and what it points to; it does not load a repository's tests, contributor docs or GitHub issue templates. A **high** finding in such a file is reported at **medium** ("to review"), with a note naming the context, so it no longer fails the scan:

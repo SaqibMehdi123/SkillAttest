@@ -100,7 +100,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.5.2
+      - uses: SaqibMehdi123/SkillAttest@v0.5.3
         with:
           path: .              # the skill, or a folder of skills
           upload-sarif: 'false'
@@ -115,7 +115,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.5.2
+      - uses: SaqibMehdi123/SkillAttest@v0.5.3
         with:
           path: .
           upload-sarif: 'false'

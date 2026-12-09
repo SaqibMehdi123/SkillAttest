@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ..security.models import ScanReport
+from ..security.taxonomy import OWASP_AST, owasp_counts
 from ..testing.runner import RunSummary
 
 __all__ = ["render_markdown_report"]
@@ -35,6 +36,12 @@ def render_markdown_report(
     count_parts = [f"{v} {k}" for k, v in counts.items() if v] or ["no findings"]
     lines.append(f"- Findings: {', '.join(count_parts)}")
     lines.append(f"- Policy: fail on `{report.fail_on.label}+` - **{'PASS' if report.passed else 'FAIL'}**")
+    owasp = owasp_counts(report.findings)
+    if owasp:
+        lines.append(
+            "- OWASP Agentic Skills Top 10: "
+            + ", ".join(f"{ast} {OWASP_AST[ast]} ({n})" for ast, n in owasp.items())
+        )
     suppressed = []
     if payload is not None:
         suppressed = list(payload.get("policy", {}).get("suppressed_rules") or [])

@@ -4,6 +4,11 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.5.3] — 2026-12-09
+
+Four new rules for the agent runtime, and every finding mapped to the OWASP
+Agentic Skills Top 10. Rule pack `2026.12.6` (26 rules).
+
 ### Added
 
 - **ST-SEC-024 — compiled Python bytecode (the "PyCache trap").** A skill can
@@ -31,6 +36,15 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
   the page controls the agent, and it can change after review. High for paste
   sites, shorteners, tunnels and raw IPs; one level lower for URLs pinned to a
   commit SHA. Documentation links are not reported.
+- **OWASP Agentic Skills Top 10 and CWE mapping.** Every finding carries its
+  OWASP risk (`owasp_ast`) and CWE ids (`cwe`) in JSON output. SARIF rules
+  carry `OWASP-ASTxx` and `external/cwe/cwe-N` tags plus a numeric
+  `security-severity`, so GitHub code scanning ranks alerts by severity. The
+  markdown report counts findings per OWASP risk. Coverage, risk by risk:
+  [docs/OWASP.md](OWASP.md).
+- **`skillattest rules`** lists every built-in rule with its severity, OWASP
+  and CWE mapping (`--json`); `skillattest rules --owasp` prints the OWASP
+  coverage table.
 
 ## [0.5.2] — 2026-12-09
 

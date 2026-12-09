@@ -7,7 +7,7 @@ this module is the registry that assembles them into :data:`BUILTIN_RULES`.
 
 from __future__ import annotations
 
-from . import injection, manifest_rules, mcp_rules, network, obfuscation, secrets, shell
+from . import bytecode, injection, manifest_rules, mcp_rules, network, obfuscation, secrets, shell
 from .base import (
     ARCHIVE_EXTS,
     EVIDENCE_MAX,
@@ -42,7 +42,7 @@ __all__ = [
 
 #: Version of the built-in rule pack (recorded in certificates). Bump it
 #: whenever a rule's detections change so certificates stay attributable.
-RULES_VERSION = "2026.12.5"
+RULES_VERSION = "2026.12.6"
 
 BUILTIN_RULES: list[Rule] = [
     # secrets pack
@@ -72,6 +72,8 @@ BUILTIN_RULES: list[Rule] = [
     manifest_rules.UnexpectedBinaryRule(),
     manifest_rules.OversizedSkillRule(),
     manifest_rules.BroadToolAccessRule(),
+    # supply-chain pack
+    bytecode.CompiledBytecodeRule(),
     # MCP pack
     mcp_rules.McpDangerousConfigRule(),
 ]

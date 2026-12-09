@@ -13,6 +13,9 @@ from skillattest.security.models import Severity
 from skillattest.security.rules import Rule
 from skillattest.security.scanner import builtin_rules
 
+#: Built-in rule count. Update it deliberately when a rule is added or removed.
+EXPECTED_RULES = 23
+
 
 def scan(path, **kwargs):
     units = discover_skills(path)
@@ -20,11 +23,11 @@ def scan(path, **kwargs):
 
 
 class TestBuiltinRulePack:
-    def test_22_rules_registered_with_unique_ids(self):
+    def test_builtin_rules_registered_with_unique_ids(self):
         rules = builtin_rules()
         ids = [r.id for r in rules]
-        assert len(rules) == 22
-        assert len(set(ids)) == 22
+        assert len(rules) == EXPECTED_RULES
+        assert len(set(ids)) == EXPECTED_RULES
         assert all(i.startswith("ST-SEC-") for i in ids)
 
     def test_every_rule_has_metadata(self):
@@ -63,7 +66,7 @@ class TestScanReportModel:
         assert data["passed"] is False
         assert data["fail_on"] == "high"
         assert data["scanner_version"]
-        assert data["rules_run"] == 22
+        assert data["rules_run"] == EXPECTED_RULES
         json.dumps(data)  # JSON-serializable
 
 

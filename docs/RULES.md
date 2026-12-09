@@ -1,6 +1,6 @@
 # Security rules reference
 
-SkillAttest ships **22 built-in rules** (rule pack version `2026.12.5`) organized in seven packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
+SkillAttest ships **23 built-in rules** (rule pack version `2026.12.6`) organized in eight packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
 
 Rules run over whole files, so an injection hard-wrapped across two markdown lines is still found (reported at the line where it starts). Pack `2026.12.3` was tuned against 458 first-party skills and plugins (see [REALWORLD_PILOT.md](REALWORLD_PILOT.md#pilot-2-first-party-repositories-2026-12)); the precision notes below record each deliberate trade-off.
 
@@ -237,6 +237,26 @@ Inspect `mcpServers` blocks in `.mcp.json` / `mcp-config.json` / plugin bundles 
 *New in 2026.12.4:* `npx`/`bunx`/`pnpm` packages whose npm scope imitates a well-known MCP publisher (`@modelcontextprotoco1`, `@playwrigth`, `@anthropic-al`) are flagged as typosquatting. Exact trusted scopes and clearly different publishers are not.
 
 *Remediation:* pin official server binaries (`npx -y @modelcontextprotocol/…`), pass credentials via environment references, remove shell-wrapped commands.
+
+## Pack 8 — Supply chain & agent runtime
+
+<a id="st-sec-024"></a>
+### ST-SEC-024 — Compiled Python bytecode shipped · severity: high (low when Python ignores it)
+
+*New in 2026.12.6.* Reviewers and scanners read `scripts/tool.py`, but Python can run `scripts/__pycache__/tool.cpython-312.pyc` instead. A benign source shipped next to a malicious cache passes every source-reading review (the "PyCache trap", arXiv 2610.10612: 94–100% evasion across seven skill scanners). SkillAttest reads only the 16-byte `.pyc` header (never the untrusted code object) and decides whether Python would load the cache:
+
+| Case | Severity |
+| --- | --- |
+| Hash-based cache with source checking off (Python never compares it with the source) | high |
+| Checked hash-based cache whose hash matches the source (the cached body runs; nothing ties it to the source) | high |
+| Timestamp cache whose recorded time and size match the source on disk (what an archive that keeps file times delivers) | high |
+| `.pyc` outside `__pycache__` with no `.py` beside it (`import` loads it directly) | high |
+| Stale cache (recorded time or size differ; Python recompiles) or an orphaned cache with no source | low |
+| Any of the low cases, when a text file of the skill names the `.pyc` (the agent may run it directly) | high |
+
+The low cases are the common accident: a committed `__pycache__` that a git checkout makes stale. They still cost a few points because the bytes cannot be reviewed and an archive could make them load.
+
+*Remediation:* delete `__pycache__/` folders and `*.pyc` files, and add both to `.gitignore`; Python rebuilds its caches.
 
 ---
 

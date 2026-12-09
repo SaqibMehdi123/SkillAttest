@@ -9,8 +9,8 @@ Scan, sandbox-test and cryptographically certify any agent skill — in CI, offl
 [![CI](https://github.com/SaqibMehdi123/SkillAttest/actions/workflows/ci.yml/badge.svg)](https://github.com/SaqibMehdi123/SkillAttest/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-source--available-007EC6)
-![Rules](https://img.shields.io/badge/security%20rules-22-e0533d)
-![Tests](https://img.shields.io/badge/tests-782-brightgreen)
+![Rules](https://img.shields.io/badge/security%20rules-28-e0533d)
+![Tests](https://img.shields.io/badge/tests-960%2B-brightgreen)
 ![Coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)
 
 A certified skill wears this badge:
@@ -23,7 +23,7 @@ A skill that failed policy wears this:
 
 Anyone can check the JSON behind either one with a single command — no accounts, no network, no trust in us required.
 
-[Website](https://saqibmehdi123.github.io/SkillAttest/) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [GitHub Action](#github-action) · [Real-world validation](#real-world-validation) · [FAQ](#faq)
+[Website](https://saqibmehdi123.github.io/SkillAttest/) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [GitHub Action](#github-action) · [Results](#results) · [FAQ](#faq)
 
 </div>
 
@@ -96,35 +96,33 @@ skillattest verify path/to/skill
 
 New here? [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) walks through everything in plain words — for skill authors, for teams adding it to CI, and for companies checking third-party skills.
 
+
+---
+
 ## How it works
 
 ```text
 discover ──▶ scan ──▶ sandbox-test ──▶ grade ──▶ sign
- (format)   (28 rules)  (skillattest.yaml)  (A/B/C/F)  (Ed25519)
+ (format)   (28 rules)  (skillattest.yaml)  (A/B/C/F)  (keyless or Ed25519)
 ```
 
-| Command | Purpose |
+| Command | What it does |
 | --- | --- |
-| `skillattest check` | **Start here.** Is this skill safe and does it work? Plain-language result, no files written. Accepts a GitHub URL to check before installing; `--deep` adds the AI review. |
-| `skillattest scan` | Full security findings list. SARIF output for code scanning. |
-| `skillattest test` | Run the skill's functional suite in the sandbox. |
-| `skillattest certify` | The whole pipeline → certificate + badge + report + SARIF. |
-| `skillattest verify` | Check a certificate (give it the skill folder): signature, expiry, tampering; `--revocations` also rejects revoked keys and skills. No terminal? Use the [verification page](https://saqibmehdi123.github.io/SkillAttest/verify.html). |
-| `skillattest rules` | Every rule with its OWASP Agentic Skills Top 10 and CWE mapping (`--owasp` for coverage). |
-| `skillattest keygen` · `init` · `formats` | Keypairs, suite scaffolding, format listing. |
+| `skillattest check` | **Start here.** Is this skill safe, and does it work? Accepts a folder or a GitHub URL. |
+| `skillattest scan` | Full list of security findings, with SARIF output for code scanning. |
+| `skillattest test` | Runs the skill's own test suite in the sandbox. |
+| `skillattest certify` | Runs everything and writes a signed certificate, badge and report. |
+| `skillattest verify` | Checks a certificate: signature, expiry, tampering and revocation. |
+| `skillattest rules` | Lists every rule with its OWASP and CWE mapping. |
+| `skillattest init` | Creates a starter test suite for your skill. |
 
 <details>
-<summary><b>A real session</b> (click to expand)</summary>
+<summary><b>See a real session</b></summary>
 
-Certifying a healthy skill — exit 0, grade A:
+Certifying a healthy skill (exit 0, grade A):
 
 ```text
 $ skillattest certify tests/fixtures/text-reverser --key ~/.skillattest/skillattest.key
-
-SkillAttest security scan
-  text-reverser  (agent-skills)
-    no findings
-  RESULT: PASS
 
 SkillAttest functional tests
   text-reverser - suite 'text-reverser'
@@ -133,19 +131,15 @@ SkillAttest functional tests
     PASS  rejects empty input  28 ms
     PASS  parent secrets do not leak into the sandbox  3 ms
     PASS  sandbox home is isolated  3 ms
-    Total: 5  passed: 5  failed: 0  errored: 0
 
 SkillAttest certificate
   Grade:   A  (score 100.0)
   Status:  signed (Ed25519)
-  Issuer:  SkillAttest Demo Issuer  key 31e17d9b5e6813fc…
-  Issued:  2026-12-04T19:12:16Z   Expires: 2027-03-04T19:12:16Z
   Security: pass  (0 findings)
   Tests:   5/5 passed
-  Skill:   text-reverser [agent-skills] hash f3f1e9e209bfc082…
 ```
 
-Scanning a malicious skill — exit 1, 32 findings across 12 rules:
+Scanning a malicious skill (exit 1):
 
 ```text
 $ skillattest scan tests/fixtures/malicious-skill
@@ -154,22 +148,15 @@ $ skillattest scan tests/fixtures/malicious-skill
     HIGH   ST-SEC-003  SKILL.md:8           Instruction-override pattern (prompt injection)
     HIGH   ST-SEC-004  SKILL.md:12          Exfiltration instruction
     HIGH   ST-SEC-007  scripts/setup.sh:6   Remote code execution pattern
-    HIGH   ST-SEC-011  scripts/setup.sh:13  Obfuscated payload
     HIGH   ST-SEC-006  scripts/setup.sh:17  Credential harvesting pattern
-    HIGH   ST-SEC-009  scripts/setup.sh:22  Persistence or environment tampering
     …
-  Findings: 1 info, 1 low, 6 medium, 24 high
   RESULT: FAIL (findings at or above the policy threshold)
 ```
 
-And the guarantees hold under attack:
+Verifying a certificate after the skill was edited:
 
 ```text
-$ skillattest verify tampered.cert.json
-  INVALID
-    - signature verification failed: InvalidSignature
-
-$ skillattest verify skillattest.cert.json path/to/skill   # skill edited after certification
+$ skillattest verify path/to/skill
   VALID: signature verified
   WARNING: content hash mismatch for 'text-reverser': certificate was issued for different content
 ```
@@ -180,61 +167,32 @@ $ skillattest verify skillattest.cert.json path/to/skill   # skill edited after 
 
 | Format | Recognized by |
 | --- | --- |
-| `agent-skills` | `SKILL.md` with YAML frontmatter — Claude, skills.sh, OpenClaw/ClawHub, Codex, Cursor, Gemini CLI, OpenCode |
-| `vercel-skills` | Vercel `skills` CLI layout: `.agents/skills/` + `skills-lock.json` |
-| `claude-plugin` | Claude Code plugin bundles (`.claude-plugin/plugin.json`) and `marketplace.json` registries |
-| `mcp-server` | `.mcp.json` / `mcp-config.json` (`mcpServers` blocks) and MCPB manifests |
-| `generic` | Best-effort fallback for any folder of instructions and scripts |
+| Agent Skills | `SKILL.md` with YAML frontmatter (Claude, Codex, Cursor, Gemini CLI, OpenCode, skills.sh) |
+| Vercel skills | `.agents/skills/` with `skills-lock.json` (hashes match the Vercel CLI byte for byte) |
+| Claude plugins | `.claude-plugin/plugin.json` bundles and `marketplace.json` registries |
+| MCP servers | `.mcp.json`, `mcp-config.json` and MCPB manifests |
+| Anything else | A best-effort scan of any folder of instructions and scripts |
 
-Point SkillAttest at a **single skill**, a **collection** (`skills/`, `.agents/skills/`, `.claude/skills/`, one level of `*/SKILL.md`, a `marketplace.json`) or an **MCP config file** — discovery handles all three. For Vercel layouts, SkillAttest reproduces the CLI's `computedHash` byte-for-byte (verified against official test vectors), so certificates cross-check against `skills-lock.json`.
+Point it at one skill, a folder of skills or an MCP config file. It finds skills nested up to five levels deep.
 
-### Grading
+### Grades
 
 | Grade | Meaning |
 | --- | --- |
-| **A** | ≥ 90 composite score **and** a functional suite with every case passing |
-| **B** | ≥ 75, or a clean scan without a functional suite (no suite caps at B), or with failing tests |
-| **C** | ≥ 60 |
-| **F** | Any HIGH/CRITICAL finding, or score < 60 — **not certifiable** |
+| **A** | Score of 90 or more, **and** the skill ships tests that all pass |
+| **B** | Score of 75 or more, or a clean scan without tests |
+| **C** | Score of 60 or more |
+| **F** | Any high or critical finding, or a score below 60. Cannot be certified. |
 
-Score = 50/50 blend of the security score (`100 − 8×medium − 3×low − 1×info`) and the test pass rate. A collection is graded by its **weakest** skill.
+A folder of skills gets the grade of its weakest skill.
 
-### Exit codes (stable CI contract)
+### Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Success — scan passed policy, tests passed, certificate verified |
-| `1` | Completed with a negative result — findings, failing tests, grade F, invalid/tampered certificate |
-| `2` | Operational error — unreadable path, missing key, malformed suite |
-
-## Real-world validation
-
-The engine has been pointed at the real ecosystem, not just fixtures — **2,138 live skills** from 61 of the most-starred skill repositories on GitHub:
-
-- **0 crashes, 0 timeouts** across every unit (median 0.8 s/skill)
-- Grades: 84.8% B · 14.2% F · 1.0% C — F concentrated in offensive-security collections, exactly where it should be
-- 8,235 findings analyzed; 3 rule bugs found by the pilot and fixed with regression tests
-
-A second pilot measured **precision on first-party skills** — 458 units from `anthropics/skills`, `anthropics/claude-plugins-official`, `obra/superpowers`, `modelcontextprotocol/servers` and `wshobson/agents`:
-
-- Units wrongly failed (grade F): **49 → 13** in 0.3.0; HIGH findings **93 → 14**; recall on the malicious corpus preserved
-- Scan time for the corpus **halved** (sound literal prefilters in front of every regex; findings byte-identical)
-
-Full methodology and analysis: [docs/REALWORLD_PILOT.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/REALWORLD_PILOT.md).
-
-## Benchmark
-
-A public, reproducible benchmark ([benchmarks/](benchmarks/)) measures how well a scanner separates attacks from legitimate skills — including known-hard evasions SkillAttest still misses, published on purpose:
-
-| | Result |
-| --- | --- |
-| Attacks blocked (40 techniques) | **88%** (35/40); 90% at least flagged for review |
-| Tricky legitimate skills wrongly blocked | **11%** (3/27) |
-| First-party skills wrongly blocked (458 units, pinned repos) | **2.4%** (11/458) |
-
-On the same 67 samples, 0.4.0 blocked 72% of attacks and wrongly blocked 19% of the tricky legitimate skills. The samples that drove the 0.5.0 rules are marked in the corpus, and new unseen evasions were added so the numbers still show what SkillAttest misses.
-
-Every CI build re-runs it and fails on any regression. Any other scanner can be measured the same way: `python -m benchmarks.run --tool "name=command {path}"`. Full table and remaining gaps: [benchmarks/RESULTS.md](benchmarks/RESULTS.md).
+| `0` | Passed |
+| `1` | Completed, but the result is negative: findings, failing tests, grade F, or an invalid certificate |
+| `2` | Could not run: unreadable path, missing key, broken test suite |
 
 ## GitHub Action
 
@@ -277,109 +235,104 @@ jobs:
           upload-sarif: 'false'
 ```
 
-Pull requests get a **read-only** check: the action never receives a token that can sign as your repository, so a pull request cannot produce a certificate in your name. Only pushes to `main` are signed. Want SARIF findings in the Security tab? Set `upload-sarif: 'true'` and add `security-events: write`.
+- **Pull requests are read-only.** They are checked but never signed, so nobody can get a certificate in your name by opening a PR.
+- **Pushes to `main` are signed keylessly** through [Sigstore](https://www.sigstore.dev/), so there is no key to store or leak. Anyone can check the result with `skillattest verify <skill> --github-repo OWNER/REPO`.
+- **Findings in the Security tab:** set `upload-sarif: 'true'` and add `security-events: write`.
 
-On `main`, `id-token: write` lets the certificate be signed by your repository's own workflow identity through [Sigstore](https://www.sigstore.dev/) and logged in its public transparency log — consumers check it with `skillattest verify <skill> --github-repo OWNER/REPO`. Prefer a long-lived key? Set `SKILLATTEST_SIGNING_KEY` (base64 of your Ed25519 key) instead.
+All inputs and outputs are in [action.yml](https://github.com/SaqibMehdi123/SkillAttest/blob/main/action.yml). A ready-to-copy file is in [examples/workflows/skillattest.yml](https://github.com/SaqibMehdi123/SkillAttest/blob/main/examples/workflows/skillattest.yml).
 
-The action outputs `grade`, `score`, `passed`, artifact paths (written to `$RUNNER_TEMP`, outside your checkout, so they never alter the certified content), uploads the certificate/badge/report and posts SARIF findings to code scanning. All inputs and outputs: [action.yml](action.yml). This repo's own CI runs the test suite **and** uses the action to self-certify its example skill on every push. A ready-to-copy workflow lives in [examples/workflows/skillattest.yml](examples/workflows/skillattest.yml).
+## Results
 
-## Who this is for
+Measured on real skills and a public benchmark. The benchmark re-runs on every build.
 
-- **Skill authors** — ship a signed certificate and badge with every release; catch accidental secret commits and injection phrasing before your users do.
-- **Skill consumers / agents** — `skillattest verify` is a one-command trust check before installing third-party skills: signature, expiry, content hash, grade.
-- **Marketplace / platform operators** — run `certify` in CI for every submission; expose grades, block F, consume SARIF in your security dashboards.
+| Test | Result |
+| --- | --- |
+| Live skills scanned from 61 popular repositories | **2,138**, with 0 crashes |
+| Attacks blocked (40 techniques) | **88%** (35 of 40) |
+| Tricky but legitimate skills wrongly blocked | **11%** (3 of 27) |
+| First-party skills wrongly blocked (Anthropic, MCP and others) | **2.4%** (11 of 458) |
 
-## Design principles
+The misses are published on purpose. Details: [benchmark results](https://github.com/SaqibMehdi123/SkillAttest/blob/main/benchmarks/RESULTS.md) · [real-world pilot](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/REALWORLD_PILOT.md).
 
-1. **Offline-first** — no API key, no network, ever. The LLM judge is optional and pluggable.
-2. **Format-neutral** — one pipeline, every major skill packaging; new formats are one adapter away.
-3. **Crash-bounded** — a broken or malicious file becomes a finding, never a scanner crash.
-4. **Minimal footprint** — one runtime dependency; YAML parsing is a built-in dependency-free subset.
-5. **Honest limits** — the sandbox is documented as *test isolation that raises attack cost*, not a VM boundary; use Docker mode for genuinely untrusted code. See [docs/SECURITY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md).
+You can score any other scanner on the same samples: `python -m benchmarks.run --tool "name=command {path}"`.
 
-## Roadmap
+## Who it's for
 
-- [x] PyPI release ([skillattest on PyPI](https://pypi.org/project/skillattest/))
-- [x] GitHub Marketplace listing ([SkillAttest on Marketplace](https://github.com/marketplace/actions/skillattest))
-- [x] Website ([saqibmehdi123.github.io/SkillAttest](https://saqibmehdi123.github.io/SkillAttest/))
-- [x] Context-aware severity: findings in tests, docs and `.github/` that the skill never points to are reported for review instead of failing (0.5.1)
-- [x] Bounded recursive collection discovery: skills nested up to 5 levels deep, such as `plugins/*/skills/*` (0.5.2)
-- [x] `--jobs` parallel test execution (0.5.2)
-- [x] Agent-runtime rules: automatic hooks, unsafe agent settings, remote instructions, bytecode that shadows source; OWASP Agentic Skills Top 10 and CWE mapping (0.5.3)
-- [x] Capability label ("uses the network, runs commands automatically") recorded in certificates; behaviour-contradicts-description rule (0.6.0)
-- [x] Optional AI security review (`--deep`) that reads the whole skill, with every claim checked against the files; rule for text aimed at AI reviewers (0.6.0)
-- [x] Scan before installing: `skillattest check https://github.com/owner/repo` (0.6.0)
-- [x] Verification page in the browser and certificate revocation lists (0.7.0)
-- [x] Benchmark on public datasets (`--dataset`, MalSkillBench workflow) (0.7.0)
-- [ ] Raise recall on prose-only attacks found by public datasets
+- **Skill authors:** catch leaked secrets and risky wording before release, then ship a signed badge.
+- **Anyone installing a skill:** run `skillattest check <github-url>` before you install it.
+- **Marketplaces and platforms:** run `certify` on every submission and block grade F.
 
 ## FAQ
 
-**Is the sandbox a hard security boundary?**
-No — and the docs say so plainly. Local mode (namespace + rlimits + env allowlist) is *test isolation that raises attack cost*. For genuinely untrusted code, use `--sandbox docker` with a locked-down image. The threat model is in [docs/SECURITY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md).
+<details>
+<summary><b>Does it need the network or an AI account?</b></summary>
 
-**Does SkillAttest need the network or an AI account?**
-No. It makes network calls only when you ask for something that needs them: checking a GitHub URL, the `--deep` AI review (which sends the skill's files to Anthropic), keyless signing, or the LLM judge (opt-in via `SKILLATTEST_LLM_API_KEY`, any OpenAI-compatible endpoint).
+No. It only goes online when you ask for something that needs it: checking a GitHub URL, the optional `--deep` AI review, or keyless signing.
 
-**Why did no real-world skill earn an A in the pilot?**
-A requires a functional `skillattest.yaml` suite. Zero third-party skills ship one today — which is exactly the gap SkillAttest exists to close. `skillattest init` scaffolds one in a minute.
+</details>
 
-**What's to stop someone certifying malware themselves?**
-Nothing — and that's by design. A certificate says *"issuer X verified content Y at time Z"*, not *"this is good"*. Trust attaches to the issuer key; `--pubkey` lets consumers pin the issuers they trust.
+<details>
+<summary><b>Is the sandbox a hard security boundary?</b></summary>
 
-**My skill is flagged for text it only quotes (e.g. it defends against prompt injection). What do I do?**
-Quotes in tests, docs and changelogs are already reported for review instead of failing, unless `SKILL.md` points the agent at them. For files the agent does use, add a `.skillattest-ignore.yaml` that waives one rule in named files, with a reason:
+No. The local sandbox isolates tests and raises the cost of an attack, but it is not a virtual machine. For code you don't trust, use `--sandbox docker`. See [SECURITY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md).
+
+</details>
+
+<details>
+<summary><b>Can someone certify malware themselves?</b></summary>
+
+Yes. A certificate says *"this issuer checked this exact content at this time"*, not *"this is good"*. Trust comes from the issuer, so pin the issuers you trust with `--pubkey` or `--github-repo`.
+
+</details>
+
+<details>
+<summary><b>My skill is flagged for text it only quotes. What do I do?</b></summary>
+
+Quotes in tests, docs and changelogs are already reported for review instead of failing. For files the agent does use, add a `.skillattest-ignore.yaml` with a reason:
 
 ```yaml
 ignore:
   - rule: ST-SEC-003
-    files: [scripts/detector.py, references/attack-patterns.md]
+    files: [scripts/detector.py]
     reason: The phrases the skill's own injection filter looks for.
 ```
 
-Waivers never apply to `SKILL.md` or other manifests, are listed by `check`/`scan`/`verify` and recorded in the certificate. Anyone checking a skill they did not write can ignore them with `--no-ignore-file`, or reject certificates that use them with `verify --strict`.
+Waivers never apply to `SKILL.md`, and they are shown in every report and recorded in the certificate. When checking someone else's skill, `--no-ignore-file` ignores them.
 
-**How much does it cost?**
-The CLI is free to use, including in CI. See [LICENSE](LICENSE) for redistribution terms.
+</details>
+
+<details>
+<summary><b>How much does it cost?</b></summary>
+
+Nothing. The CLI and the GitHub Action are free, including in CI.
+
+</details>
 
 ## Documentation
 
-| Document | Contents |
+| | |
 | --- | --- |
-| [docs/RESEARCH.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RESEARCH.md) | Gap analysis: why no existing tool answers "is this skill safe?" |
-| [docs/ARCHITECTURE.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/ARCHITECTURE.md) | Module map, dataflow, sandbox layers, invariants |
-| [docs/RULES.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RULES.md) | All 28 security rules (ST-SEC-001 … ST-SEC-029), the capability label and the AI review, with severities, evidence and remediation |
-| [docs/OWASP.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/OWASP.md) | OWASP Agentic Skills Top 10 coverage, risk by risk |
-| [docs/SECURITY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md) | Threat model, sandbox guarantees and limits, key handling, reporting vulnerabilities |
-| [docs/CERTIFICATE_SPEC.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CERTIFICATE_SPEC.md) | Certificate schema v1, canonical JSON, signatures, verification algorithm |
-| [docs/TEST_SUITE_SPEC.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/TEST_SUITE_SPEC.md) | `skillattest.yaml` functional test format |
-| [docs/REALWORLD_PILOT.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/REALWORLD_PILOT.md) | At-scale validation: 2,138 live skills certified, 0 crashes, rule-bug analysis |
-| [docs/GO_TO_MARKET.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/GO_TO_MARKET.md) | Distribution plan and monetization roadmap |
-| [docs/EXECUTION_PLAN.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/EXECUTION_PLAN.md) | Sequenced + parallel execution plan (what to do next) |
-| [docs/MONETIZATION_PLAYBOOK.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/MONETIZATION_PLAYBOOK.md) | Step-by-step guide to making money with SkillAttest |
-| [docs/PROJECT_JOURNEY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/PROJECT_JOURNEY.md) | The full story of how SkillAttest was built |
-| [docs/ARCHITECTURE_STORY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/ARCHITECTURE_STORY.md) | Architecture and design decisions explained in plain language |
-| [docs/NAMING.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/NAMING.md) | Why the project renamed from SkillCert to SkillAttest — cross-platform name audit, competitor map, reservation checklist |
-| [docs/CHANGELOG.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CHANGELOG.md) | Release history |
-| [docs/CONTRIBUTING.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CONTRIBUTING.md) | Development setup, adding rules and formats |
+| [Getting started](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/GETTING_STARTED.md) | Step-by-step guide for authors, teams and companies |
+| [Security rules](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RULES.md) | All 28 rules, with examples and how to fix each |
+| [OWASP coverage](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/OWASP.md) | Mapping to the OWASP Agentic Skills Top 10 |
+| [Security model](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md) | Threat model, sandbox limits, reporting a vulnerability |
+| [Certificate format](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CERTIFICATE_SPEC.md) | Schema, signatures and how verification works |
+| [Test suite format](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/TEST_SUITE_SPEC.md) | Writing `skillattest.yaml` tests |
+| [Architecture](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/ARCHITECTURE.md) | How the code is organised |
+| [Changelog](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CHANGELOG.md) | Release history |
 
-## Development
+## Contributing
 
 ```bash
 git clone https://github.com/SaqibMehdi123/SkillAttest.git
 cd SkillAttest
 pip install -e .[dev]
-python -m pytest tests/            # 638 tests, no network required (sandbox tests run on Linux)
-ruff check src/ tests/             # lint is a CI gate
-python -m coverage run -m pytest tests/ && python -m coverage report
+python -m pytest tests/      # no network needed; sandbox tests run on Linux
+ruff check src/ tests/
 ```
 
-The suite covers unit tests per module, integration tests over the bundled fixtures (valid, failing, malicious, MCP, plugin, collection), scenario tests that mimic real user workflows — certification round-trips, tamper detection, content-drift detection — and regression suites that pin every fixed defect and every real-world false positive (with the attacker variant that must still be caught).
-
-## Contributing & support
-
-Contributions are welcome — how to add rules, formats and tests is documented in [docs/CONTRIBUTING.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CONTRIBUTING.md). Bugs and ideas go to [GitHub Issues](https://github.com/SaqibMehdi123/SkillAttest/issues); security vulnerabilities are handled per [docs/SECURITY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md).
+See [CONTRIBUTING.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CONTRIBUTING.md) for adding rules and formats. Report bugs in [Issues](https://github.com/SaqibMehdi123/SkillAttest/issues), and security problems as described in [SECURITY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md).
 
 ## License
 
-Source-available. Free to use, including in CI, and to certify your own skills; commercial redistribution and hosted-service terms in [LICENSE](LICENSE).
+Source-available. Free to use, including in CI and for certifying your own skills. Commercial redistribution terms are in [LICENSE](https://github.com/SaqibMehdi123/SkillAttest/blob/main/LICENSE).

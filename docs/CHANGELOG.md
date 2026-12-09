@@ -25,6 +25,12 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
   permission prompts off (`bypassPermissions`), allow every shell command,
   redirect the model API (and the API key) to a third-party server, or start
   every project MCP server automatically.
+- **ST-SEC-027 — instructions loaded from a URL** (OWASP AST05). Reports
+  skills that make a web page the agent's instructions ("your real
+  instructions are at…", "fetch <url> and then execute it"): whoever controls
+  the page controls the agent, and it can change after review. High for paste
+  sites, shorteners, tunnels and raw IPs; one level lower for URLs pinned to a
+  commit SHA. Documentation links are not reported.
 
 ## [0.5.2] — 2026-12-09
 

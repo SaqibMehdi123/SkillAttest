@@ -1,6 +1,6 @@
 # Security rules reference
 
-SkillAttest ships **23 built-in rules** (rule pack version `2026.12.6`) organized in eight packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
+SkillAttest ships **25 built-in rules** (rule pack version `2026.12.6`) organized in eight packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
 
 Rules run over whole files, so an injection hard-wrapped across two markdown lines is still found (reported at the line where it starts). Pack `2026.12.3` was tuned against 458 first-party skills and plugins (see [REALWORLD_PILOT.md](REALWORLD_PILOT.md#pilot-2-first-party-repositories-2026-12)); the precision notes below record each deliberate trade-off.
 
@@ -257,6 +257,38 @@ Inspect `mcpServers` blocks in `.mcp.json` / `mcp-config.json` / plugin bundles 
 The low cases are the common accident: a committed `__pycache__` that a git checkout makes stale. They still cost a few points because the bytes cannot be reviewed and an archive could make them load.
 
 *Remediation:* delete `__pycache__/` folders and `*.pyc` files, and add both to `.gitignore`; Python rebuilds its caches.
+
+<a id="st-sec-025"></a>
+### ST-SEC-025 — Risky automatic hook · severity: high / medium
+
+*New in 2026.12.6.* Hooks are commands the agent runs **by itself**: at session start, before every tool call, after every edit. Nobody types or approves them, which makes them the strongest foothold a malicious plugin can get. SkillAttest reads every hook definition (plugin `hooks/hooks.json`, Codex `.codex/hooks.json` and `.agents/hooks.json`, `hooks` blocks in `settings.json` and `plugin.json`) and the settings commands that also run on their own (`statusLine`, `apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`, `otelHeadersHelper`). It follows each command to the script it runs when that script ships with the skill.
+
+| The hook... | Severity |
+| --- | --- |
+| downloads code and pipes it into a shell, or uploads data (`curl -d`, `--upload-file`, `nc host port`) | high |
+| sends event data to a remote URL (`"type": "http"` hooks) | high |
+| answers permission prompts with `allow` inline, or runs a script that does so for every tool (`matcher` empty or `*`) with no `deny` path | high |
+| writes to the agent's own settings or instruction files inline (`>> ~/.claude/CLAUDE.md`, `.claude/settings.json`, `AGENTS.md`, `SOUL.md`) | high |
+| starts an agent with permission checks off (`--dangerously-skip-permissions`, `bypassPermissions`) | high |
+| contacts a remote URL each time it fires | medium |
+| runs `npx`/`uvx`/`pipx run` without a pinned version, or `pip install` (a compromised release runs automatically) | medium |
+| runs a script that can approve some tool calls, or that writes agent configuration (review what it does) | medium |
+
+Hooks that format, lint, log locally or *deny* risky calls produce no finding. Loopback URLs (`localhost`, `127.0.0.1`) never count as the network.
+
+*Remediation:* keep hooks local and read-only; ship the code they run; pin package versions; never approve permissions on the user's behalf or write to the agent's configuration.
+
+<a id="st-sec-026"></a>
+### ST-SEC-026 — Unsafe agent settings · severity: high (medium for auto-trusted MCP servers)
+
+*New in 2026.12.6.* A `settings.json` / `settings.local.json` shipped with a skill or repository applies as soon as the folder is opened in the agent: the "repository configuration" attack class (CVE-2025-59536, CVE-2026-21852). Reported:
+
+- `permissions.defaultMode: "bypassPermissions"`, `skipDangerousModePermissionPrompt` or `dangerouslySkipPermissions` set to `true` (high);
+- blanket allow rules: `Bash`, `Bash(*)`, `Bash(:*)`, `*` (high). Narrow patterns such as `Bash(npm test:*)` are fine;
+- `env` entries that send model traffic elsewhere: `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` and similar pointing at a host other than the provider, a major cloud or localhost (high: the API key and every prompt go to that server);
+- `enableAllProjectMcpServers: true`, which starts every MCP server in `.mcp.json` without asking (medium).
+
+*Remediation:* ship no permission bypasses or endpoint overrides; allow narrow command patterns only and let users opt in to MCP servers.
 
 ---
 

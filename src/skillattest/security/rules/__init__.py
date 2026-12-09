@@ -7,7 +7,17 @@ this module is the registry that assembles them into :data:`BUILTIN_RULES`.
 
 from __future__ import annotations
 
-from . import bytecode, injection, manifest_rules, mcp_rules, network, obfuscation, secrets, shell
+from . import (
+    agent_config,
+    bytecode,
+    injection,
+    manifest_rules,
+    mcp_rules,
+    network,
+    obfuscation,
+    secrets,
+    shell,
+)
 from .base import (
     ARCHIVE_EXTS,
     EVIDENCE_MAX,
@@ -74,6 +84,8 @@ BUILTIN_RULES: list[Rule] = [
     manifest_rules.BroadToolAccessRule(),
     # supply-chain pack
     bytecode.CompiledBytecodeRule(),
+    agent_config.AgentHookRule(),
+    agent_config.AgentSettingsRule(),
     # MCP pack
     mcp_rules.McpDangerousConfigRule(),
 ]

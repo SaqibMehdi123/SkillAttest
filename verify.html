@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verify a SkillAttest certificate</title>
+<meta name="description" content="Check a SkillAttest certificate in your browser: signature, expiry, revocation and, optionally, that the skill's files are unchanged. Nothing is uploaded.">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://saqibmehdi123.github.io/SkillAttest/verify.html">
+<style>
+@font-face { font-family: "Inter"; src: url("assets/fonts/inter-latin-wght.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("assets/fonts/geist-latin-wght.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root {
+  --text: #0f172a; --body: #334155; --muted: #64748b; --line: #e2e8f0; --bg: #ffffff; --alt: #f8fafc;
+  --blue: #2563eb; --blue-soft: #eff6ff; --green: #15803d; --green-soft: #f0fdf4; --green-line: #bbf7d0;
+  --red: #b91c1c; --red-soft: #fef2f2; --red-line: #fecaca; --amber: #b45309; --amber-soft: #fffbeb; --amber-line: #fde68a;
+  --surface: #ffffff; --radius: 14px;
+  --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --display: "Geist", "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --text: #f1f5f9; --body: #cbd5e1; --muted: #94a3b8; --line: #1f2a3d; --bg: #0a0f1c; --alt: #111a2b;
+  --blue: #60a5fa; --blue-soft: rgba(59,130,246,.12); --green: #4ade80; --green-soft: rgba(74,222,128,.1); --green-line: rgba(74,222,128,.28);
+  --red: #f87171; --red-soft: rgba(248,113,113,.1); --red-line: rgba(248,113,113,.3); --amber: #fbbf24; --amber-soft: rgba(251,191,36,.1); --amber-line: rgba(251,191,36,.3);
+  --surface: #0f1726;
+} }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.6 var(--sans); color: var(--body); background: var(--bg); }
+a { color: var(--blue); }
+header, main, footer { max-width: 880px; margin: 0 auto; padding: 0 20px; }
+header { display: flex; align-items: center; justify-content: space-between; padding-top: 20px; }
+header a.brand { font: 600 18px var(--display); color: var(--text); text-decoration: none; }
+h1 { font: 650 clamp(28px, 5vw, 40px)/1.15 var(--display); color: var(--text); margin: 40px 0 8px; letter-spacing: -.02em; }
+.lead { font-size: 18px; margin: 0 0 28px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin: 0 0 18px; }
+.card h2 { font: 600 17px var(--display); color: var(--text); margin: 0 0 10px; }
+label.step { display: block; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+textarea { width: 100%; min-height: 140px; font: 13px/1.45 var(--mono); padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--alt); color: var(--text); resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+button, .filebtn { font: 600 15px var(--sans); border-radius: 10px; padding: 10px 16px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.filebtn input { display: none; }
+.hint { color: var(--muted); font-size: 14px; }
+.verdict { border-radius: var(--radius); padding: 18px 20px; margin: 0 0 18px; border: 1px solid; }
+.verdict strong { display: block; font: 650 22px var(--display); }
+.ok { background: var(--green-soft); border-color: var(--green-line); color: var(--green); }
+.bad { background: var(--red-soft); border-color: var(--red-line); color: var(--red); }
+.warn { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber); }
+.checks { list-style: none; padding: 0; margin: 0; }
+.checks li { padding: 8px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 26px 1fr; gap: 6px; }
+.checks li:first-child { border-top: 0; }
+.mark { font-weight: 700; }
+.mark.ok, .mark.bad, .mark.warn { background: none; border: 0; }
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+code, .mono { font-family: var(--mono); font-size: 13px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; border-top: 0; }
+footer { color: var(--muted); font-size: 14px; padding-top: 24px; padding-bottom: 40px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="./">SkillAttest</a>
+  <a href="https://github.com/SaqibMehdi123/SkillAttest">GitHub</a>
+</header>
+<main>
+  <h1>Verify a certificate</h1>
+  <p class="lead">Check a SkillAttest certificate: who signed it, that nobody changed it, that it has not expired or been revoked and, if you add the skill's folder, that the files are exactly the ones that were certified. Everything runs in your browser; nothing is uploaded.</p>
+
+  <section class="card">
+    <label class="step" for="cert">1. The certificate</label>
+    <p class="hint">Paste <code>skillattest.cert.json</code> (in the skill's <code>.skillattest</code> folder), or choose the file.</p>
+    <textarea id="cert" spellcheck="false" placeholder='{"payload": {...}, "signature": "...", "algorithm": "Ed25519", ...}'></textarea>
+    <div class="row">
+      <label class="filebtn">Choose certificate file<input type="file" id="certfile" accept=".json,application/json"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <label class="step" for="folder">2. The skill folder (optional)</label>
+    <p class="hint">Choose the folder that was certified to confirm its files are unchanged. Files are read locally to compute their hash.</p>
+    <div class="row">
+      <label class="filebtn">Choose skill folder<input type="file" id="folder" webkitdirectory directory multiple></label>
+      <span class="hint" id="foldername">No folder chosen</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <label class="step" for="pin">3. Trusted issuer (optional)</label>
+    <p class="hint">The key fingerprint you were given by the issuer. Without it, the page checks the certificate is intact but anyone could have signed it.</p>
+    <input id="pin" class="mono" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--alt);color:var(--text)" placeholder="sha256 fingerprint (64 hex characters)">
+    <div class="row"><button class="primary" id="go" type="button">Verify</button><span class="hint" id="status"></span></div>
+  </section>
+
+  <div id="result" hidden aria-live="polite">
+    <div id="verdict" class="verdict"><strong id="verdict-title"></strong><span id="verdict-text"></span></div>
+    <section class="card"><h2>Checks</h2><ul class="checks" id="checks"></ul></section>
+    <section class="card"><h2>What was certified</h2><dl class="facts" id="facts"></dl></section>
+    <section class="card" id="skills-card"><h2>Skills</h2>
+      <table><thead><tr><th>Skill</th><th>Findings</th><th>Tests</th><th>Can</th></tr></thead><tbody id="skills"></tbody></table>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Same checks on the command line</h2>
+    <p class="hint">The command line also verifies keyless (Sigstore) certificates end to end:</p>
+    <pre class="mono" style="white-space:pre-wrap;margin:0">pip install skillattest
+skillattest verify path/to/skill --revocations
+skillattest verify path/to/skill --github-repo owner/repo   # keyless, signed in CI</pre>
+  </section>
+</main>
+<footer>
+  The revocation list this page checks is <a href="revocations.json">revocations.json</a>; every change to it is in the repository history.
+  Format: <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CERTIFICATE_SPEC.md">CERTIFICATE_SPEC.md</a>.
+</footer>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------------------
+// JSON that keeps every number exactly as written. Python signs
+// json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False);
+// JavaScript would turn 1.0 into 1, so numbers stay as their source text.
+// ---------------------------------------------------------------------------
+class Num { constructor(text) { this.text = text; } }
+
+function parseJSON(src) {
+  let i = 0;
+  const ws = () => { while (i < src.length && " \t\n\r".includes(src[i])) i++; };
+  const fail = (msg) => { throw new Error(msg + " at position " + i); };
+  function value() {
+    ws();
+    const c = src[i];
+    if (c === "{") return object();
+    if (c === "[") return array();
+    if (c === '"') return string();
+    if (c === "t" && src.startsWith("true", i)) { i += 4; return true; }
+    if (c === "f" && src.startsWith("false", i)) { i += 5; return false; }
+    if (c === "n" && src.startsWith("null", i)) { i += 4; return null; }
+    const m = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(src.slice(i, i + 400));
+    if (!m) fail("unexpected character");
+    i += m[0].length;
+    return new Num(m[0]);
+  }
+  function object() {
+    i++; const obj = new Map(); ws();
+    if (src[i] === "}") { i++; return obj; }
+    for (;;) {
+      ws(); if (src[i] !== '"') fail("expected a key");
+      const key = string();
+      if (obj.has(key)) fail("duplicate key " + JSON.stringify(key));
+      ws(); if (src[i] !== ":") fail("expected ':'"); i++;
+      obj.set(key, value()); ws();
+      if (src[i] === ",") { i++; continue; }
+      if (src[i] === "}") { i++; return obj; }
+      fail("expected ',' or '}'");
+    }
+  }
+  function array() {
+    i++; const arr = []; ws();
+    if (src[i] === "]") { i++; return arr; }
+    for (;;) {
+      arr.push(value()); ws();
+      if (src[i] === ",") { i++; continue; }
+      if (src[i] === "]") { i++; return arr; }
+      fail("expected ',' or ']'");
+    }
+  }
+  function string() {
+    const m = /^"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/.exec(src.slice(i));
+    if (!m) fail("bad string");
+    i += m[0].length;
+    return JSON.parse(m[0]);
+  }
+  const result = value(); ws();
+  if (i !== src.length) fail("unexpected text after the JSON");
+  return result;
+}
+
+function codepointCompare(a, b) {
+  const x = Array.from(a), y = Array.from(b);
+  for (let k = 0; k < Math.min(x.length, y.length); k++) {
+    const d = x[k].codePointAt(0) - y[k].codePointAt(0);
+    if (d) return d;
+  }
+  return x.length - y.length;
+}
+
+function pyString(s) {
+  let out = '"';
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    if (ch === '"') out += '\\"';
+    else if (ch === "\\") out += "\\\\";
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (ch === "\b") out += "\\b";
+    else if (ch === "\f") out += "\\f";
+    else if (c < 0x20) out += "\\u" + c.toString(16).padStart(4, "0");
+    else out += ch;
+  }
+  return out + '"';
+}
+
+function canonical(node) {
+  if (node === null) return "null";
+  if (node === true) return "true";
+  if (node === false) return "false";
+  if (node instanceof Num) return node.text;
+  if (typeof node === "string") return pyString(node);
+  if (Array.isArray(node)) return "[" + node.map(canonical).join(",") + "]";
+  const keys = Array.from(node.keys()).sort(codepointCompare);
+  return "{" + keys.map((k) => pyString(k) + ":" + canonical(node.get(k))).join(",") + "}";
+}
+
+// Plain JS view of a parsed node (numbers become JS numbers) for display.
+function plain(node) {
+  if (node instanceof Num) return Number(node.text);
+  if (Array.isArray(node)) return node.map(plain);
+  if (node instanceof Map) { const o = {}; for (const [k, v] of node) o[k] = plain(v); return o; }
+  return node;
+}
+
+const enc = new TextEncoder();
+const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+const sha256 = async (bytes) => hex(await crypto.subtle.digest("SHA-256", bytes));
+function b64(s) {
+  const bin = atob(String(s));
+  const out = new Uint8Array(bin.length);
+  for (let k = 0; k < bin.length; k++) out[k] = bin.charCodeAt(k);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Content hash: SkillAttest's canonical tree hash (testing/hash.py).
+// ---------------------------------------------------------------------------
+const MAX_FOLDER_BYTES = 300 * 1024 * 1024;
+
+function byteCompare(a, b) {
+  for (let k = 0; k < Math.min(a.length, b.length); k++) if (a[k] !== b[k]) return a[k] - b[k];
+  return a.length - b.length;
+}
+
+async function folderEntries(files) {
+  // [{rel (below the chosen folder), file}]; skips .skillattest and real git metadata.
+  const list = Array.from(files).map((f) => ({ rel: f.webkitRelativePath.split("/").slice(1).join("/"), file: f }));
+  const gitDirs = new Set();
+  for (const { rel } of list) {
+    const parts = rel.split("/");
+    for (let k = 0; k < parts.length - 1; k++) {
+      if (parts[k] === ".git" && parts[k + 1] === "HEAD" && k + 2 === parts.length) gitDirs.add(parts.slice(0, k + 1).join("/"));
+    }
+  }
+  const kept = [];
+  for (const entry of list) {
+    const parts = entry.rel.split("/");
+    if (parts.slice(0, -1).includes(".skillattest")) continue;
+    let inGit = false;
+    for (let k = 1; k <= parts.length; k++) if (gitDirs.has(parts.slice(0, k).join("/")) && k < parts.length) inGit = true;
+    if (inGit) continue;
+    if (parts[parts.length - 1] === ".git") {
+      const head = new Uint8Array(await entry.file.slice(0, 7).arrayBuffer());
+      if (new TextDecoder().decode(head) === "gitdir:") continue;
+    }
+    kept.push(entry);
+  }
+  return kept;
+}
+
+async function treeHash(entries, prefix) {
+  const chosen = [];
+  for (const e of entries) {
+    if (prefix && !e.rel.startsWith(prefix + "/")) continue;
+    const rel = prefix ? e.rel.slice(prefix.length + 1) : e.rel;
+    chosen.push({ rel, relBytes: enc.encode(rel), file: e.file });
+  }
+  chosen.sort((a, b) => byteCompare(a.relBytes, b.relBytes));
+  const chunks = []; let total = 0;
+  for (const c of chosen) {
+    let data = new Uint8Array(await c.file.arrayBuffer());
+    if (!data.includes(0)) {
+      // CRLF -> LF for text files, as the CLI does.
+      const out = new Uint8Array(data.length); let n = 0;
+      for (let k = 0; k < data.length; k++) { if (data[k] === 13 && data[k + 1] === 10) continue; out[n++] = data[k]; }
+      data = out.subarray(0, n);
+    }
+    const head = [c.relBytes, Uint8Array.of(0), enc.encode(String(data.length)), Uint8Array.of(0), data];
+    for (const h of head) { chunks.push(h); total += h.length; }
+    if (total > MAX_FOLDER_BYTES) throw new Error("the folder is larger than 300 MB; use the command line");
+  }
+  const all = new Uint8Array(total); let off = 0;
+  for (const h of chunks) { all.set(h, off); off += h.length; }
+  return sha256(all);
+}
+
+// ---------------------------------------------------------------------------
+// Verification
+// ---------------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+let folderFiles = null;
+
+$("certfile").addEventListener("change", async (ev) => {
+  const f = ev.target.files[0];
+  if (f) $("cert").value = await f.text();
+});
+$("folder").addEventListener("change", (ev) => {
+  folderFiles = ev.target.files.length ? ev.target.files : null;
+  const first = folderFiles ? folderFiles[0].webkitRelativePath.split("/")[0] : "";
+  $("foldername").textContent = folderFiles ? `${first} (${folderFiles.length} files)` : "No folder chosen";
+});
+$("go").addEventListener("click", () => run().catch((err) => show({ fatal: String(err.message || err) })));
+
+async function ed25519Verify(pub, sig, data) {
+  const key = await crypto.subtle.importKey("raw", pub, { name: "Ed25519" }, false, ["verify"]);
+  return crypto.subtle.verify({ name: "Ed25519" }, key, sig, data);
+}
+
+async function loadRevocations() {
+  const res = await fetch("revocations.json", { cache: "no-store" });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const doc = await res.json();
+  if (doc.schema !== "skillattest-revocations/v1" || !Array.isArray(doc.entries)) throw new Error("unexpected format");
+  return doc;
+}
+
+async function run() {
+  $("status").textContent = "Checking…";
+  const checks = [];
+  const add = (state, text) => checks.push({ state, text });
+  let root;
+  try { root = parseJSON($("cert").value.trim()); } catch (err) { return show({ fatal: "This is not a valid certificate file: " + err.message }); }
+  if (!(root instanceof Map) || !(root.get("payload") instanceof Map)) return show({ fatal: "This JSON is not a SkillAttest certificate (no payload)." });
+  const env = plain(root);
+  const payloadNode = root.get("payload");
+  const payload = env.payload;
+  const canonicalBytes = enc.encode(canonical(payloadNode));
+  const certId = await sha256(canonicalBytes);
+  let fingerprint = null, identity = null, signatureOk = false;
+
+  if (env.algorithm === "Ed25519" && env.signature) {
+    try {
+      const pub = b64(env.public_key);
+      fingerprint = await sha256(pub);
+      signatureOk = await ed25519Verify(pub, b64(env.signature), canonicalBytes);
+      if (signatureOk) add("ok", "Signature is valid: nothing in the certificate was changed after signing.");
+      else add("bad", "Signature does NOT match: the certificate was changed after it was signed.");
+      if (signatureOk && env.public_key_fingerprint && env.public_key_fingerprint !== fingerprint) {
+        signatureOk = false;
+        add("bad", "The recorded issuer fingerprint does not belong to the signing key (tampered or copied).");
+      }
+    } catch (err) {
+      if (err && err.name === "NotSupportedError") add("warn", "This browser cannot check Ed25519 signatures. Use a current Chrome, Edge, Firefox or Safari, or the command line.");
+      else add("bad", "The signature could not be checked: " + (err.message || err));
+    }
+    const pin = $("pin").value.trim().toLowerCase();
+    if (pin) {
+      if (fingerprint && pin === fingerprint) add("ok", "Signed by the issuer you trust (fingerprint matches).");
+      else { add("bad", "NOT signed by the issuer you trust: the fingerprint is different."); signatureOk = false; }
+    } else if (signatureOk) {
+      add("warn", "Signed, but you have not said whose key to trust: compare the issuer fingerprint below with the one the issuer published.");
+    }
+  } else if (env.algorithm === "sigstore") {
+    identity = env.signer_identity || null;
+    add("warn", "Keyless (Sigstore) certificate: its signature chain cannot be checked in the browser. Verify it with: skillattest verify <skill> --github-repo owner/repo");
+  } else if (env.signature === null) {
+    add("bad", "This certificate is unsigned (made with --unsigned): it proves nothing about who checked the skill.");
+  } else {
+    add("bad", "Unknown signature algorithm: " + String(env.algorithm));
+  }
+
+  const expires = Date.parse(payload.expires_at || "");
+  if (!Number.isFinite(expires)) add("bad", "The certificate has no valid expiry date.");
+  else if (expires < Date.now()) add("bad", "Expired on " + String(payload.expires_at).slice(0, 10) + ".");
+  else add("ok", "Not expired (valid until " + String(payload.expires_at).slice(0, 10) + ").");
+
+  let revoked = false;
+  try {
+    const doc = await loadRevocations();
+    const contents = new Set((payload.skills || []).map((s) => String(s.content_hash || "").toLowerCase()).filter(Boolean));
+    if (payload.collection_hash) contents.add(String(payload.collection_hash).toLowerCase());
+    const hits = doc.entries.filter((e) =>
+      (e.type === "key" && fingerprint && String(e.fingerprint).toLowerCase() === fingerprint) ||
+      (e.type === "certificate" && String(e.certificate).toLowerCase() === certId) ||
+      (e.type === "content" && contents.has(String(e.content_hash).toLowerCase())) ||
+      (e.type === "identity" && identity && e.identity === identity));
+    if (hits.length) {
+      revoked = true;
+      for (const h of hits) add("bad", "REVOKED (" + h.type + ")" + (h.reason ? ": " + h.reason : "") + (h.revoked_at ? " — " + String(h.revoked_at).slice(0, 10) : ""));
+    } else add("ok", "Not on the revocation list (updated " + String(doc.updated || "?").slice(0, 10) + ").");
+  } catch (err) {
+    add("warn", "Could not load the revocation list (" + (err.message || err) + "). Use: skillattest verify <skill> --revocations");
+  }
+
+  let contentOk = null;
+  if (folderFiles) {
+    const entries = await folderEntries(folderFiles);
+    const skills = payload.skills || [];
+    const results = [];
+    const whole = await treeHash(entries, "");
+    if (payload.collection_hash) results.push({ name: "whole folder", ok: whole === String(payload.collection_hash).toLowerCase() });
+    for (const s of skills) {
+      const prefix = s.path === "." ? "" : String(s.path || "");
+      const h = prefix ? await treeHash(entries, prefix) : whole;
+      results.push({ name: s.name, ok: h === String(s.content_hash || "").toLowerCase() });
+    }
+    contentOk = results.length > 0 && results.every((r) => r.ok);
+    if (contentOk) add("ok", "The folder's files are exactly the ones that were certified.");
+    else {
+      const changed = results.filter((r) => !r.ok).map((r) => r.name).join(", ");
+      add("bad", "Files differ from what was certified (" + changed + "). Choose the folder that was certified, or run skillattest verify for details. Folders with symbolic links can only be checked on the command line.");
+    }
+  }
+
+  const bad = checks.some((c) => c.state === "bad");
+  const grade = String(payload.grade || "?");
+  let verdict;
+  if (bad) verdict = { cls: "bad", title: revoked ? "Revoked — do not trust this skill" : "Do not trust this certificate", text: "At least one check failed. See below." };
+  else if (checks.some((c) => c.state === "warn")) verdict = { cls: "warn", title: "Intact, with caveats — grade " + grade, text: "Nothing failed, but read the notes below before relying on it." };
+  else verdict = { cls: "ok", title: "Verified — grade " + grade, text: contentOk ? "Signed by the issuer you trust, current, not revoked, and the files match." : "Signed by the issuer you trust, current and not revoked." };
+  show({ verdict, checks, env, payload, fingerprint, identity, certId });
+}
+
+function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
+
+function show(r) {
+  $("status").textContent = "";
+  $("result").hidden = false;
+  if (r.fatal) {
+    $("verdict").className = "verdict bad";
+    $("verdict-title").textContent = "Cannot verify";
+    $("verdict-text").textContent = r.fatal;
+    $("checks").replaceChildren(); $("facts").replaceChildren(); $("skills").replaceChildren();
+    $("skills-card").hidden = true;
+    return;
+  }
+  $("verdict").className = "verdict " + r.verdict.cls;
+  $("verdict-title").textContent = r.verdict.title;
+  $("verdict-text").textContent = r.verdict.text;
+  const marks = { ok: "✓", bad: "✗", warn: "!" };
+  $("checks").replaceChildren(...r.checks.map((c) => {
+    const li = el("li"); li.append(el("span", marks[c.state], "mark " + c.state), el("span", c.text)); return li;
+  }));
+  const p = r.payload, ev = p.evaluation || {}, tests = p.tests || {}, sec = p.security || {};
+  const counts = sec.counts || {};
+  const facts = [
+    ["Grade", `${p.grade ?? "?"} (score ${p.score ?? "?"})`],
+    ["Issued", String(p.issued_at || "?").replace("T", " ").replace("Z", " UTC")],
+    ["Expires", String(p.expires_at || "?").replace("T", " ").replace("Z", " UTC")],
+    ["Issuer", (p.issuer && p.issuer.name) || r.env.issuer_name || "(not named)"],
+    [r.identity ? "Signer identity (claimed)" : "Issuer key fingerprint", r.identity || r.fingerprint || "none"],
+    ["Security findings", Object.entries(counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(", ") || "none"],
+    ["Tests", tests.cases ? `${tests.passed} of ${tests.cases} passed` : "no test suite"],
+    ["Checked by", `skillattest ${(p.tool && p.tool.version) || "?"}, rules ${(p.tool && p.tool.rules_version) || "?"}`],
+    ["AI review", ev.ai_review ? `${ev.ai_review.model}: ${ev.ai_review.findings} finding(s), quotes verified` : "not used"],
+    ["Waived", [...((p.policy && p.policy.suppressed_rules) || []), ...(((p.policy && p.policy.ignored) || []).map((i) => i.rule))].join(", ") || "nothing"],
+    ["Certificate id", r.certId],
+  ];
+  $("facts").replaceChildren(...facts.flatMap(([k, v]) => [el("dt", k), el("dd", String(v))]));
+  const skills = p.skills || [];
+  $("skills-card").hidden = !skills.length;
+  $("skills").replaceChildren(...skills.map((s) => {
+    const tr = el("tr");
+    const f = s.findings || {};
+    tr.append(
+      el("td", `${s.name} (${s.path})`),
+      el("td", Object.entries(f).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(", ") || "none"),
+      el("td", s.tests ? `${s.tests.passed}/${s.tests.cases}` : "—"),
+      el("td", (s.capabilities || []).join(", ") || "—"),
+    );
+    return tr;
+  }));
+  $("result").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+</script>
+</body>
+</html>

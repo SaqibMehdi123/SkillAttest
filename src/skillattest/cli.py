@@ -18,6 +18,7 @@ from pathlib import Path
 from . import __version__
 from .cert.keyless import IdentityPin
 from .cert.models import GRADE_ORDER, verify_certificate
+from .cert.revocation import DEFAULT_REVOCATIONS_URL, load_revocations
 from .cert.signer import generate_keypair, key_fingerprint, load_private_key, load_public_key
 from .config import default_key_paths, env_flag
 from .errors import ConfigError, SkillAttestError
@@ -261,6 +262,16 @@ def build_parser() -> argparse.ArgumentParser:
         choices=list(GRADE_ORDER),
         default="C",
         help="exit 1 when the certified grade is below this (default: C, i.e. F fails)",
+    )
+    p_verify.add_argument(
+        "--revocations",
+        nargs="?",
+        const=DEFAULT_REVOCATIONS_URL,
+        metavar="URL_OR_FILE",
+        help=(
+            "reject the certificate when its key, content or identity is on a revocation list "
+            "(default list: SkillAttest's own; needs the network for a URL)"
+        ),
     )
     p_verify.add_argument(
         "--strict",
@@ -512,6 +523,11 @@ def _cmd_verify(args) -> int:
         pin=IdentityPin(github_repo=args.github_repo, identity=args.identity, issuer=args.identity_issuer),
         check_expiry=not args.no_expiry_check,
     )
+    revoked = []
+    if args.revocations:
+        revoked = load_revocations(args.revocations).check(
+            envelope, fingerprint=result.fingerprint, identity=result.identity
+        )
     payload = result.payload if isinstance(result.payload, dict) else {}
     grade = str(payload.get("grade") or "?")
     grade_failed = grade not in GRADE_ORDER or GRADE_ORDER.index(grade) > GRADE_ORDER.index(args.min_grade)
@@ -534,6 +550,8 @@ def _cmd_verify(args) -> int:
                 "suppressed_rules": suppressed,
                 "ignored": ignored,
                 "strict_failed": strict_failed,
+                "revocations_checked": args.revocations,
+                "revoked": [r.describe() for r in revoked],
             }
         )
     else:
@@ -545,8 +563,14 @@ def _cmd_verify(args) -> int:
         print_ignored(ignored, color=_color(args))
         if strict_failed:
             print("  REJECTED (--strict): the certificate waived findings - see above")
+        if args.revocations:
+            if revoked:
+                for entry in revoked:
+                    print(f"  REVOKED: {entry.describe()}")
+            else:
+                print(f"  Revocations: none found in {args.revocations}")
         print()
-    ok = result.valid and not warnings and not grade_failed and not strict_failed
+    ok = result.valid and not warnings and not grade_failed and not strict_failed and not revoked
     return EXIT_OK if ok else EXIT_NEGATIVE
 
 

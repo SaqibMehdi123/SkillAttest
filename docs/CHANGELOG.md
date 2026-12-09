@@ -42,6 +42,15 @@ review that cannot invent evidence. Rule pack `2026.12.8` (28 rules).
   names and caps size and file count. Remote skills cannot waive their own
   findings (their ignore file is not applied) and their tests do not run.
   `GITHUB_TOKEN` is used when set.
+- **Verification page** ([verify.html](https://saqibmehdi123.github.io/SkillAttest/verify.html)):
+  paste a certificate to check its signature, expiry and revocation in the
+  browser, and choose the skill folder to confirm its files are unchanged.
+  Nothing is uploaded. Proven byte-identical to the CLI by a test that runs
+  the page's script under Node.
+- **Revocation lists:** `skillattest verify --revocations [URL_OR_FILE]`
+  rejects a certificate whose signing key, certificate id, certified content
+  or keyless identity is revoked. SkillAttest publishes its own list
+  (`revocations.json`); anyone can publish another. Fails closed.
 
 ## [0.5.3] — 2026-12-09
 

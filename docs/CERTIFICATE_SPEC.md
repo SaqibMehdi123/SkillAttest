@@ -92,6 +92,7 @@ Each `skills[]` entry:
 | `files` | int | File count of the unit |
 | `has_suite` | bool | Whether a functional suite ran |
 | `findings` | object | Per-severity finding counts for this unit |
+| `capabilities` | array | What the unit can do, as ids: `autorun`, `scripts`, `shell`, `network`, `file_write`, `secrets`, `install`, `dynamic_code`, `mcp` (since 0.6.0; absent in older certificates) |
 | `tests` | object\|null | `cases/passed/failed/errored/pass_rate` for this unit's suite |
 
 ## Grading

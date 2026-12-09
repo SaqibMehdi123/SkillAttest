@@ -59,6 +59,19 @@ def render_markdown_report(
             )
     lines.append("")
 
+    if any(u.capabilities for u in report.units):
+        lines.append("### What it can do")
+        for unit in report.units:
+            caps = unit.capabilities
+            if not caps:
+                continue
+            prefix = f"`{unit.unit_name}`: " if len(report.units) > 1 else ""
+            lines.append(f"- {prefix}" + "; ".join(
+                f"{c['label']}" + (f" ({', '.join(f'`{f}`' for f in c['files'][:2])})" if c.get("files") else "")
+                for c in caps
+            ))
+        lines.append("")
+
     lines.append("### Functional tests")
     if summaries:
         lines.append("| skill | suite | cases | passed | failed | errored | skipped | pass rate |")

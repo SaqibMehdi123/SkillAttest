@@ -69,6 +69,10 @@ def print_scan_report(report: ScanReport, color: bool = True) -> None:
     for unit in report.units:
         label = f"  {unit.unit_name}  ({unit.format_id})"
         _echo(_c(label, _BOLD, color))
+        if unit.capabilities:
+            from ..security.capabilities import summarize
+
+            _echo(_c(f"    can: {summarize(c['id'] for c in unit.capabilities)}", _DIM, color))
         if not unit.findings:
             _echo(f"    {_c('no findings', _GREEN, color)}")
             continue
@@ -205,6 +209,7 @@ def print_check_result(outcome, color: bool = True) -> None:
         f"{len(outcome.minor)} minor notes"
     )
     _echo(f"  Tests:     {outcome.tests_line}")
+    _echo(f"  Can:       {outcome.capabilities_line}")
     print_ignored([i.to_dict() for i in outcome.report.ignored], color=color)
     if outcome.report.ignored_count:
         _echo(_c(f"             To see them anyway: skillattest check {outcome.path} --no-ignore-file", _DIM, color))

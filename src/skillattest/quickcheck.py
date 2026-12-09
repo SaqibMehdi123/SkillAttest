@@ -109,6 +109,22 @@ class CheckOutcome:
             return "Run this on Linux (or install Docker) to include the tests."
         return f"Publish a signed certificate: skillattest certify {target}"
 
+    @property
+    def capability_ids(self) -> list[str]:
+        """Union of the capabilities of every unit checked."""
+        seen: list[str] = []
+        for unit in self.report.units:
+            for cap in unit.capabilities:
+                if cap["id"] not in seen:
+                    seen.append(cap["id"])
+        return seen
+
+    @property
+    def capabilities_line(self) -> str:
+        from .security.capabilities import summarize
+
+        return summarize(self.capability_ids)
+
     def top_problems(self, limit: int = TOP_PROBLEMS) -> list[tuple[str, Finding]]:
         """``(skill name, finding)`` for the most severe medium+ findings."""
         multi = len(self.report.units) > 1
@@ -136,6 +152,7 @@ class CheckOutcome:
                 "ignored": self.report.ignored_count,
             },
             "ignored": [i.to_dict() for i in self.report.ignored],
+            "capabilities": {u.unit_name: u.capabilities for u in self.report.units},
             "tests": {
                 "has_tests": self.has_tests,
                 "ran": bool(self.summaries),

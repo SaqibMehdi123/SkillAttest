@@ -84,6 +84,8 @@ class UnitScan:
     format_id: str
     unit_path: str = ""
     findings: list[Finding] = field(default_factory=list)
+    #: What the unit can do (``security.capabilities``): ``[{"id", "label", "files"}]``.
+    capabilities: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -91,6 +93,7 @@ class UnitScan:
             "format": self.format_id,
             "unit_path": self.unit_path,
             "findings": [f.to_dict() for f in self.findings],
+            "capabilities": self.capabilities,
         }
 
 
@@ -136,6 +139,11 @@ class ScanReport:
         """
         key = str(unit_path)
         return [f for unit in self.units if unit.unit_path == key for f in unit.findings]
+
+    def capabilities_for(self, unit_path: str | os.PathLike[str]) -> list[dict]:
+        """Capability label of the unit at ``unit_path`` (``[]`` when unknown)."""
+        key = str(unit_path)
+        return next((u.capabilities for u in self.units if u.unit_path == key), [])
 
     @property
     def counts(self) -> dict[str, int]:

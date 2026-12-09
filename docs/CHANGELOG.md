@@ -4,6 +4,20 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+
+- **Capability label.** Every scan records what each skill can do, in plain
+  words with example files: runs commands automatically (hooks), ships
+  scripts, runs shell commands, uses the network, writes or deletes files,
+  reads environment variables or credentials, installs packages, starts
+  other programs or runs dynamic code, starts MCP servers. `check` prints it ("Can: ships
+  scripts, uses the network"), `scan` and the markdown report list it, JSON
+  output carries it, and certificates record it per skill
+  (`skills[].capabilities`). It is a label, not a finding.
+- **ST-SEC-028 — behaviour contradicts the description.** Reports skills that
+  promise "works fully offline", "never sends your data" or "read-only" while
+  their own scripts use the network or write files. Rule pack `2026.12.7`.
+
 ## [0.5.3] — 2026-12-09
 
 Four new rules for the agent runtime, and every finding mapped to the OWASP

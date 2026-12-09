@@ -546,7 +546,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
 <section class="hero">
   <div class="wrap">
     <div class="hero-copy">
-      <a class="release" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CHANGELOG.md"><b>v0.7.0</b>Verify certificates in your browser, revocation lists &rarr;</a>
+      <a class="release" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CHANGELOG.md"><b>v0.7.1</b>Check a skill from GitHub before you install it &rarr;</a>
       <h1>Know an AI skill is <em>safe</em> before you install it.</h1>
       <p class="lead">Skills, plugins and MCP servers run with your files and API keys. SkillAttest scans them, tests them in a sandbox, and signs a certificate anyone can verify.</p>
       <div class="hero-actions">
@@ -602,7 +602,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
       <div><dt>Latest release</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/releases" data-live="release">v0.7.1</a></dd></div>
       <div><dt>Last update</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/commits/main" data-live="pushed">See recent commits</a></dd></div>
       <div><dt>Benchmarked on</dt><dd><a href="#results">2,138 real skills</a></dd></div>
-      <div><dt>Security rules</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RULES.md">22, all documented</a></dd></div>
+      <div><dt>Security rules</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RULES.md">28, all documented</a></dd></div>
       <div data-live="stars-cell" hidden><dt>GitHub stars</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/stargazers" data-live="stars-count"></a></dd></div>
     </dl>
 
@@ -650,7 +650,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
     <div class="intro">
       <div class="label">How it works</div>
       <h2>One command. One signed answer.</h2>
-      <p>Everything runs on your machine or in your CI. Nothing is uploaded, and no account is needed.</p>
+      <p>Everything runs on your machine or in your CI. No account is needed, and nothing is uploaded unless you turn on the optional AI review.</p>
     </div>
     <ol class="numlist steps" role="list">
       <li class="step"><h3>Discover</h3><p>Finds every skill in a folder: SKILL.md, Claude plugins and marketplaces, MCP configs, Vercel skills.</p><span class="tag">4 formats</span></li>
@@ -710,10 +710,10 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
         </dl>
       </div>
       <div class="card tile t-rules">
-        <h3><span class="big">26</span> security rules</h3>
+        <h3><span class="big">28</span> security rules</h3>
         <p>Every rule targets a real technique seen in malicious skills, and every finding comes with a plain "how to fix" line.</p>
         <ul class="chips" aria-label="What the rules cover">
-          <li class="chip">prompt injection</li><li class="chip">hidden Unicode</li><li class="chip">exposed credentials</li><li class="chip">curl | sh</li><li class="chip">persistence tricks</li><li class="chip">obfuscated payloads</li><li class="chip">risky MCP configs</li><li class="chip">automatic hooks</li><li class="chip">permission bypass</li><li class="chip">bytecode tricks</li><li class="chip">OWASP mapped</li>
+          <li class="chip">prompt injection</li><li class="chip">hidden Unicode</li><li class="chip">exposed credentials</li><li class="chip">curl | sh</li><li class="chip">persistence tricks</li><li class="chip">obfuscated payloads</li><li class="chip">risky MCP configs</li><li class="chip">automatic hooks</li><li class="chip">permission bypass</li><li class="chip">bytecode tricks</li><li class="chip">text aimed at AI reviewers</li><li class="chip">OWASP mapped</li>
         </ul>
       </div>
       <div class="card tile t-test">
@@ -732,7 +732,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
         <ul class="chips" aria-label="Waiver file"><li class="chip">.skillattest-ignore.yaml</li><li class="chip">reason required</li></ul>
       </div>
       <div class="card tile t-priv">
-        <h3>Private by default</h3><p>Runs fully offline. Findings export as SARIF for GitHub code scanning, and exit codes make it a clean CI gate.</p>
+        <h3>Private by default</h3><p>Works offline, with no account. Findings export as SARIF for GitHub code scanning, and exit codes make it a clean CI gate.</p>
         <ul class="chips" aria-label="Outputs"><li class="chip">runs offline</li><li class="chip">SARIF export</li><li class="chip">CI exit codes</li><li class="chip">no account</li></ul>
       </div>
     </div>
@@ -750,7 +750,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
       <div class="card persona">
         <span class="p-icon" aria-hidden="true"><svg><use href="#i-user"/></svg></span>
         <h3>People installing skills</h3>
-        <p><code class="inline">skillattest check</code> tells you in seconds whether a skill is safe to use. <code class="inline">verify</code> checks a publisher's certificate: who signed it, whether it expired, whether anything changed.</p>
+        <p><code class="inline">skillattest check &lt;github-url&gt;</code> tells you in seconds whether a skill is safe, before you install it. The <a href="verify.html">verify page</a> checks a publisher's certificate in your browser: who signed it, whether it expired or was revoked, whether anything changed.</p>
         <a class="p-link" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/GETTING_STARTED.md">Read the quickstart <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
       </div>
       <div class="card persona">
@@ -842,21 +842,21 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
         <div class="bar" aria-hidden="true"><span style="--v:88%"></span></div>
         <h3>attack techniques blocked</h3>
         <p>35 of 40. 90% are at least flagged for review.</p>
-        <span class="delta">up from 72% in v0.4.0</span>
+        <span class="delta">re-checked on every build</span>
       </div>
       <div class="metric">
         <div class="n">11%</div>
         <div class="bar" aria-hidden="true"><span style="--v:11%"></span></div>
         <h3>tricky legitimate skills wrongly blocked</h3>
-        <p>Of 27 skills built to look suspicious. Lower is better.</p>
-        <span class="delta">down from 19% in v0.4.0</span>
+        <p>Of 27 skills built to look suspicious.</p>
+        <span class="delta">lower is better</span>
       </div>
       <div class="metric">
         <div class="n">2.4%</div>
         <div class="bar" aria-hidden="true"><span style="--v:2.4%"></span></div>
         <h3>first-party skills wrongly blocked</h3>
-        <p>Of 458 from Anthropic, MCP and other widely used repos.</p>
-        <span class="delta">down from 2.8% in v0.4.0</span>
+        <p>11 of 458 from Anthropic, MCP and other widely used repos.</p>
+        <span class="delta">lower is better</span>
       </div>
       <div class="metric">
         <div class="n">2,138</div>
@@ -953,7 +953,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
       <p>Can't find what you need? <a href="https://github.com/SaqibMehdi123/SkillAttest/issues">Ask on GitHub</a> and we'll answer there.</p>
     </div>
     <div class="faq">
-      <details><summary>Does SkillAttest upload my code anywhere?</summary><p>No. It runs entirely on your machine or in your CI. An optional AI reviewer exists, but it's off unless you set an API key yourself.</p></details>
+      <details><summary>Does SkillAttest upload my code anywhere?</summary><p>No. It runs on your machine or in your CI. The only exception is the optional AI review (<code class="inline">--deep</code>): when you turn it on, the skill's files are sent to Anthropic for review. It is off by default.</p></details>
       <details><summary>Which formats are supported?</summary><p>Agent Skills (SKILL.md, used by Claude Code and others), Claude plugins and plugin marketplaces, MCP server configs, Vercel skills, and generic packages.</p></details>
       <details><summary>Can an attacker hide findings with an ignore file?</summary><p>No. A <code class="inline">.skillattest-ignore.yaml</code> can waive a rule in named files only, with a required reason. It can never hide anything in SKILL.md or the manifest. Every waiver is listed in the output and recorded in the signed certificate, and <code class="inline">verify --strict</code> rejects certificates that waived anything.</p></details>
       <details><summary>What does a grade mean?</summary><p>Each skill gets a 0-100 score from its security findings and test results: A is 90 or more, B 75 or more, C 60 or more, F below 60. An A also requires the skill's own tests to pass in the sandbox, so without a test suite the best grade is B. Separately, any serious (high or critical) finding fails the check.</p></details>

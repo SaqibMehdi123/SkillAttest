@@ -240,6 +240,41 @@ def test_review_error_is_reported_not_fatal(tmp_path):
     assert "overloaded" in outcome.report.units[0].deep_review["error"]
 
 
+class FakeAPIError(Exception):
+    """Shaped like anthropic.APIStatusError: the reason sits in body.error.message."""
+
+    def __init__(self):
+        super().__init__("Error code: 400 - {'type': 'error', 'error': {...}}")
+        self.status_code = 400
+        self.body = {"type": "error", "error": {"type": "invalid_request_error", "message": "Your credit balance is too low."}}
+
+
+def test_api_error_message_is_readable(tmp_path):
+    client, _ = client_with(exc=FakeAPIError())
+    error = deep_review_unit(unit(tmp_path), client).error
+    assert error == "FakeAPIError (HTTP 400): Your credit balance is too low."
+
+
+def test_cli_check_says_when_the_review_did_not_run(tmp_path, monkeypatch, capsys):
+    from skillattest import cli
+    from skillattest.security import deep_review
+
+    client, _ = client_with(exc=FakeAPIError())
+    monkeypatch.setattr(deep_review, "make_client", lambda: client)
+    cli.main(["check", str(write_skill(tmp_path)), "--deep", "--no-color"])
+    out = capsys.readouterr().out
+    assert "AI review: did not run - " + DEFAULT_MODEL + " could not review the skill" in out
+    assert "found 0 problems" not in out
+    assert "credit balance is too low" in out
+
+
+def test_ai_review_line_partial_failure_still_counts():
+    from skillattest.report.console import ai_review_line
+
+    line = ai_review_line({"model": "m", "units": 3, "findings": 0, "errors": 1})
+    assert line == "m found 0 problems (1 skill could not be reviewed)"
+
+
 def test_cli_scan_deep(tmp_path, monkeypatch, capsys):
     from skillattest import cli
     from skillattest.security import deep_review

@@ -51,6 +51,26 @@ python -m benchmarks.run --markdown benchmarks/RESULTS.md  # full report
 python -m benchmarks.run --external                        # + first-party repos (downloads ~70 MB)
 ```
 
+## Public labelled datasets
+
+Our own corpus is small and written by us. Independent datasets test what we
+did not anticipate. `--dataset` scores any dataset laid out as
+`<malicious|malware|benign>/<skill>/...`, reading samples in place (they are
+never executed and nothing is copied into this repository):
+
+```bash
+python -m benchmarks.run --dataset path/to/Dataset/Skills --dataset-name MalSkillBench --jobs 4
+python -m benchmarks.run --dataset path/to/Dataset/Skills --dataset-limit 500   # quicker, evenly spaced subset
+```
+
+| Dataset | Size | Notes |
+| --- | --- | --- |
+| [MalSkillBench](https://github.com/lxyeternal/MalSkillBench) ([paper](https://arxiv.org/abs/2606.07131)) | 3,944 malicious, 4,000 benign `SKILL.md` skills | Layout works as is (`Dataset/Skills/{malware,benign}`). The authors state it is for academic research use only, so its samples are never redistributed here. Some paths contain `:`, which Windows cannot check out: run it on Linux or macOS. |
+
+The [Benchmark on a public dataset](../.github/workflows/benchmark-dataset.yml)
+workflow (manual, `workflow_dispatch`) clones MalSkillBench at a pinned commit on
+a Linux runner, scores it and attaches the results to the run.
+
 ## Compare another scanner
 
 Any tool with a command line can be added; `{path}` is replaced with the

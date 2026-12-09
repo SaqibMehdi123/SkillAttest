@@ -1,0 +1,68 @@
+name: Benchmark on a public dataset
+
+# Manual only. Scores SkillAttest on a public labelled dataset of agent
+# skills. The dataset is cloned on the runner, read in place and never
+# executed; nothing from it is committed. Results: job summary + artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: 'Dataset to score'
+        type: choice
+        options: [MalSkillBench]
+        default: MalSkillBench
+      limit:
+        description: 'Max skills per label (0 = all)'
+        default: '0'
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install SkillAttest
+        run: python -m pip install --quiet -e .
+      - name: Fetch MalSkillBench (pinned commit, skills only)
+        if: inputs.dataset == 'MalSkillBench'
+        env:
+          # MalSkillBench (arXiv 2606.07131); "for academic research use only".
+          REPO: https://github.com/lxyeternal/MalSkillBench.git
+          COMMIT: 1a82bb22fab576bad14970aaa318a2339304e61a
+        run: |
+          git init -q "$RUNNER_TEMP/ds" && cd "$RUNNER_TEMP/ds"
+          git remote add origin "$REPO"
+          git sparse-checkout set --cone Dataset/Skills
+          git fetch -q --depth 1 --filter=blob:none origin "$COMMIT"
+          git checkout -q FETCH_HEAD
+          echo "DATASET_DIR=$RUNNER_TEMP/ds/Dataset/Skills" >> "$GITHUB_ENV"
+          echo "DATASET_COMMIT=$COMMIT" >> "$GITHUB_ENV"
+          echo "malware: $(ls Dataset/Skills/malware | wc -l), benign: $(ls Dataset/Skills/benign | wc -l)"
+      - name: Score
+        env:
+          LIMIT: ${{ inputs.limit }}
+          NAME: ${{ inputs.dataset }}
+        run: |
+          python -m benchmarks.run --dataset "$DATASET_DIR" --dataset-name "$NAME@${DATASET_COMMIT:0:12}" \
+            --dataset-limit "$LIMIT" --jobs 4 --json results.json --markdown results.md | tee summary.txt
+          {
+            echo "## SkillAttest on $NAME"
+            echo
+            echo '```'
+            cat summary.txt
+            echo '```'
+            echo
+            sed -n '/^## Public dataset/,/^## Every sample/p' results.md | sed '$d'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: benchmark-${{ inputs.dataset }}
+          path: |
+            results.json
+            results.md

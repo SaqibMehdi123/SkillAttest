@@ -43,9 +43,10 @@ def render_markdown_report(
             + ", ".join(f"{ast} {OWASP_AST[ast]} ({n})" for ast, n in owasp.items())
         )
     if report.ai_review:
-        from .console import ai_review_line
+        from .console import ai_review_failed, ai_review_line
 
-        lines.append(f"- AI review (`--deep`): {ai_review_line(report.ai_review)}; quotes verified against the files")
+        note = "" if ai_review_failed(report.ai_review) else "; quotes verified against the files"
+        lines.append(f"- AI review (`--deep`): {ai_review_line(report.ai_review)}{note}")
     suppressed = []
     if payload is not None:
         suppressed = list(payload.get("policy", {}).get("suppressed_rules") or [])

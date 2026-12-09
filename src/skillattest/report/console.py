@@ -67,6 +67,10 @@ def ai_review_line(ai_review: dict | None) -> str:
     """``"claude-opus-5-5 found 2 problems (1 unverified claim dropped)"``, or ""."""
     if not ai_review:
         return ""
+    if ai_review_failed(ai_review):
+        errors = ai_review.get("errors", 0)
+        what = "the skill" if errors == 1 else f"any of the {errors} skills"
+        return f"did not run - {ai_review.get('model', '?')} could not review {what}"
     found = ai_review.get("findings", 0)
     line = f"{ai_review.get('model', '?')} found {found} problem{'s' if found != 1 else ''}"
     extras = []
@@ -77,6 +81,23 @@ def ai_review_line(ai_review: dict | None) -> str:
     if errors:
         extras.append(f"{errors} skill{'s' if errors != 1 else ''} could not be reviewed")
     return line + (f" ({', '.join(extras)})" if extras else "")
+
+
+def ai_review_failed(ai_review: dict | None) -> bool:
+    """True when ``--deep`` ran but no skill could be reviewed at all."""
+    if not ai_review:
+        return False
+    errors = ai_review.get("errors", 0)
+    return bool(errors) and errors >= ai_review.get("units", 0)
+
+
+def print_ai_review(report: ScanReport, color: bool, label: str, indent: str) -> None:
+    """The ``AI review:`` line, then each skill's error on its own line."""
+    _echo(f"{label}{ai_review_line(report.ai_review)}")
+    for unit in report.units:
+        error = (unit.deep_review or {}).get("error")
+        if error:
+            _echo(_c(f"{indent}{unit.unit_name}: {error}", _YELLOW, color))
 
 
 def print_scan_report(report: ScanReport, color: bool = True) -> None:
@@ -117,11 +138,7 @@ def print_scan_report(report: ScanReport, color: bool = True) -> None:
     _echo(f"  Policy: fails on {_c(report.fail_on.label + '+', _BOLD, color)}  |  "
           f"Rules run: {report.rules_run}  |  Duration: {report.duration_ms} ms")
     if report.ai_review:
-        _echo(f"  AI review: {ai_review_line(report.ai_review)}")
-        for unit in report.units:
-            error = (unit.deep_review or {}).get("error")
-            if error:
-                _echo(_c(f"    {unit.unit_name}: {error}", _YELLOW, color))
+        print_ai_review(report, color, label="  AI review: ", indent="    ")
     print_ignored([i.to_dict() for i in report.ignored], color=color)
     if report.passed:
         _echo(_c("  RESULT: PASS", _GREEN + _BOLD, color))
@@ -235,7 +252,7 @@ def print_check_result(outcome, color: bool = True) -> None:
     _echo(f"  Tests:     {outcome.tests_line}")
     _echo(f"  Can:       {outcome.capabilities_line}")
     if outcome.report.ai_review:
-        _echo(f"  AI review: {ai_review_line(outcome.report.ai_review)}")
+        print_ai_review(outcome.report, color, label="  AI review: ", indent="             ")
     print_ignored([i.to_dict() for i in outcome.report.ignored], color=color)
     if outcome.report.ignored_count:
         _echo(_c(f"             To see them anyway: skillattest check {outcome.display_path} --no-ignore-file", _DIM, color))

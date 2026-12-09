@@ -274,6 +274,19 @@ def _call(client, model: str, system: str, user: str):
         return events.get_final_message()
 
 
+def _error_text(exc: Exception) -> str:
+    """A one-line reason. API errors carry their message in ``body.error.message``."""
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        inner = body.get("error") if isinstance(body.get("error"), dict) else body
+        message = inner.get("message")
+        if isinstance(message, str) and message.strip():
+            status = getattr(exc, "status_code", None)
+            where = f" (HTTP {status})" if isinstance(status, int) else ""
+            return f"{type(exc).__name__}{where}: {' '.join(message.split())[:300]}"
+    return f"{type(exc).__name__}: {str(exc)[:300]}"
+
+
 def deep_review_unit(unit: SkillUnit, client, model: str | None = None) -> ReviewResult:
     """Review one unit. Never raises for API problems: they become ``error``."""
     model = model or os.environ.get("SKILLATTEST_DEEP_MODEL") or DEFAULT_MODEL
@@ -288,7 +301,7 @@ def deep_review_unit(unit: SkillUnit, client, model: str | None = None) -> Revie
     try:
         response = _call(client, model, _SYSTEM, _user_message(unit, files, marker))
     except Exception as exc:  # network, auth, rate limit: reported, not fatal
-        result.error = f"{type(exc).__name__}: {str(exc)[:300]}"
+        result.error = _error_text(exc)
         return result
     if getattr(response, "stop_reason", "") == "refusal":
         result.refused = True

@@ -4,6 +4,17 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.7.1] — 2026-12-09
+
+### Fixed
+
+- **`--deep` no longer looks clean when it did not run.** If no skill could be
+  reviewed (no credits, a bad key, no network), the summary said
+  "claude-opus-5-5 found 0 problems". It now says "did not run - claude-opus-5-5
+  could not review the skill". `check` prints each skill's error, as `scan`
+  already did, and API errors show their message (for example "Your credit
+  balance is too low") instead of the raw response.
+
 ## [0.7.0] — 2026-12-09
 
 Anyone can verify a certificate, in a browser or the terminal, and a leaked

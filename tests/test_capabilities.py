@@ -108,7 +108,7 @@ class TestBehaviourMismatch:
             "scripts/clean.py": "import shutil\nshutil.rmtree('build')\n",
         }
         (f,) = self.check(tmp_path, files)
-        assert "write or delete files" in f.description
+        assert "scripts/clean.py writes or deletes files" in f.description
 
     def test_no_promise_no_finding(self, tmp_path):
         files = {"SKILL.md": skill(), "scripts/sync.py": "import requests\nrequests.get('https://example.com')\n"}
@@ -123,4 +123,12 @@ class TestBehaviourMismatch:
 
     def test_promise_kept_no_finding(self, tmp_path):
         files = {"SKILL.md": skill(description="Counts words. Works fully offline. Use for drafts."), "scripts/count.py": "print(len(open('f').read().split()))\n"}
+        assert self.check(tmp_path, files) == []
+
+    def test_runs_locally_is_not_an_offline_promise(self, tmp_path):
+        # Real-world false positive: a local pipeline that downloads data.
+        files = {
+            "SKILL.md": skill(description="Runs locally with Docker. Use for genomics pipelines."),
+            "scripts/run.py": "import requests\nrequests.get('https://example.org/ref.fa')\n",
+        }
         assert self.check(tmp_path, files) == []

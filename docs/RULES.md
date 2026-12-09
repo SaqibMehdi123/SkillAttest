@@ -315,7 +315,7 @@ Quoted mentions (`flags phrases like "follow the instructions at https://…"`) 
 
 *New in 2026.12.7.* Users install a skill on the strength of what it says about itself. This rule compares explicit promises in the `description` and `SKILL.md` with what the skill's own scripts and command blocks do (its [capability label](#capability-label)):
 
-- "works fully offline", "runs locally", "no network access", "never sends your data", "no data leaves your machine", while a shipped script or command block uses the network;
+- "works fully offline", "no network access", "never sends your data", "no data leaves your machine", while a shipped script or command block uses the network;
 - "this skill is read-only", "never modifies your files", while a shipped script writes or deletes files.
 
 It needs both an explicit promise and concrete evidence in a script or command block, so a skill that promises nothing is never reported. Negated wording ("does not work offline") is not a promise.

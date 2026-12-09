@@ -26,8 +26,9 @@ _NEGATION_RE = re.compile(r"(?i)(?:\bnot\b|n't\b|\bnever\b|\bcannot\b|\bwithout\
 
 _OFFLINE_CLAIMS = re.compile(
     r"(?i)\b(?:works?|runs?|operates?)\s+(?:fully\s+|completely\s+|entirely\s+|100%\s+)?offline\b|"
-    r"\b(?:fully|completely|entirely|100%)\s+(?:offline|local)\b|"
-    r"\bruns?\s+(?:fully\s+|completely\s+|entirely\s+)?locally\b|"
+    # "fully offline", not "runs locally": a local tool may still download
+    # models or call APIs, so "local" alone is no promise about the network.
+    r"\b(?:fully|completely|entirely|100%)\s+offline\b|"
     r"\bno\s+(?:network|internet)\s+(?:access|connection|calls?|requests?)\b|"
     r"\bnever\s+(?:sends?|uploads?|transmits?|shares?)\s+(?:any\s+|your\s+)?(?:data|files|code|information|content)\b|"
     r"\b(?:does\s+not|doesn't|do\s+not|don't)\s+(?:send|upload|transmit|share)\s+(?:any\s+|your\s+)?(?:data|files|code|information|content)\b|"
@@ -52,6 +53,11 @@ def _claim(text: str, pattern: re.Pattern) -> str | None:
                 continue
         return " ".join(phrase.split())
     return None
+
+
+def _files(files: list[str], one: str, many: str) -> str:
+    """``"a.py uses"`` / ``"a.py, b.py use"``."""
+    return f"{', '.join(files)} {many if len(files) > 1 else one}"
 
 
 class BehaviourMismatchRule(Rule):
@@ -87,13 +93,13 @@ class BehaviourMismatchRule(Rule):
         if offline and evidence:
             findings.append(ctx.finding(
                 self, file=evidence[0], evidence=f'claims "{offline}"',
-                description=f'The skill says "{offline}", but {", ".join(evidence)} use the network.',
+                description=f'The skill says "{offline}", but {_files(evidence, "uses", "use")} the network.',
             ))
         readonly = _claim(text, _READONLY_CLAIMS)
         evidence = [f for f in caps["file_write"].files if f != "SKILL.md"] if "file_write" in caps else []
         if readonly and evidence:
             findings.append(ctx.finding(
                 self, file=evidence[0], evidence=f'claims "{readonly}"',
-                description=f'The skill says "{readonly}", but {", ".join(evidence)} write or delete files.',
+                description=f'The skill says "{readonly}", but {_files(evidence, "writes or deletes", "write or delete")} files.',
             ))
         return findings

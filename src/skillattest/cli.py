@@ -20,10 +20,11 @@ from .cert.keyless import IdentityPin
 from .cert.models import GRADE_ORDER, verify_certificate
 from .cert.signer import generate_keypair, key_fingerprint, load_private_key, load_public_key
 from .config import default_key_paths, env_flag
-from .errors import SkillAttestError
+from .errors import ConfigError, SkillAttestError
 from .formats.base import discover_skills, list_formats
 from .pipeline import CERT_FILE, certify, run_unit_suites
 from .quickcheck import check as quick_check
+from .remote import fetch_github, is_remote
 from .report import (
     default_sarif_root,
     print_cert_info,
@@ -78,8 +79,12 @@ def _positive_int(text: str) -> int:
 # ---------------------------------------------------------------------------
 
 
-def _add_scan_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("path", help="skill directory, skill collection, or MCP config file")
+def _add_scan_options(parser: argparse.ArgumentParser, remote: bool = False) -> None:
+    parser.add_argument(
+        "path",
+        help="skill directory, skill collection, MCP config file"
+        + (" or GitHub URL (checked before install)" if remote else ""),
+    )
     parser.add_argument(
         "--fail-on",
         choices=["info", "low", "medium", "high", "critical"],
@@ -190,7 +195,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_check = sub.add_parser(
         "check", help="START HERE: is this skill safe to use? (scan + tests + plain-language result)"
     )
-    p_check.add_argument("path", nargs="?", default=".", help="skill folder, collection or MCP config (default: .)")
+    p_check.add_argument(
+        "path", nargs="?", default=".",
+        help="skill folder, collection, MCP config or GitHub URL (default: .)",
+    )
     p_check.add_argument(
         "--fail-on",
         choices=["info", "low", "medium", "high", "critical"],
@@ -203,7 +211,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_output_options(p_check)
 
     p_scan = sub.add_parser("scan", help="security-scan a skill or skill collection (full findings list)")
-    _add_scan_options(p_scan)
+    _add_scan_options(p_scan, remote=True)
     _add_deep_options(p_scan)
     _add_output_options(p_scan)
 
@@ -337,24 +345,49 @@ def _resolve_certificate(cert_arg: str, skill_arg: str | None) -> tuple[Path, st
 
 
 def _cmd_scan(args) -> int:
-    units = discover_skills(args.path)
+    if is_remote(args.path):
+        with fetch_github(args.path) as remote:
+            return _scan(args, remote.root, remote)
+    return _scan(args, args.path, None)
+
+
+def _scan(args, path, remote) -> int:
+    units = discover_skills(path)
     report = scan_units(units, resolve_rules(args.rules_dir), Severity.parse(args.fail_on))
     if args.deep:
         apply_deep_review(report, units, model=args.deep_model)
     apply_suppressions(report, args.suppress)
-    warnings = [] if args.no_ignore_file else apply_ignore_files(report, units, args.path)
-    if args.sarif:
-        _write_json(args.sarif, scan_to_sarif(report, __version__, scan_root=default_sarif_root(args.path)))
-    if args.json:
-        _emit_json(report.to_dict())
+    if remote is not None:
+        # Someone else's skill must not waive its own findings.
+        warnings = list(remote.warnings)
     else:
+        warnings = [] if args.no_ignore_file else apply_ignore_files(report, units, path)
+    if args.sarif:
+        _write_json(args.sarif, scan_to_sarif(report, __version__, scan_root=default_sarif_root(path)))
+    if args.json:
+        data = report.to_dict()
+        if remote is not None:
+            data["remote"] = remote.to_dict()
+        _emit_json(data)
+    else:
+        if remote is not None:
+            print(f"Checked {remote.display} (downloaded to a temporary folder, now deleted)")
         print_scan_report(report, color=_color(args))
     for warning in warnings:
         print(f"warning: {warning}", file=sys.stderr)
     return EXIT_OK if report.passed else EXIT_NEGATIVE
 
 
+def _reject_remote(path: str, command: str) -> None:
+    if is_remote(path):
+        raise ConfigError(
+            f"'{command}' needs a local folder: clone the repository first "
+            f"(to look at a skill before installing it, use: skillattest check {path})"
+        )
+
+
 def _cmd_test(args) -> int:
+    _reject_remote(args.path, "test")
     units = discover_skills(args.path)
     judge = get_judge()
     summaries = run_unit_suites(
@@ -375,6 +408,7 @@ def _cmd_test(args) -> int:
 
 
 def _cmd_certify(args) -> int:
+    _reject_remote(args.path, "certify")
     judge = get_judge()
     outcome = certify(
         args.path,
@@ -425,8 +459,15 @@ def _cmd_certify(args) -> int:
 
 
 def _cmd_check(args) -> int:
+    if is_remote(args.path):
+        with fetch_github(args.path) as remote:
+            return _check(args, remote.root, remote)
+    return _check(args, args.path, None)
+
+
+def _check(args, path, remote) -> int:
     outcome = quick_check(
-        args.path,
+        path,
         fail_on=Severity.parse(args.fail_on),
         timeout=args.timeout,
         max_timeout=max(args.max_case_timeout, args.timeout),
@@ -435,11 +476,17 @@ def _cmd_check(args) -> int:
         docker_image=args.docker_image,
         allow_unsafe=_allow_unsafe(args),
         judge=get_judge(),
-        use_ignore_files=not args.no_ignore_file,
+        # A remote skill is someone else's: its own waivers do not apply and
+        # nothing from it runs (static check only).
+        use_ignore_files=remote is None and not args.no_ignore_file,
+        run_tests=remote is None,
         jobs=args.jobs,
         deep=args.deep,
         deep_model=args.deep_model,
     )
+    if remote is not None:
+        outcome.remote = remote
+        outcome.warnings = list(remote.warnings) + outcome.warnings
     if args.json:
         _emit_json(outcome.to_dict())
     else:

@@ -223,6 +223,8 @@ def print_check_result(outcome, color: bool = True) -> None:
     if len(outcome.units) > 3:
         names += f" and {len(outcome.units) - 3} more"
     _echo(_c(f"SkillAttest check: {names}", _BOLD, color))
+    if getattr(outcome, "remote", None) is not None:
+        _echo(_c(f"  from {outcome.remote.display} (downloaded to a temporary folder, now deleted)", _DIM, color))
     _echo()
     verdict_style = (_GREEN if outcome.passed else _RED) + _BOLD
     _echo(f"  Result:    {_c(outcome.verdict, verdict_style, color)}")
@@ -236,7 +238,7 @@ def print_check_result(outcome, color: bool = True) -> None:
         _echo(f"  AI review: {ai_review_line(outcome.report.ai_review)}")
     print_ignored([i.to_dict() for i in outcome.report.ignored], color=color)
     if outcome.report.ignored_count:
-        _echo(_c(f"             To see them anyway: skillattest check {outcome.path} --no-ignore-file", _DIM, color))
+        _echo(_c(f"             To see them anyway: skillattest check {outcome.display_path} --no-ignore-file", _DIM, color))
 
     problems = outcome.top_problems()
     if problems:
@@ -252,7 +254,7 @@ def print_check_result(outcome, color: bool = True) -> None:
                 _echo(_c(f"       How to fix: {f.remediation}", _DIM, color))
         hidden = len(outcome.serious) + len(outcome.to_review) - len(problems)
         if hidden > 0:
-            _echo(f"    ... and {hidden} more (full list: skillattest scan {outcome.path})")
+            _echo(f"    ... and {hidden} more (full list: skillattest scan {outcome.display_path})")
 
     for warning in outcome.warnings:
         _echo(_c(f"  Note: {warning}", _YELLOW, color))

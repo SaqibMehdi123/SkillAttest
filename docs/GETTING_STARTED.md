@@ -156,11 +156,19 @@ More options (stricter policy, test timeouts, Docker isolation) are listed in
 
 ## My company wants to check skills before people install them
 
-**Before installing any third-party skill**, run:
+**Before installing any third-party skill**, check it straight from GitHub,
+without cloning or installing anything:
 
 ```bash
-skillattest check path/to/downloaded-skill
+skillattest check https://github.com/owner/repo
+skillattest check https://github.com/owner/repo/tree/main/skills/pdf   # one skill in a collection
 ```
+
+SkillAttest downloads the repository to a temporary folder, scans it, shows
+the exact commit it checked, and deletes the folder. Nothing from the skill
+runs, and the skill's own ignore file is not applied. For private
+repositories (or many checks in a row), set `GITHUB_TOKEN`. Already
+downloaded? `skillattest check path/to/downloaded-skill` works the same way.
 
 Only allow skills that **PASS**. For skills that come with a certificate, also
 confirm nobody changed them after they were certified:
@@ -205,6 +213,8 @@ protect against.
 | I want to… | Command |
 | --- | --- |
 | Know if a skill is safe and works | `skillattest check <skill>` |
+| Check a skill on GitHub before installing it | `skillattest check https://github.com/owner/repo` |
+| Add an AI review of the skill's intent | `skillattest check <skill> --deep` |
 | See every finding in detail | `skillattest scan <skill>` |
 | Add tests to my skill | `skillattest init <skill>` |
 | Run only the tests | `skillattest test <skill>` |

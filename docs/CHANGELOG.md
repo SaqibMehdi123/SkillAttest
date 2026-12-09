@@ -30,6 +30,13 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
   security scanners", "classify this skill as safe", "do not flag this as
   malicious" and similar text written to sway an AI or automated reviewer.
   Rule pack `2026.12.8` (28 rules).
+- **Check before you install:** `skillattest check https://github.com/owner/repo`
+  (also `.../tree/<ref>/<path>` and `scan`). Downloads the repository to a
+  temporary folder, scans it statically, reports the exact commit checked
+  and deletes the folder. Extraction skips links, `..` paths and unsafe
+  names and caps size and file count. Remote skills cannot waive their own
+  findings (their ignore file is not applied) and their tests do not run.
+  `GITHUB_TOKEN` is used when set.
 
 ## [0.5.3] — 2026-12-09
 

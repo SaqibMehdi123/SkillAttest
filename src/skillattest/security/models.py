@@ -61,6 +61,8 @@ class Finding:
     remediation: str = ""
 
     def to_dict(self) -> dict:
+        from .taxonomy import standards_for  # local: taxonomy imports this module
+
         return {
             "rule_id": self.rule_id,
             "severity": self.severity.label,
@@ -70,6 +72,7 @@ class Finding:
             "line": self.line,
             "evidence": self.evidence,
             "remediation": self.remediation,
+            **standards_for(self.rule_id),
         }
 
 

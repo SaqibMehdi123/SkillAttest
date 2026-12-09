@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ..fsutil import is_within
 from ..security.models import ScanReport
+from ..security.taxonomy import OWASP_AST, cwe_for, owasp_for, security_severity
 
 __all__ = ["default_sarif_root", "scan_to_sarif"]
 
@@ -46,6 +47,14 @@ def _location_uri(root: str, unit, finding) -> str:
         return location
 
 
+def _tags(rule_id: str) -> list[str]:
+    """``security`` plus OWASP Agentic Skills and CWE tags for a rule."""
+    tags = ["security"]
+    tags += [f"OWASP-{ast}: {OWASP_AST[ast]}" for ast in owasp_for(rule_id)]
+    tags += [f"external/cwe/{cwe.lower()}" for cwe in cwe_for(rule_id)]
+    return tags
+
+
 def scan_to_sarif(report: ScanReport, tool_version: str = "", scan_root: str | os.PathLike | None = None) -> dict:
     """Convert a scan report into a SARIF 2.1.0 document.
 
@@ -68,7 +77,14 @@ def scan_to_sarif(report: ScanReport, tool_version: str = "", scan_root: str | o
                     "shortDescription": {"text": finding.title},
                     "fullDescription": {"text": finding.description},
                     "defaultConfiguration": {"level": finding.severity.sarif_level},
-                    "properties": {"skill": unit.unit_name, "skill_format": unit.format_id},
+                    "properties": {
+                        "skill": unit.unit_name,
+                        "skill_format": unit.format_id,
+                        "tags": _tags(finding.rule_id),
+                        # GitHub code scanning ranks alerts by this number;
+                        # it requires the "security" tag above.
+                        "security-severity": security_severity(finding.severity),
+                    },
                     "helpUri": f"{_DOCS_BASE}/RULES.md#{finding.rule_id.lower()}",
                 }
             location_uri = _location_uri(root, unit, finding)

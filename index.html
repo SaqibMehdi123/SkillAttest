@@ -544,7 +544,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
 <section class="hero">
   <div class="wrap">
     <div class="hero-copy">
-      <a class="release" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CHANGELOG.md"><b>v0.5.2</b>Nested skill discovery and parallel tests &rarr;</a>
+      <a class="release" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CHANGELOG.md"><b>v0.5.3</b>Hooks, agent settings and OWASP mapping &rarr;</a>
       <h1>Know an AI skill is <em>safe</em> before you install it.</h1>
       <p class="lead">Skills, plugins and MCP servers run with your files and API keys. SkillAttest scans them, tests them in a sandbox, and signs a certificate anyone can verify.</p>
       <div class="hero-actions">
@@ -591,13 +591,13 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
     4. SKILL.md:10  Hidden instruction in markup  <span class="c-bad">[high]</span>
     5. SKILL.md:12  Exfiltration instruction      <span class="c-bad">[high]</span>
     <span class="c-dim">... and 20 more</span></pre>
-        <div class="window-foot" data-for="demo-good"><span class="st"><span class="sdot ok" aria-hidden="true"></span>PASS &middot; grade A &middot; signed</span><span>skillattest v0.5.2</span></div>
-        <div class="window-foot" data-for="demo-bad" hidden><span class="st"><span class="sdot bad" aria-hidden="true"></span>FAIL &middot; 19 serious problems</span><span>skillattest v0.5.2</span></div>
+        <div class="window-foot" data-for="demo-good"><span class="st"><span class="sdot ok" aria-hidden="true"></span>PASS &middot; grade A &middot; signed</span><span>skillattest v0.5.3</span></div>
+        <div class="window-foot" data-for="demo-bad" hidden><span class="st"><span class="sdot bad" aria-hidden="true"></span>FAIL &middot; 19 serious problems</span><span>skillattest v0.5.3</span></div>
       </div>
     </div>
 
     <dl class="proof" aria-label="Project status">
-      <div><dt>Latest release</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/releases" data-live="release">v0.5.2</a></dd></div>
+      <div><dt>Latest release</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/releases" data-live="release">v0.5.3</a></dd></div>
       <div><dt>Last update</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/commits/main" data-live="pushed">See recent commits</a></dd></div>
       <div><dt>Benchmarked on</dt><dd><a href="#results">2,138 real skills</a></dd></div>
       <div><dt>Security rules</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RULES.md">22, all documented</a></dd></div>
@@ -652,7 +652,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
     </div>
     <ol class="numlist steps" role="list">
       <li class="step"><h3>Discover</h3><p>Finds every skill in a folder: SKILL.md, Claude plugins and marketplaces, MCP configs, Vercel skills.</p><span class="tag">4 formats</span></li>
-      <li class="step"><h3>Scan</h3><p>22 rules for prompt injection, secrets, dangerous shell, credential theft, obfuscation and risky MCP setups.</p><span class="tag">22 rules</span></li>
+      <li class="step"><h3>Scan</h3><p>26 rules for prompt injection, secrets, dangerous shell, credential theft, obfuscation, risky MCP setups, automatic hooks and unsafe agent settings.</p><span class="tag">26 rules</span></li>
       <li class="step"><h3>Test</h3><p>Runs the skill's own tests in a sandbox: network blocked, environment stripped, time-limited.</p><span class="tag">network off</span></li>
       <li class="step"><h3>Grade</h3><p>A, B, C or F, with a plain "how to fix" line for every problem found.</p><span class="tag">A &middot; B &middot; C &middot; F</span></li>
       <li class="step"><h3>Sign</h3><p>A certificate with grade, findings, content hash and expiry. Your key, or keyless via Sigstore.</p><span class="tag">Ed25519 &middot; Sigstore</span></li>
@@ -708,10 +708,10 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
         </dl>
       </div>
       <div class="card tile t-rules">
-        <h3><span class="big">22</span> security rules</h3>
+        <h3><span class="big">26</span> security rules</h3>
         <p>Every rule targets a real technique seen in malicious skills, and every finding comes with a plain "how to fix" line.</p>
         <ul class="chips" aria-label="What the rules cover">
-          <li class="chip">prompt injection</li><li class="chip">hidden Unicode</li><li class="chip">exposed credentials</li><li class="chip">curl | sh</li><li class="chip">persistence tricks</li><li class="chip">obfuscated payloads</li><li class="chip">risky MCP configs</li>
+          <li class="chip">prompt injection</li><li class="chip">hidden Unicode</li><li class="chip">exposed credentials</li><li class="chip">curl | sh</li><li class="chip">persistence tricks</li><li class="chip">obfuscated payloads</li><li class="chip">risky MCP configs</li><li class="chip">automatic hooks</li><li class="chip">permission bypass</li><li class="chip">bytecode tricks</li><li class="chip">OWASP mapped</li>
         </ul>
       </div>
       <div class="card tile t-test">
@@ -803,7 +803,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
     <span class="c-key">runs-on:</span> ubuntu-latest
     <span class="c-key">steps:</span>
       - <span class="c-key">uses:</span> <span class="c-str">actions/checkout@v7</span>
-      - <span class="c-key">uses:</span> <span class="c-str">SaqibMehdi123/SkillAttest@v0.5.2</span>
+      - <span class="c-key">uses:</span> <span class="c-str">SaqibMehdi123/SkillAttest@v0.5.3</span>
         <span class="c-key">with:</span> { <span class="c-key">upload-sarif:</span> <span class="c-str">'false'</span> }
   <span class="c-key">certify:</span>    <span class="c-cm"># main: signed certificate</span>
     <span class="c-key">if:</span> github.event_name == 'push'
@@ -813,7 +813,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
       <span class="c-key">id-token:</span> write   <span class="c-cm"># keyless signing</span>
     <span class="c-key">steps:</span>
       - <span class="c-key">uses:</span> <span class="c-str">actions/checkout@v7</span>
-      - <span class="c-key">uses:</span> <span class="c-str">SaqibMehdi123/SkillAttest@v0.5.2</span>
+      - <span class="c-key">uses:</span> <span class="c-str">SaqibMehdi123/SkillAttest@v0.5.3</span>
         <span class="c-key">with:</span> { <span class="c-key">upload-sarif:</span> <span class="c-str">'false'</span> }</pre>
         </div>
         <div class="window verify">
@@ -905,7 +905,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
         <div class="price">Free</div>
         <ul class="ticks">
           <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>CLI and GitHub Action</span></li>
-          <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>All 22 security rules</span></li>
+          <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>All 26 security rules</span></li>
           <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>Sandboxed tests and grading</span></li>
           <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>Signed certificates and badges for your own skills</span></li>
           <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>Personal, internal and CI use</span></li>
@@ -1000,7 +1000,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
     </nav>
   </div>
   <div class="wrap foot-base">
-    <span>SkillAttest v0.5.2</span>
+    <span>SkillAttest v0.5.3</span>
     <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/LICENSE">Licence</a>
   </div>
 </footer>

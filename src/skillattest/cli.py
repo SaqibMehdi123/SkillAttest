@@ -253,6 +253,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_formats = sub.add_parser("formats", help="list supported skill formats")
     _add_output_options(p_formats)
 
+    p_rules = sub.add_parser(
+        "rules", help="list the built-in security rules with their OWASP Agentic Skills Top 10 and CWE mapping"
+    )
+    p_rules.add_argument("--owasp", action="store_true", help="show OWASP Agentic Skills Top 10 coverage instead")
+    _add_output_options(p_rules)
+
     return parser
 
 
@@ -571,6 +577,41 @@ def _cmd_formats(args) -> int:
     return EXIT_OK
 
 
+def _cmd_rules(args) -> int:
+    from .security.taxonomy import OWASP_AST, PRODUCT_COVERAGE, owasp_for, standards_for
+
+    rules = builtin_rules()
+    if args.owasp:
+        coverage = []
+        for ast, name in OWASP_AST.items():
+            ids = sorted(r.id for r in rules if ast in owasp_for(r.id))
+            coverage.append({"id": ast, "name": name, "rules": ids, "feature": PRODUCT_COVERAGE.get(ast, "")})
+        if args.json:
+            _emit_json({"rules_version": RULES_VERSION, "owasp_agentic_skills_top10": coverage})
+            return EXIT_OK
+        print(f"OWASP Agentic Skills Top 10 coverage (rule pack {RULES_VERSION})")
+        for row in coverage:
+            print(f"  {row['id']} {row['name']}")
+            if row["rules"]:
+                print(f"         rules:   {', '.join(row['rules'])}")
+            if row["feature"]:
+                print(f"         feature: {row['feature']}")
+        return EXIT_OK
+    entries = [
+        {"id": r.id, "severity": r.severity.label, "title": r.title, **standards_for(r.id)}
+        for r in sorted(rules, key=lambda r: r.id)
+    ]
+    if args.json:
+        _emit_json({"rules_version": RULES_VERSION, "rules": entries})
+        return EXIT_OK
+    print(f"{len(entries)} built-in rules (rule pack {RULES_VERSION})")
+    for e in entries:
+        tags = " ".join(e["owasp_ast"] + e["cwe"])
+        print(f"  {e['id']}  {e['severity']:<8} {e['title']:<44} {tags}")
+    print("\nDetails: https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RULES.md")
+    return EXIT_OK
+
+
 _QUICK_START = """\
 SkillAttest - is this AI agent skill safe, and does it work?
 
@@ -590,6 +631,7 @@ _COMMANDS = {
     "keygen": _cmd_keygen,
     "init": _cmd_init,
     "formats": _cmd_formats,
+    "rules": _cmd_rules,
 }
 
 

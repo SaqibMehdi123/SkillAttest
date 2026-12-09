@@ -42,7 +42,8 @@ SkillAttest fills that gap: **one tool, every major skill format, one signed ans
 
 ## Highlights
 
-- **22 security rules in 7 packs** — secrets, prompt injection, shell RCE/destruction/persistence, credential harvesting, obfuscation, suspicious endpoints, manifest hygiene, MCP configuration. Custom packs load from JSON/YAML.
+- **26 security rules in 8 packs** — secrets, prompt injection, shell RCE/destruction/persistence, credential harvesting, obfuscation, suspicious endpoints, manifest hygiene, MCP configuration, and the agent runtime: hooks that run on their own, settings that switch permission prompts off, instructions fetched from a URL, and compiled bytecode that hides from source review. Custom packs load from JSON/YAML.
+- **Mapped to the OWASP Agentic Skills Top 10** — every finding carries its OWASP risk (AST01–AST10) and CWE ids in JSON and SARIF; `skillattest rules --owasp` shows the coverage ([details](docs/OWASP.md)).
 - **Sandboxed functional testing** — the skill's own `skillattest.yaml` suite runs inside Linux user/mount/PID/network namespaces: network egress blocked at the kernel level, environment allowlisted (parent API keys never pass through), `/proc` and `/dev/shm` hidden, `~/.skillattest` and other secret dirs masked, symlinks never followed out of the skill, background processes killed with the namespace, rlimits and wall-clock timeouts. When the kernel refuses namespaces, SkillAttest fails closed (exit 2) before any case runs; opt in explicitly with `--allow-unsafe-local` or use `--sandbox docker`.
 - **Signed certificates, with or without keys** — grade, score, findings, content hash and expiry in a portable JSON envelope. Sign **keyless** in CI (Sigstore: the certificate proves *which GitHub repository* produced it, recorded in a public transparency log — nothing to store or leak) or with your own Ed25519 key. Hashes are clone-reproducible: a consumer's fresh `git clone` of the certified commit verifies.
 - **Measured, not claimed** — a public benchmark of attacks and tricky legitimate skills, re-run on every build ([results](benchmarks/RESULTS.md)).
@@ -95,7 +96,7 @@ New here? [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) walks through every
 
 ```text
 discover ──▶ scan ──▶ sandbox-test ──▶ grade ──▶ sign
- (format)   (22 rules)  (skillattest.yaml)  (A/B/C/F)  (Ed25519)
+ (format)   (26 rules)  (skillattest.yaml)  (A/B/C/F)  (Ed25519)
 ```
 
 | Command | Purpose |
@@ -105,6 +106,7 @@ discover ──▶ scan ──▶ sandbox-test ──▶ grade ──▶ sign
 | `skillattest test` | Run the skill's functional suite in the sandbox. |
 | `skillattest certify` | The whole pipeline → certificate + badge + report + SARIF. |
 | `skillattest verify` | Check a certificate (give it the skill folder): signature, expiry, tampering. |
+| `skillattest rules` | Every rule with its OWASP Agentic Skills Top 10 and CWE mapping (`--owasp` for coverage). |
 | `skillattest keygen` · `init` · `formats` | Keypairs, suite scaffolding, format listing. |
 
 <details>
@@ -250,7 +252,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.5.2
+      - uses: SaqibMehdi123/SkillAttest@v0.5.3
         with:
           path: .              # the skill, or a folder of skills
           upload-sarif: 'false'
@@ -265,7 +267,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.5.2
+      - uses: SaqibMehdi123/SkillAttest@v0.5.3
         with:
           path: .
           upload-sarif: 'false'
@@ -298,8 +300,12 @@ The action outputs `grade`, `score`, `passed`, artifact paths (written to `$RUNN
 - [x] Website ([saqibmehdi123.github.io/SkillAttest](https://saqibmehdi123.github.io/SkillAttest/))
 - [x] Context-aware severity: findings in tests, docs and `.github/` that the skill never points to are reported for review instead of failing (0.5.1)
 - [x] Bounded recursive collection discovery: skills nested up to 5 levels deep, such as `plugins/*/skills/*` (0.5.2)
-- [ ] Verification portal (static site + badge API) and revocation
 - [x] `--jobs` parallel test execution (0.5.2)
+- [x] Agent-runtime rules: automatic hooks, unsafe agent settings, remote instructions, bytecode that shadows source; OWASP Agentic Skills Top 10 and CWE mapping (0.5.3)
+- [ ] Capability label ("uses the network, runs commands automatically") recorded in certificates (0.6.0)
+- [ ] Optional AI security review (`--deep`) that reads the whole skill, with every claim checked against the files (0.6.0)
+- [ ] Scan before installing: `skillattest check https://github.com/owner/repo` (0.6.0)
+- [ ] Verification portal and revocation list (0.7.0)
 
 ## FAQ
 
@@ -336,7 +342,8 @@ The CLI is free to use, including in CI. See [LICENSE](LICENSE) for redistributi
 | --- | --- |
 | [docs/RESEARCH.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RESEARCH.md) | Gap analysis: why no existing tool answers "is this skill safe?" |
 | [docs/ARCHITECTURE.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/ARCHITECTURE.md) | Module map, dataflow, sandbox layers, invariants |
-| [docs/RULES.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RULES.md) | All 22 security rules (ST-SEC-001 … ST-SEC-023), severities, evidence, remediation |
+| [docs/RULES.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RULES.md) | All 26 security rules (ST-SEC-001 … ST-SEC-027), severities, evidence, remediation |
+| [docs/OWASP.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/OWASP.md) | OWASP Agentic Skills Top 10 coverage, risk by risk |
 | [docs/SECURITY.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/SECURITY.md) | Threat model, sandbox guarantees and limits, key handling, reporting vulnerabilities |
 | [docs/CERTIFICATE_SPEC.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CERTIFICATE_SPEC.md) | Certificate schema v1, canonical JSON, signatures, verification algorithm |
 | [docs/TEST_SUITE_SPEC.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/TEST_SUITE_SPEC.md) | `skillattest.yaml` functional test format |

@@ -4,6 +4,11 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-09
+
+Anyone can verify a certificate, in a browser or the terminal, and a leaked
+key or a malicious skill can be revoked before its certificate expires.
+
 ### Added
 
 - **Verification page** ([verify.html](https://saqibmehdi123.github.io/SkillAttest/verify.html)):
@@ -15,6 +20,11 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
   rejects a certificate whose signing key, certificate id, certified content
   or keyless identity is revoked. SkillAttest publishes its own list
   (`revocations.json`); anyone can publish another. Fails closed.
+- **Public datasets in the benchmark:** `python -m benchmarks.run --dataset DIR`
+  scores any labelled dataset read in place, and a manual workflow scores
+  [MalSkillBench](https://github.com/lxyeternal/MalSkillBench) (3,434 malicious
+  and 3,914 benign skills at the pinned commit) on Linux, reporting through the
+  run's summary. The dataset is never copied into this repository.
 
 ## [0.6.0] — 2026-12-09
 

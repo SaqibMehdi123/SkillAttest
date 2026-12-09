@@ -167,6 +167,7 @@ def check(
     allow_unsafe: bool = False,
     judge=None,
     use_ignore_files: bool = True,
+    jobs: int = 1,
 ) -> CheckOutcome:
     """Scan, test (when isolation is available) and grade ``path``.
 
@@ -199,7 +200,7 @@ def check(
                 docker_image=docker_image,
                 allow_unsafe=allow_unsafe,
             )
-            summaries = run_unit_suites(units, judge=judge, base_policy=policy, warnings=warnings)
+            summaries = run_unit_suites(units, judge=judge, base_policy=policy, warnings=warnings, jobs=jobs)
 
     grade = grade_units(units, report, {s.skill_dir: s for s in summaries})
     return CheckOutcome(

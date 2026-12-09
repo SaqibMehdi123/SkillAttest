@@ -233,21 +233,47 @@ Every CI build re-runs it and fails on any regression. Any other scanner can be 
 ## GitHub Action
 
 ```yaml
+name: SkillAttest
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
 jobs:
-  certify:
+  check:                       # pull requests: read-only, nothing is signed
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: SaqibMehdi123/SkillAttest@v0.5.2
+        with:
+          path: .              # the skill, or a folder of skills
+          upload-sarif: 'false'
+
+  certify:                     # main branch: signed certificate
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      security-events: write   # for SARIF upload to code scanning
       id-token: write          # keyless signing: no keys or secrets to manage
     steps:
       - uses: actions/checkout@v7
-      - uses: SaqibMehdi123/SkillAttest@v0.5.1
         with:
-          path: skills/my-skill
+          persist-credentials: false
+      - uses: SaqibMehdi123/SkillAttest@v0.5.2
+        with:
+          path: .
+          upload-sarif: 'false'
 ```
 
-With `id-token: write` the certificate is signed by your repository's own workflow identity through [Sigstore](https://www.sigstore.dev/) and logged in its public transparency log — consumers check it with `skillattest verify <skill> --github-repo OWNER/REPO`. Prefer a long-lived key? Set `SKILLATTEST_SIGNING_KEY` (base64 of your Ed25519 key) instead.
+Pull requests get a **read-only** check: the action never receives a token that can sign as your repository, so a pull request cannot produce a certificate in your name. Only pushes to `main` are signed. Want SARIF findings in the Security tab? Set `upload-sarif: 'true'` and add `security-events: write`.
+
+On `main`, `id-token: write` lets the certificate be signed by your repository's own workflow identity through [Sigstore](https://www.sigstore.dev/) and logged in its public transparency log — consumers check it with `skillattest verify <skill> --github-repo OWNER/REPO`. Prefer a long-lived key? Set `SKILLATTEST_SIGNING_KEY` (base64 of your Ed25519 key) instead.
 
 The action outputs `grade`, `score`, `passed`, artifact paths (written to `$RUNNER_TEMP`, outside your checkout, so they never alter the certified content), uploads the certificate/badge/report and posts SARIF findings to code scanning. All inputs and outputs: [action.yml](action.yml). This repo's own CI runs the test suite **and** uses the action to self-certify its example skill on every push. A ready-to-copy workflow lives in [examples/workflows/skillattest.yml](examples/workflows/skillattest.yml).
 
@@ -271,9 +297,9 @@ The action outputs `grade`, `score`, `passed`, artifact paths (written to `$RUNN
 - [x] GitHub Marketplace listing ([SkillAttest on Marketplace](https://github.com/marketplace/actions/skillattest))
 - [x] Website ([saqibmehdi123.github.io/SkillAttest](https://saqibmehdi123.github.io/SkillAttest/))
 - [x] Context-aware severity: findings in tests, docs and `.github/` that the skill never points to are reported for review instead of failing (0.5.1)
-- [ ] Bounded recursive collection discovery (deeply nested `plugins/*/*/skills/`)
+- [x] Bounded recursive collection discovery: skills nested up to 5 levels deep, such as `plugins/*/skills/*` (0.5.2)
 - [ ] Verification portal (static site + badge API) and revocation
-- [ ] `--jobs` parallel test execution
+- [x] `--jobs` parallel test execution (0.5.2)
 
 ## FAQ
 

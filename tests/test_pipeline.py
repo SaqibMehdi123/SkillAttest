@@ -197,3 +197,32 @@ class TestTrustedKeyVerification:
         wrong_pub = load_public_key(str(other[1]))
         result, _ = verify_certificate(envelope, public_key=wrong_pub)
         assert result.valid is False
+
+
+class TestParallelSuites:
+    @pytest.mark.sandbox
+    def test_jobs_matches_sequential_results_and_order(self, fixtures, tmp_path):
+        import shutil
+
+        from skillattest.formats import discover_skills
+        from skillattest.pipeline import run_unit_suites
+        from skillattest.testing.sandbox.policy import SandboxPolicy
+
+        repo = tmp_path / "collection" / "skills"
+        repo.mkdir(parents=True)
+        for name in ("text-reverser", "broken-adder"):
+            shutil.copytree(fixtures / name, repo / name)
+        units = discover_skills(repo.parent)
+        assert len(units) == 2
+        sequential = run_unit_suites(units, base_policy=SandboxPolicy(), jobs=1)
+        parallel = run_unit_suites(units, base_policy=SandboxPolicy(), jobs=2)
+        assert [s.skill_dir for s in parallel] == [s.skill_dir for s in sequential]
+        assert [(s.passed, s.total) for s in parallel] == [(s.passed, s.total) for s in sequential]
+
+
+def test_jobs_option_rejects_zero():
+    from skillattest.cli import build_parser
+
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["test", ".", "--jobs", "0"])
+    assert build_parser().parse_args(["certify", ".", "-j", "3"]).jobs == 3

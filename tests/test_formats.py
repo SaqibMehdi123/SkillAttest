@@ -182,6 +182,44 @@ class TestCollectionsAndFallbacks:
         assert "README.md" in unit.files
         assert unit.description  # pulled from README heading
 
+    def test_nested_plugin_skills_discovered(self, tmp_path):
+        repo = tmp_path / "repo"
+        for plugin, skill in (("alpha", "one"), ("alpha", "two"), ("beta", "three")):
+            base = repo / "plugins" / plugin / "skills"
+            base.mkdir(parents=True, exist_ok=True)
+            make_skill(base, name=skill)
+        units = discover_skills(repo)
+        assert [u.name for u in units] == ["one", "two", "three"]
+        assert all(u.format_id == "agent-skills" for u in units)
+
+    def test_nested_plugin_manifest_is_one_unit(self, tmp_path):
+        repo = tmp_path / "repo"
+        plugin = repo / "plugins" / "tools"
+        (plugin / ".claude-plugin").mkdir(parents=True)
+        (plugin / ".claude-plugin" / "plugin.json").write_text('{"name": "tools"}')
+        (plugin / "skills").mkdir()
+        make_skill(plugin / "skills", name="inner")
+        units = discover_skills(repo)
+        assert [(u.name, u.format_id) for u in units] == [("tools", "claude-plugin")]
+
+    def test_nested_skips_tests_dependencies_and_hidden(self, tmp_path):
+        repo = tmp_path / "repo"
+        for skip in ("tests/fixtures", "node_modules/pkg", ".hidden/x"):
+            (repo / skip).mkdir(parents=True)
+            make_skill(repo / skip, name="nope")
+        (repo / "plugins" / "p" / "skills").mkdir(parents=True)
+        make_skill(repo / "plugins" / "p" / "skills", name="real")
+        assert [u.name for u in discover_skills(repo)] == ["real"]
+
+    def test_nested_depth_is_bounded(self, tmp_path):
+        repo = tmp_path / "repo"
+        deep = repo / "a" / "b" / "c" / "d" / "e" / "f"
+        deep.mkdir(parents=True)
+        make_skill(deep, name="too-deep")
+        (repo / "README.md").write_text("# repo\n")
+        units = discover_skills(repo)
+        assert [u.format_id for u in units] == ["generic"]
+
     def test_dot_agents_skills_collection(self, tmp_path):
         repo = tmp_path / "repo"
         (repo / ".agents" / "skills").mkdir(parents=True)

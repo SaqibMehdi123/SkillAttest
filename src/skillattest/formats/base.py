@@ -383,18 +383,70 @@ def discover_skills(path: str | os.PathLike[str]) -> list[SkillUnit]:
             if child.is_dir() and (child / "SKILL.md").is_file():
                 units.append(_load_skill_md(child, "agent-skills"))
 
-    # 5. MCP server config living in this directory.
+    # 5. Deeper layouts (e.g. plugins/<plugin>/skills/<skill>/SKILL.md),
+    #    searched with a bounded depth so huge trees stay fast.
+    if not units:
+        units = _discover_nested(p)
+
+    # 6. MCP server config living in this directory.
     if not units:
         for cand in (".mcp.json", "mcp-config.json"):
             if (p / cand).is_file():
                 return [_load_mcp_config(p / cand, cover_dir=True)]
 
-    # 6. Generic fallback: any non-empty directory.
+    # 7. Generic fallback: any non-empty directory.
     if not units and any(p.iterdir()):
         return [_load_generic(p)]
 
     if not units:
         raise FormatError(f"no recognizable agent skill at {p}")
+    return units
+
+
+NESTED_MAX_DEPTH = 5
+"""How many directory levels below the target nested discovery searches."""
+
+NESTED_MAX_DIRS = 20_000
+"""Directories visited before nested discovery gives up (huge monorepos)."""
+
+_NESTED_SKIP = frozenset({
+    "node_modules", "__pycache__", "venv", "site-packages", "dist", "build",
+    "test", "tests", "__tests__", "fixtures", "testdata", "test-fixtures",
+})
+"""Directory names nested discovery never enters: dependencies, build output
+and test fixtures (which often hold deliberately malicious sample skills)."""
+
+_NESTED_HIDDEN_OK = frozenset({".claude", ".agents", ".codex", ".cursor"})
+
+
+def _discover_nested(root: Path) -> list[SkillUnit]:
+    """Find skills and plugins nested up to :data:`NESTED_MAX_DEPTH` levels
+    deep, breadth-first and in sorted order. A directory that is a skill
+    (``SKILL.md``) or a plugin (``.claude-plugin/plugin.json``) becomes one
+    unit and is not searched further, so a plugin's own skills are covered
+    by the plugin unit instead of being counted twice."""
+    units: list[SkillUnit] = []
+    queue: list[tuple[Path, int]] = [(root, 0)]
+    visited = 0
+    while queue and visited < NESTED_MAX_DIRS:
+        current, depth = queue.pop(0)
+        visited += 1
+        try:
+            children = sorted(c for c in current.iterdir() if c.is_dir() and not c.is_symlink())
+        except OSError:
+            continue
+        for child in children:
+            name = child.name
+            if name in _NESTED_SKIP or is_excluded_dir(child):
+                continue
+            if name.startswith(".") and name not in _NESTED_HIDDEN_OK:
+                continue
+            if (child / ".claude-plugin" / "plugin.json").is_file():
+                units.append(_load_claude_plugin(child))
+            elif (child / "SKILL.md").is_file():
+                units.append(_load_skill_md(child, "vercel-skills" if _in_vercel_layout(child) else "agent-skills"))
+            elif depth + 1 < NESTED_MAX_DEPTH:
+                queue.append((child, depth + 1))
     return units
 
 

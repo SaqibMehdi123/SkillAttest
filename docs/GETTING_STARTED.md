@@ -84,26 +84,53 @@ Add this file to your repository as `.github/workflows/skillattest.yml`:
 
 ```yaml
 name: SkillAttest
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
-  check:
+  check:                       # pull requests: read-only, nothing is signed
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: SaqibMehdi123/SkillAttest@v0.5.2
+        with:
+          path: .              # the skill, or a folder of skills
+          upload-sarif: 'false'
+
+  certify:                     # main branch: signed certificate
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      security-events: write   # shows problems in the Security tab
-      id-token: write          # signs the certificate - no keys or secrets needed
+      id-token: write          # keyless signing: no keys or secrets to manage
     steps:
       - uses: actions/checkout@v7
-      - uses: SaqibMehdi123/SkillAttest@v0.5.1
         with:
-          path: .              # the skill, or a folder of skills
+          persist-credentials: false
+      - uses: SaqibMehdi123/SkillAttest@v0.5.2
+        with:
+          path: .
+          upload-sarif: 'false'
 ```
 
-That's all. Every push and pull request is checked, problems appear as
-annotations on the code, and the build fails if a serious problem is found.
+That's all. Every push and pull request is checked, problems are listed in the
+job log and the uploaded report, and the build fails if a serious problem is
+found. To also see them as annotations on the code (the Security tab), set
+`upload-sarif: 'true'` and add `security-events: write` to the job.
 
-**Your certificate is signed automatically.** The `id-token: write` line lets
+**Pull requests are read-only.** The `check` job has no `id-token` permission,
+so nothing a pull request contains can be signed in your repository's name.
+Only pushes to `main` produce a signed certificate.
+
+**Your certificate is signed automatically.** On `main`, the `id-token: write` line lets
 GitHub vouch that *your repository's workflow* produced the certificate
 (this is "keyless signing" with Sigstore — there is no private key to create,
 store or leak). Anyone can check it:

@@ -139,6 +139,10 @@ def _add_exec_options(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--docker-image", default="python:3.12-slim", help="image for docker sandbox mode")
     parser.add_argument(
+        "--jobs", "-j", type=_positive_int, default=1,
+        help="run the test suites of this many skills in parallel (default: 1)",
+    )
+    parser.add_argument(
         "--allow-unsafe-local",
         action="store_true",
         help=(
@@ -326,7 +330,7 @@ def _cmd_test(args) -> int:
     units = discover_skills(args.path)
     judge = get_judge()
     summaries = run_unit_suites(
-        units, judge=judge, base_policy=_sandbox_policy(args), skip_placeholders=False
+        units, judge=judge, base_policy=_sandbox_policy(args), skip_placeholders=False, jobs=args.jobs
     )
     if not summaries:
         print(
@@ -359,6 +363,7 @@ def _cmd_certify(args) -> int:
         judge=judge,
         base_policy=_sandbox_policy(args),
         write_sarif=True,
+        jobs=args.jobs,
     )
     if args.sarif and outcome.sarif_path:
         # --sarif requested a specific location; copy the generated one.
@@ -401,6 +406,7 @@ def _cmd_check(args) -> int:
         allow_unsafe=_allow_unsafe(args),
         judge=get_judge(),
         use_ignore_files=not args.no_ignore_file,
+        jobs=args.jobs,
     )
     if args.json:
         _emit_json(outcome.to_dict())

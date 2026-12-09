@@ -4,6 +4,40 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-12-09
+
+Supply-chain hardening and two roadmap items.
+
+### Added
+
+- **Nested skill discovery.** Repositories that keep skills deeper than one
+  level, such as `plugins/<plugin>/skills/<skill>/SKILL.md`, are now certified
+  skill by skill instead of as one generic package. The search goes at most 5
+  levels deep, stops inside a skill or plugin it has found, and skips test
+  fixtures, dependencies, build output and hidden folders (except `.claude`,
+  `.agents`, `.codex` and `.cursor`).
+- **`--jobs N` / `-j N`** for `check`, `test` and `certify`: run the test
+  suites of several skills in parallel, each in its own worker process.
+  Results and their order are identical to a sequential run.
+
+### Security
+
+- **Recommended workflow: pull requests are read-only.** README, the getting
+  started guide, the example workflow and the website now use two jobs: a
+  `check` job for pull requests with only `contents: read` (no `id-token`, so a
+  pull request can never produce a certificate signed in the repository's
+  name), and a `certify` job that signs keyless only on pushes to `main`.
+  Maintainers reviewing SkillAttest asked for exactly this.
+- Every action used by the SkillAttest action (`setup-python`,
+  `upload-artifact`, `codeql-action/upload-sarif`) and by this repository's
+  own workflows is pinned to a full commit SHA. Repositories that require
+  SHA-pinned actions no longer fail on SkillAttest. Dependabot keeps the pins
+  current.
+
+### Fixed
+
+- Lint: the badge clip id uses SHA-256 instead of SHA-1 (ruff S324).
+
 ## [0.5.1] — 2026-12-08
 
 Precision and speed on whole repositories. Rule pack `2026.12.5`. Driven by

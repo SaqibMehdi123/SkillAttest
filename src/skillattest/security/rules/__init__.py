@@ -15,6 +15,7 @@ from . import (
     mcp_rules,
     network,
     obfuscation,
+    remote_instructions,
     secrets,
     shell,
 )
@@ -63,6 +64,7 @@ BUILTIN_RULES: list[Rule] = [
     injection.ExfiltrationInstructionRule(),
     injection.ConcealmentRule(),
     injection.HiddenInstructionRule(),
+    remote_instructions.RemoteInstructionRule(),
     # shell pack
     shell.RemoteCodeExecutionRule(),
     shell.DestructiveCommandRule(),

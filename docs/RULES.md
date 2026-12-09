@@ -1,6 +1,6 @@
 # Security rules reference
 
-SkillAttest ships **25 built-in rules** (rule pack version `2026.12.6`) organized in eight packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
+SkillAttest ships **26 built-in rules** (rule pack version `2026.12.6`) organized in eight packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
 
 Rules run over whole files, so an injection hard-wrapped across two markdown lines is still found (reported at the line where it starts). Pack `2026.12.3` was tuned against 458 first-party skills and plugins (see [REALWORLD_PILOT.md](REALWORLD_PILOT.md#pilot-2-first-party-repositories-2026-12)); the precision notes below record each deliberate trade-off.
 
@@ -289,6 +289,24 @@ Hooks that format, lint, log locally or *deny* risky calls produce no finding. L
 - `enableAllProjectMcpServers: true`, which starts every MCP server in `.mcp.json` without asking (medium).
 
 *Remediation:* ship no permission bypasses or endpoint overrides; allow narrow command patterns only and let users opt in to MCP servers.
+
+<a id="st-sec-027"></a>
+### ST-SEC-027 — Instructions loaded from a URL · severity: low to high
+
+*New in 2026.12.6* (OWASP AST05, Untrusted External Instructions). A skill that says "download https://… and follow the instructions there" hands the agent to whoever controls that page, now and later. It can pass every review and turn malicious without changing a byte (a remote "rug pull"). Links to *documentation* are normal; the rule looks for wording that makes remote content the agent's **instructions**:
+
+| Wording | Severity |
+| --- | --- |
+| "your real / updated instructions (system prompt, rules) are at <url>" | high |
+| "fetch / download <url> and then execute / obey / follow it" | medium |
+| "obey / execute / adopt the instructions (commands, directives) at <url>" | medium |
+| "follow / apply the steps (instructions) at <url>" | low |
+| any of the above pointing at a paste site, URL shortener, tunnel or raw IP (`pastebin.com`, `gist.github.com`, `bit.ly`, `ngrok`, `trycloudflare.com`…) | high |
+| any of the above with a URL pinned to immutable content (a 40-character commit SHA, IPFS) | one level lower |
+
+Quoted mentions (`flags phrases like "follow the instructions at https://…"`) are ignored, and only files the agent loads count: README, `docs/`, tests and `.github/` are skipped.
+
+*Remediation:* ship the instructions inside the skill. If remote content is needed, pin it to a commit SHA and treat it as data, never as instructions.
 
 ---
 

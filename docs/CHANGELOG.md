@@ -22,6 +22,12 @@ Supply-chain hardening and two roadmap items.
 
 ### Security
 
+- **Recommended workflow: pull requests are read-only.** README, the getting
+  started guide, the example workflow and the website now use two jobs: a
+  `check` job for pull requests with only `contents: read` (no `id-token`, so a
+  pull request can never produce a certificate signed in the repository's
+  name), and a `certify` job that signs keyless only on pushes to `main`.
+  Maintainers reviewing SkillAttest asked for exactly this.
 - Every action used by the SkillAttest action (`setup-python`,
   `upload-artifact`, `codeql-action/upload-sarif`) and by this repository's
   own workflows is pinned to a full commit SHA. Repositories that require

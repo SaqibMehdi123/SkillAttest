@@ -20,15 +20,22 @@ on:
     branches: [main]
   pull_request:
 
+# Pull requests run with read-only permissions. The signing key secret is
+# never exposed to pull_request runs from forks, and this job is the only
+# place it is used.
 permissions:
   contents: read
-  security-events: write   # required to upload the SARIF report to code scanning
 
 jobs:
   certify:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # required to upload the SARIF report to code scanning
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Certify skills
         id: skillattest

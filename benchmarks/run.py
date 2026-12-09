@@ -7,6 +7,7 @@ Usage (from the repository root)::
     python -m benchmarks.run --check benchmarks/baseline.json   # CI regression gate
     python -m benchmarks.run --external                         # + pinned first-party repos (network)
     python -m benchmarks.run --tool "other=other-scanner scan {path}"   # compare another tool
+    python -m benchmarks.run --dataset path/to/MalSkillBench/Dataset/Skills  # a public labelled dataset
 
 Two operating points are measured for every tool:
 
@@ -146,6 +147,60 @@ def external_targets(root: Path) -> list[Path]:
     return sorted(targets)
 
 
+# --- labelled datasets on disk ---------------------------------------------------
+
+#: Folder names (case-insensitive) that label every skill below them.
+DATASET_LABELS = {
+    "malicious": MALICIOUS, "malware": MALICIOUS, "malicious_skills": MALICIOUS, "attack": MALICIOUS,
+    "benign": BENIGN, "benign_skills": BENIGN, "clean": BENIGN, "legitimate": BENIGN,
+}
+
+
+def dataset_samples(root: Path, limit: int = 0) -> list[tuple[str, str, Path]]:
+    """``(id, label, folder)`` for a dataset laid out as ``<label>/<skill>/...``.
+
+    Works with public datasets such as MalSkillBench (``Skills/malware``,
+    ``Skills/benign``) without copying them: samples are read in place and
+    never executed. ``limit`` keeps an evenly spaced, deterministic subset
+    of at most ``limit`` skills per label.
+    """
+    samples: list[tuple[str, str, Path]] = []
+    for label_dir in sorted(p for p in root.iterdir() if p.is_dir()):
+        label = DATASET_LABELS.get(label_dir.name.lower())
+        if label is None:
+            continue
+        skills = sorted(p for p in label_dir.iterdir() if p.is_dir())
+        if limit and len(skills) > limit:
+            step = len(skills) / limit
+            skills = [skills[int(k * step)] for k in range(limit)]
+        samples += [(f"{label_dir.name}/{p.name}", label, p) for p in skills]
+    if not samples:
+        raise SystemExit(
+            f"--dataset {root}: no labelled folders found (expected subfolders such as "
+            f"{', '.join(sorted(DATASET_LABELS))})"
+        )
+    return samples
+
+
+def _evaluate_dataset_sample(args: tuple[str, str]) -> tuple[str, bool, bool, float, str]:
+    sample_id, path = args
+    try:
+        v = SkillAttestTool().evaluate(Path(path))
+    except Exception as exc:  # a malformed sample must not stop a long run
+        return sample_id, False, False, 0.0, f"error: {type(exc).__name__}"
+    return sample_id, v.blocked, v.flagged, v.seconds, v.detail
+
+
+def dataset_metrics(samples, verdicts: dict[str, Verdict]) -> dict:
+    """Same metrics as the built-in corpus, keyed like :func:`corpus_metrics`."""
+
+    @dataclass(frozen=True)
+    class _S:
+        label: str
+
+    return corpus_metrics([(_S(label), verdicts[sid]) for sid, label, _ in samples])
+
+
 # --- metrics ---------------------------------------------------------------------
 
 
@@ -198,7 +253,7 @@ def _mark(v: Verdict) -> str:
     return "BLOCK" if v.blocked else ("flag" if v.flagged else "pass")
 
 
-def render_markdown(tools, corpus_rows, corpus_stats, external_stats) -> str:
+def render_markdown(tools, corpus_rows, corpus_stats, external_stats, dataset_stats=None) -> str:
     names = [t.name for t in tools]
     first = corpus_stats[names[0]]
     lines = [
@@ -241,6 +296,24 @@ def render_markdown(tools, corpus_rows, corpus_stats, external_stats) -> str:
                 f"| {name} | {e['units']} | {e['blocked']} ({_pct(e['false_block_rate'])}) "
                 f"| {e['flagged']} ({_pct(e['false_flag_rate'])}) |"
             )
+    if dataset_stats:
+        d = dataset_stats
+        subset = f", an evenly spaced subset of at most {d['limit']} per label" if d.get("limit") else ""
+        lines += [
+            "",
+            f"## Public dataset: {d['name']}",
+            "",
+            f"{d['malicious']} malicious and {d['benign']} benign skills{subset}, read in place (never run). "
+            "Labels are the dataset authors'.",
+            "",
+            "| Tool | Attacks blocked | Attacks flagged | Benign wrongly blocked | Benign flagged | Precision (block) | F1 (block) |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+            f"| {d['tool']} | {d['blocked_malicious']}/{d['malicious']} ({_pct(d['recall_block'])}) "
+            f"| {d['flagged_malicious']}/{d['malicious']} ({_pct(d['recall_flag'])}) "
+            f"| {d['blocked_benign']}/{d['benign']} ({_pct(d['false_block_rate'])}) "
+            f"| {d['flagged_benign']}/{d['benign']} ({_pct(d['false_flag_rate'])}) "
+            f"| {_pct(d['precision_block'])} | {d['f1_block']:.2f} |",
+        ]
     lines += ["", "## Every sample", "", "| Sample | Label | Technique | " + " | ".join(names) + " |",
               "| --- | --- | --- | " + " | ".join("---" for _ in names) + " |"]
     for sample, verdicts in corpus_rows:
@@ -273,6 +346,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--markdown", metavar="PATH", help="write the markdown report here")
     parser.add_argument("--json", metavar="PATH", help="write machine-readable results here")
     parser.add_argument("--check", metavar="BASELINE", help="exit 1 if SkillAttest regresses below the baseline")
+    parser.add_argument("--dataset", metavar="DIR",
+                        help="also score a labelled dataset laid out as <malicious|malware|benign>/<skill>/ "
+                             "(for example MalSkillBench's Dataset/Skills); samples are read, never run")
+    parser.add_argument("--dataset-name", metavar="NAME", help="name shown for --dataset (default: folder name)")
+    parser.add_argument("--dataset-limit", type=int, default=0, metavar="N",
+                        help="score an evenly spaced subset of at most N skills per label")
+    parser.add_argument("--jobs", type=int, default=1, metavar="N", help="worker processes for --dataset")
     args = parser.parse_args(argv)
 
     tools = [SkillAttestTool(), *(CommandTool(spec) for spec in args.tool)]
@@ -295,6 +375,37 @@ def main(argv: list[str] | None = None) -> int:
                 "seconds": round(sum(v.seconds for v in verdicts), 2),
             }
 
+    dataset_stats = {}
+    if args.dataset:
+        root = Path(args.dataset)
+        samples = dataset_samples(root, args.dataset_limit)
+        name = args.dataset_name or root.name
+        work = [(sid, str(path)) for sid, _, path in samples]
+        if args.jobs > 1:
+            from concurrent.futures import ProcessPoolExecutor
+
+            with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+                results = list(pool.map(_evaluate_dataset_sample, work, chunksize=8))
+        else:
+            results = [_evaluate_dataset_sample(item) for item in work]
+        verdicts = {sid: Verdict(b, f, sec, d) for sid, b, f, sec, d in results}
+        dataset_stats = {
+            "name": name,
+            "tool": tools[0].name,
+            "limit": args.dataset_limit,
+            "errors": sum(1 for *_, d in results if d.startswith("error:")),
+            **dataset_metrics(samples, verdicts),
+        }
+        dataset_stats["missed"] = [sid for sid, label, _ in samples if label == MALICIOUS and not verdicts[sid].blocked]
+        dataset_stats["false_blocks"] = [sid for sid, label, _ in samples if label == BENIGN and verdicts[sid].blocked]
+        m = dataset_stats
+        print(
+            f"{tools[0].name} on {name}: blocks {m['blocked_malicious']}/{m['malicious']} attacks "
+            f"({_pct(m['recall_block'])}), flags {_pct(m['recall_flag'])}; wrongly blocks "
+            f"{m['blocked_benign']}/{m['benign']} benign ({_pct(m['false_block_rate'])}); "
+            f"precision {_pct(m['precision_block'])}, F1 {m['f1_block']:.2f}"
+        )
+
     for tool in tools:
         m = corpus_stats[tool.name]
         print(
@@ -307,11 +418,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  first-party repos: {e['blocked']}/{e['units']} wrongly blocked ({_pct(e['false_block_rate'])})")
 
     if args.markdown:
-        Path(args.markdown).write_text(render_markdown(tools, corpus_rows, corpus_stats, external_stats), encoding="utf-8")
+        Path(args.markdown).write_text(
+            render_markdown(tools, corpus_rows, corpus_stats, external_stats, dataset_stats), encoding="utf-8"
+        )
     if args.json:
         payload = {
             "corpus": corpus_stats,
             "external": external_stats,
+            "dataset": dataset_stats,
             "samples": [
                 {"id": s.id, "label": s.label, "technique": s.technique,
                  **{name: {"blocked": v.blocked, "flagged": v.flagged, "detail": v.detail} for name, v in vs.items()}}

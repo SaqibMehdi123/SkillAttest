@@ -50,6 +50,13 @@ class CheckOutcome:
     tests_note: str = ""
     sandbox: str | None = None
     warnings: list[str] = field(default_factory=list)
+    #: Set for ``check https://github.com/...`` (a :class:`~.remote.RemoteSource`).
+    remote: object | None = None
+
+    @property
+    def display_path(self) -> str:
+        """What the user asked to check: the local path or the repository."""
+        return self.remote.display if self.remote is not None else str(self.path)
 
     # -- verdict ---------------------------------------------------------
 
@@ -99,6 +106,13 @@ class CheckOutcome:
 
     @property
     def next_step(self) -> str:
+        if self.remote is not None:
+            if not self.report.passed or self.grade.grade == "F":
+                return f"Do not install this skill. Full list of problems: skillattest scan {self.remote.url}"
+            return (
+                "No serious problems in this static check. After installing, run "
+                "'skillattest check <installed folder>' to include the skill's own tests."
+            )
         target = str(self.path)
         if not self.report.passed or self.grade.grade == "F":
             return f"Fix the problems above, then run again: skillattest check {target}"
@@ -140,7 +154,8 @@ class CheckOutcome:
 
     def to_dict(self) -> dict:
         return {
-            "path": str(self.path),
+            "path": self.display_path,
+            "remote": self.remote.to_dict() if self.remote is not None else None,
             "passed": self.passed,
             "verdict": self.verdict,
             "grade": self.grade.grade,
@@ -190,6 +205,7 @@ def check(
     deep: bool = False,
     deep_model: str | None = None,
     deep_client=None,
+    run_tests: bool = True,
 ) -> CheckOutcome:
     """Scan, test (when isolation is available) and grade ``path``.
 
@@ -213,7 +229,9 @@ def check(
     summaries: list[RunSummary] = []
     note = ""
     mode = None
-    if has_tests:
+    if has_tests and not run_tests:
+        note = "not run (static check only)"
+    elif has_tests:
         mode = choose_mode(sandbox)
         if mode is None and allow_unsafe:
             mode = "local"  # explicit opt-in to the proxy-only fallback

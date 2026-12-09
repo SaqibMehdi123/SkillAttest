@@ -49,7 +49,8 @@ SkillAttest fills that gap: **one tool, every major skill format, one signed ans
 - **Mapped to the OWASP Agentic Skills Top 10** — every finding carries its OWASP risk (AST01–AST10) and CWE ids in JSON and SARIF; `skillattest rules --owasp` shows the coverage ([details](docs/OWASP.md)).
 - **Sandboxed functional testing** — the skill's own `skillattest.yaml` suite runs inside Linux user/mount/PID/network namespaces: network egress blocked at the kernel level, environment allowlisted (parent API keys never pass through), `/proc` and `/dev/shm` hidden, `~/.skillattest` and other secret dirs masked, symlinks never followed out of the skill, background processes killed with the namespace, rlimits and wall-clock timeouts. When the kernel refuses namespaces, SkillAttest fails closed (exit 2) before any case runs; opt in explicitly with `--allow-unsafe-local` or use `--sandbox docker`.
 - **Signed certificates, with or without keys** — grade, score, findings, content hash and expiry in a portable JSON envelope. Sign **keyless** in CI (Sigstore: the certificate proves *which GitHub repository* produced it, recorded in a public transparency log — nothing to store or leak) or with your own Ed25519 key. Hashes are clone-reproducible: a consumer's fresh `git clone` of the certified commit verifies.
-- **Measured, not claimed** — a public benchmark of attacks and tricky legitimate skills, re-run on every build ([results](benchmarks/RESULTS.md)).
+- **Verify anywhere** — anyone can check a certificate in the browser on the [verification page](https://saqibmehdi123.github.io/SkillAttest/verify.html) (signature, expiry, revocation and, if they choose the folder, unchanged files; nothing is uploaded), and `verify --revocations` rejects revoked keys and skills.
+- **Measured, not claimed** — a public benchmark of attacks and tricky legitimate skills, re-run on every build ([results](benchmarks/RESULTS.md)), plus a workflow that scores independent public datasets such as MalSkillBench.
 - **Every skill format** — Agent Skills (`SKILL.md`), Vercel skills (byte-compatible `computedHash`), Claude plugins and marketplaces, MCP configs, generic packages.
 - **Offline-first** — SkillAttest only uses the network when you ask: checking a GitHub URL, `--deep`, keyless signing, or an LLM judge (`SKILLATTEST_LLM_API_KEY`).
 - **CI-native** — stable exit codes, SARIF 2.1.0 for GitHub code scanning, a ready-made GitHub Action, zero heavy dependencies (one: `cryptography`).
@@ -108,7 +109,7 @@ discover ──▶ scan ──▶ sandbox-test ──▶ grade ──▶ sign
 | `skillattest scan` | Full security findings list. SARIF output for code scanning. |
 | `skillattest test` | Run the skill's functional suite in the sandbox. |
 | `skillattest certify` | The whole pipeline → certificate + badge + report + SARIF. |
-| `skillattest verify` | Check a certificate (give it the skill folder): signature, expiry, tampering. |
+| `skillattest verify` | Check a certificate (give it the skill folder): signature, expiry, tampering; `--revocations` also rejects revoked keys and skills. No terminal? Use the [verification page](https://saqibmehdi123.github.io/SkillAttest/verify.html). |
 | `skillattest rules` | Every rule with its OWASP Agentic Skills Top 10 and CWE mapping (`--owasp` for coverage). |
 | `skillattest keygen` · `init` · `formats` | Keypairs, suite scaffolding, format listing. |
 
@@ -255,7 +256,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.6.0
+      - uses: SaqibMehdi123/SkillAttest@v0.7.0
         with:
           path: .              # the skill, or a folder of skills
           upload-sarif: 'false'
@@ -270,7 +271,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.6.0
+      - uses: SaqibMehdi123/SkillAttest@v0.7.0
         with:
           path: .
           upload-sarif: 'false'
@@ -308,7 +309,9 @@ The action outputs `grade`, `score`, `passed`, artifact paths (written to `$RUNN
 - [x] Capability label ("uses the network, runs commands automatically") recorded in certificates; behaviour-contradicts-description rule (0.6.0)
 - [x] Optional AI security review (`--deep`) that reads the whole skill, with every claim checked against the files; rule for text aimed at AI reviewers (0.6.0)
 - [x] Scan before installing: `skillattest check https://github.com/owner/repo` (0.6.0)
-- [ ] Verification portal and revocation list (0.7.0)
+- [x] Verification page in the browser and certificate revocation lists (0.7.0)
+- [x] Benchmark on public datasets (`--dataset`, MalSkillBench workflow) (0.7.0)
+- [ ] Raise recall on prose-only attacks found by public datasets
 
 ## FAQ
 

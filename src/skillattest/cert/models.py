@@ -218,6 +218,7 @@ def build_payload(
                 "files": unit.file_count,
                 "has_suite": summary is not None and summary.total > 0,
                 "findings": counts,
+                "capabilities": [c["id"] for c in report.capabilities_for(unit.path)],
                 "tests": (
                     {
                         "cases": summary.total,

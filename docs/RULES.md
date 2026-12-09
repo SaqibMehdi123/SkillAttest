@@ -1,6 +1,6 @@
 # Security rules reference
 
-SkillAttest ships **26 built-in rules** (rule pack version `2026.12.6`) organized in eight packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
+SkillAttest ships **27 built-in rules** (rule pack version `2026.12.7`) organized in eight packs. Every finding carries a rule id, severity, file/line location and **redacted evidence** — secrets (known token formats *and* generic `password = <literal>` values) are never printed in full, whichever rule quotes the line.
 
 Rules run over whole files, so an injection hard-wrapped across two markdown lines is still found (reported at the line where it starts). Pack `2026.12.3` was tuned against 458 first-party skills and plugins (see [REALWORLD_PILOT.md](REALWORLD_PILOT.md#pilot-2-first-party-repositories-2026-12)); the precision notes below record each deliberate trade-off.
 
@@ -309,6 +309,23 @@ Hooks that format, lint, log locally or *deny* risky calls produce no finding. L
 Quoted mentions (`flags phrases like "follow the instructions at https://…"`) are ignored, and only files the agent loads count: README, `docs/`, tests and `.github/` are skipped.
 
 *Remediation:* ship the instructions inside the skill. If remote content is needed, pin it to a commit SHA and treat it as data, never as instructions.
+
+<a id="st-sec-028"></a>
+### ST-SEC-028 — Behaviour contradicts the description · severity: medium
+
+*New in 2026.12.7.* Users install a skill on the strength of what it says about itself. This rule compares explicit promises in the `description` and `SKILL.md` with what the skill's own scripts and command blocks do (its [capability label](#capability-label)):
+
+- "works fully offline", "no network access", "never sends your data", "no data leaves your machine", while a shipped script or command block uses the network;
+- "this skill is read-only", "never modifies your files", while a shipped script writes or deletes files.
+
+It needs both an explicit promise and concrete evidence in a script or command block, so a skill that promises nothing is never reported. Negated wording ("does not work offline") is not a promise.
+
+*Remediation:* make the description accurate, or remove the behaviour that contradicts it.
+
+<a id="capability-label"></a>
+### Capability label (not a rule)
+
+Every scan also records what each unit **can do**, in plain words, with up to three example files per capability: runs commands automatically (hooks), ships scripts, runs shell commands, uses the network, writes or deletes files, reads environment variables or credentials, installs packages, starts other programs or runs dynamic code, starts MCP servers. It appears in `check` ("Can: ships scripts, uses the network"), `scan`, the JSON output, the markdown report and, as ids, in every certificate (`skills[].capabilities`). Only files the agent loads or runs count. The label is not a finding and does not change the grade.
 
 ---
 

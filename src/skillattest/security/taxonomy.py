@@ -65,6 +65,7 @@ RULE_STANDARDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "ST-SEC-025": (("AST03", "AST06", "AST07"), ("CWE-829", "CWE-494")),
     "ST-SEC-026": (("AST03", "AST06"), ("CWE-250", "CWE-276")),
     "ST-SEC-027": (("AST05", "AST07"), ("CWE-829", "CWE-1427")),
+    "ST-SEC-028": (("AST01", "AST04"), ("CWE-912",)),
 }
 
 #: OWASP risks addressed by SkillAttest features rather than by one rule.

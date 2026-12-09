@@ -10,6 +10,7 @@ from __future__ import annotations
 from . import (
     agent_config,
     bytecode,
+    claims,
     injection,
     manifest_rules,
     mcp_rules,
@@ -53,7 +54,7 @@ __all__ = [
 
 #: Version of the built-in rule pack (recorded in certificates). Bump it
 #: whenever a rule's detections change so certificates stay attributable.
-RULES_VERSION = "2026.12.6"
+RULES_VERSION = "2026.12.7"
 
 BUILTIN_RULES: list[Rule] = [
     # secrets pack
@@ -84,6 +85,7 @@ BUILTIN_RULES: list[Rule] = [
     manifest_rules.UnexpectedBinaryRule(),
     manifest_rules.OversizedSkillRule(),
     manifest_rules.BroadToolAccessRule(),
+    claims.BehaviourMismatchRule(),
     # supply-chain pack
     bytecode.CompiledBytecodeRule(),
     agent_config.AgentHookRule(),

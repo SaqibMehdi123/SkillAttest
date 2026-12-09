@@ -14,7 +14,7 @@ from skillattest.security.rules import Rule
 from skillattest.security.scanner import builtin_rules
 
 #: Built-in rule count. Update it deliberately when a rule is added or removed.
-EXPECTED_RULES = 26
+EXPECTED_RULES = 27
 
 
 def scan(path, **kwargs):

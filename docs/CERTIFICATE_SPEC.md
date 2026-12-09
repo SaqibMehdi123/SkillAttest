@@ -132,8 +132,33 @@ Trees without symlinks or git metadata hash identically under 0.2.2 and 0.3.0.
 6. **Content integrity** *(when a skill path is given)* — re-discover skills at the path and recompute `content_hash` per skill. A mismatch, a certificate entry **without** a content hash, a skill present on disk but not in the certificate, or a `collection_hash` mismatch makes the certificate **invalid**; a certified skill missing from disk is a warning.
 7. **Grade** — the certified grade must meet `--min-grade` (default `C`, i.e. grade F fails).
 8. **Waivers** *(only with `--strict`)* — any `policy.suppressed_rules` or `policy.ignored` entry fails verification.
+9. **Revocation** *(only with `--revocations [URL_OR_FILE]`)* — the certificate fails when a revocation list names its signing key (the fingerprint computed in step 3, never the recorded field), the certificate itself, any certified `content_hash` / `collection_hash`, or the keyless signer identity verified by Sigstore. A list that cannot be read is an operational error (exit 2), never a pass.
 
-Exit codes: `0` valid with no warnings · `1` invalid, any warning (expired, skill missing) or grade below `--min-grade` · `2` operational error (unreadable file, bad key).
+Exit codes: `0` valid with no warnings · `1` invalid, any warning (expired, skill missing), grade below `--min-grade`, or revoked · `2` operational error (unreadable file, bad key, unreadable revocation list).
+
+<a id="revocation"></a>
+## Revocation lists (`skillattest-revocations/v1`)
+
+A certificate stays valid until it expires, even if its signing key leaks or the skill turns out to be malicious. A revocation list closes that gap. Anyone can publish one (an issuer for its own keys, a company for skills it bans); SkillAttest publishes its own at <https://saqibmehdi123.github.io/SkillAttest/revocations.json> ([`revocations.json`](../revocations.json) in this repository, so every change is in the git history). `skillattest verify --revocations` checks that list; `--revocations <url-or-file>` checks another.
+
+```json
+{
+  "schema": "skillattest-revocations/v1",
+  "updated": "2026-12-09T00:00:00Z",
+  "entries": [
+    {"type": "key", "fingerprint": "<sha256 of the raw Ed25519 public key>", "reason": "key leaked", "revoked_at": "2026-12-09T00:00:00Z"},
+    {"type": "certificate", "certificate": "<sha256 of canonical_json(payload)>"},
+    {"type": "content", "content_hash": "<skillattest-tree-sha256>"},
+    {"type": "identity", "identity": "<keyless signer identity>"}
+  ]
+}
+```
+
+`reason` and `revoked_at` are optional. Lists are fetched over HTTPS only and capped at 5 MB. The certificate id (`sha256(canonical_json(payload))`) is shown by the [verification page](https://saqibmehdi123.github.io/SkillAttest/verify.html).
+
+## Verification in the browser
+
+[`verify.html`](https://saqibmehdi123.github.io/SkillAttest/verify.html) runs steps 1–5, 6 (when a folder is chosen) and 9 locally: it rebuilds the canonical JSON keeping every number exactly as written, verifies Ed25519 with WebCrypto, recomputes `skillattest-tree-sha256` for the chosen folder and checks the published revocation list. Nothing is uploaded. Keyless certificates are shown with their claimed identity but must be verified with the CLI (the Sigstore chain is not checked in the browser), and folders containing symbolic links need the CLI. A test runs the page's own script under Node and requires byte-identical results to the Python implementation.
 
 ## Artifacts layout
 

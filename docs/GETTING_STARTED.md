@@ -186,7 +186,15 @@ skillattest verify path/to/downloaded-skill --github-repo trusted-org/skills
 
 # signed with a key whose public half you were given:
 skillattest verify path/to/downloaded-skill --pubkey trusted-team.pub
+
+# also reject revoked keys and skills (SkillAttest's published list):
+skillattest verify path/to/downloaded-skill --revocations
 ```
+
+No terminal? Paste the certificate into the
+[verification page](https://saqibmehdi123.github.io/SkillAttest/verify.html):
+it checks the signature, expiry and revocation in your browser and, if you
+choose the skill's folder, that the files are unchanged. Nothing is uploaded.
 
 **Skills you did not write:** a skill can ship its own
 `.skillattest-ignore.yaml` to hide findings. To see everything anyway, add

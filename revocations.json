@@ -1,0 +1,6 @@
+{
+  "schema": "skillattest-revocations/v1",
+  "updated": "2026-12-09T00:00:00Z",
+  "about": "SkillAttest's revocation list. Checked by 'skillattest verify --revocations' and the verification page. Every change is in this repository's git history. Format: docs/CERTIFICATE_SPEC.md#revocation.",
+  "entries": []
+}

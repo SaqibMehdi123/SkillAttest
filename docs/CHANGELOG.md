@@ -14,6 +14,17 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
   (unchecked or matching hash-based caches, timestamp caches that match the
   source on disk, sourceless `.pyc` modules), and **low** for stale or
   orphaned caches that Python ignores. Rule pack `2026.12.6`.
+- **ST-SEC-025 — risky automatic hooks.** Hooks run commands without the user
+  typing or approving anything. SkillAttest now reads every hook definition
+  (plugin `hooks.json`, Codex hooks, `settings.json` and `plugin.json` hook
+  blocks, `statusLine` and `apiKeyHelper` commands) and the scripts they run,
+  and reports hooks that download or upload data, approve permission prompts
+  by themselves, rewrite the agent's own settings or instructions, or run
+  unpinned packages. Formatters, linters and guards that deny produce nothing.
+- **ST-SEC-026 — unsafe agent settings.** Reports shipped settings that turn
+  permission prompts off (`bypassPermissions`), allow every shell command,
+  redirect the model API (and the API key) to a third-party server, or start
+  every project MCP server automatically.
 
 ## [0.5.2] — 2026-12-09
 

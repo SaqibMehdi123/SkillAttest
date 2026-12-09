@@ -54,6 +54,10 @@ dev = [
 keyless = [
     "sigstore>=4.5,<5; python_version >= '3.11'",
 ]
+# Optional AI security review (--deep) with Claude.
+ai = [
+    "anthropic>=2.0,<3",
+]
 
 [project.scripts]
 skillattest = "skillattest.cli:main"

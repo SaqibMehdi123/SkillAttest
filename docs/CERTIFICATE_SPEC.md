@@ -69,6 +69,7 @@ Any re-serialization must use this form; changing whitespace alone does not chan
 | `policy.ignored` | object[] (optional) | Present only when a `.skillattest-ignore.yaml` waived findings: one entry per used waiver with `rule`, `files` (patterns), `reason`, `source` (the ignore file, relative to the target) and `findings` (how many it hid). `verify --strict` rejects certificates with any waiver |
 | `evaluation.mode` | string | `deterministic` or `deterministic+llm-judge` |
 | `evaluation.llm_model` | string\|null | Judge model when one was actually used |
+| `evaluation.ai_review` | object\|null | `--deep` AI security review: `model`, `prompt_version`, `units`, `findings`, `unverified_dropped`, `errors`; null when no AI review ran |
 | `evaluation.network` / `evaluation.sandbox` | string | Operator policy: `block\|allow`, `local\|docker` |
 | `evaluation.network_enforcement` / `evaluation.filesystem_enforcement` | string[] | Isolation actually applied (`namespace`, `docker`, `proxy`, `none`, `allowed`; `not-run` without a suite) |
 | `evaluation.unsafe_local_allowed` | bool | Whether `--allow-unsafe-local` was in effect |

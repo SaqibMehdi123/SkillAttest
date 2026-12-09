@@ -86,15 +86,20 @@ class UnitScan:
     findings: list[Finding] = field(default_factory=list)
     #: What the unit can do (``security.capabilities``): ``[{"id", "label", "files"}]``.
     capabilities: list[dict] = field(default_factory=list)
+    #: ``--deep`` AI review record (``security.deep_review``), when one ran.
+    deep_review: dict | None = None
 
     def to_dict(self) -> dict:
-        return {
+        data = {
             "unit": self.unit_name,
             "format": self.format_id,
             "unit_path": self.unit_path,
             "findings": [f.to_dict() for f in self.findings],
             "capabilities": self.capabilities,
         }
+        if self.deep_review is not None:
+            data["deep_review"] = self.deep_review
+        return data
 
 
 @dataclass
@@ -111,6 +116,8 @@ class ScanReport:
     scan_root: str = ""
     #: Waivers applied from ``.skillattest-ignore.yaml`` files (see :mod:`.ignores`).
     ignored: list = field(default_factory=list)
+    #: ``--deep`` run summary (model, counts), or None when no AI review ran.
+    ai_review: dict | None = None
 
     def scan_root_to_uri(self) -> str:
         """The scan root as a ``file:///.../`` base URI, or "" when unknown.
@@ -179,4 +186,5 @@ class ScanReport:
             "duration_ms": self.duration_ms,
             "scan_root": self.scan_root,
             "ignored": [i.to_dict() for i in self.ignored],
+            "ai_review": self.ai_review,
         }

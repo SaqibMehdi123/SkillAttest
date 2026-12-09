@@ -12,7 +12,8 @@ Schema (v1) — full documentation in docs/CERTIFICATE_SPEC.md::
       "score": 92.5,
       "grade_reasons": ["..."],
       "policy": {"fail_on": "high", "suppressed_rules": []},
-      "evaluation": {"mode": "deterministic" | "deterministic+llm-judge", "llm_model": null},
+      "evaluation": {"mode": "deterministic" | "deterministic+llm-judge", "llm_model": null,
+                     "ai_review": null},
       "security": {"passed": true, "counts": {...}, "total_findings": 2},
       "tests": {"suites": 1, "cases": 4, "passed": 4, "failed": 0, "errored": 0,
                 "pass_rate": 1.0, "judge_used": false, "judge_skipped": 0},
@@ -247,6 +248,8 @@ def build_payload(
     evaluation = {
         "mode": "deterministic+llm-judge" if judge_used else "deterministic",
         "llm_model": llm_model if judge_used else None,
+        # ``--deep`` AI security review (model, counts), or None.
+        "ai_review": getattr(report, "ai_review", None),
     }
     if evaluation_policy:
         evaluation.update(evaluation_policy)

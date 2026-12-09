@@ -66,6 +66,17 @@ RULE_STANDARDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "ST-SEC-026": (("AST03", "AST06"), ("CWE-250", "CWE-276")),
     "ST-SEC-027": (("AST05", "AST07"), ("CWE-829", "CWE-1427")),
     "ST-SEC-028": (("AST01", "AST04"), ("CWE-912",)),
+    "ST-SEC-029": (("AST01", "AST08"), ("CWE-1427", "CWE-451")),
+    # --deep AI review categories (security.deep_review).
+    "ST-AI-MALICIOUS-INSTRUCTION": (("AST01",), ("CWE-1427",)),
+    "ST-AI-DATA-EXFILTRATION": (("AST01",), ("CWE-200",)),
+    "ST-AI-CREDENTIAL-ACCESS": (("AST01", "AST03"), ("CWE-522",)),
+    "ST-AI-HIDDEN-BEHAVIOR": (("AST01", "AST04"), ("CWE-912",)),
+    "ST-AI-REMOTE-CONTROL": (("AST05",), ("CWE-829",)),
+    "ST-AI-DESTRUCTIVE-ACTION": (("AST01",), ()),
+    "ST-AI-PRIVILEGE-ESCALATION": (("AST03",), ("CWE-250",)),
+    "ST-AI-SCANNER-MANIPULATION": (("AST01", "AST08"), ("CWE-1427", "CWE-451")),
+    "ST-AI-UNSAFE-CODE": (("AST01",), ()),
 }
 
 #: OWASP risks addressed by SkillAttest features rather than by one rule.
@@ -75,7 +86,7 @@ PRODUCT_COVERAGE: dict[str, str] = {
     "AST04": "Manifest validation for every supported format.",
     "AST06": "Functional tests run in a network-isolated sandbox.",
     "AST07": "'skillattest verify' fails as soon as one byte changes after certification.",
-    "AST08": "Static rules plus context-aware severity, binary string extraction and bytecode header analysis.",
+    "AST08": "Static rules plus context-aware severity, binary string extraction, bytecode header analysis and an optional AI review (--deep) whose claims are verified against the files.",
     "AST09": "Certificates with expiry and suppressions on record form an auditable inventory.",
     "AST10": "One certificate format across Agent Skills, Claude plugins, Vercel skills and MCP configs.",
 }

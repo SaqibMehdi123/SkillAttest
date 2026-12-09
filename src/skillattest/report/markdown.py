@@ -42,6 +42,10 @@ def render_markdown_report(
             "- OWASP Agentic Skills Top 10: "
             + ", ".join(f"{ast} {OWASP_AST[ast]} ({n})" for ast, n in owasp.items())
         )
+    if report.ai_review:
+        from .console import ai_review_line
+
+        lines.append(f"- AI review (`--deep`): {ai_review_line(report.ai_review)}; quotes verified against the files")
     suppressed = []
     if payload is not None:
         suppressed = list(payload.get("policy", {}).get("suppressed_rules") or [])

@@ -43,6 +43,7 @@ from .security import (
     resolve_rules,
     scan_units,
 )
+from .security.deep_review import apply_deep_review
 from .security.models import Severity
 from .testing.judges import get_judge
 from .testing.sandbox import DEFAULT_MAX_CASE_TIMEOUT, SandboxPolicy, choose_mode
@@ -154,6 +155,22 @@ def _add_exec_options(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_deep_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--deep",
+        action="store_true",
+        help=(
+            "also run an AI security review that reads the whole skill. Sends the skill's "
+            "files to Anthropic; needs skillattest[ai] and 'ant auth login' or ANTHROPIC_API_KEY"
+        ),
+    )
+    parser.add_argument(
+        "--deep-model",
+        metavar="MODEL",
+        help="model for --deep (default: $SKILLATTEST_DEEP_MODEL or claude-opus-5-5)",
+    )
+
+
 def _add_output_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", help="machine-readable JSON output on stdout")
     parser.add_argument("--no-color", action="store_true", help="disable ANSI colors")
@@ -181,11 +198,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="fail when problems reach this severity (default: high)",
     )
     _add_ignore_option(p_check)
+    _add_deep_options(p_check)
     _add_exec_options(p_check)
     _add_output_options(p_check)
 
     p_scan = sub.add_parser("scan", help="security-scan a skill or skill collection (full findings list)")
     _add_scan_options(p_scan)
+    _add_deep_options(p_scan)
     _add_output_options(p_scan)
 
     p_test = sub.add_parser("test", help="run a skill's functional test suite in a sandbox")
@@ -195,6 +214,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_certify = sub.add_parser("certify", help="scan + test + grade + signed certificate + badge")
     _add_scan_options(p_certify)
+    _add_deep_options(p_certify)
     _add_exec_options(p_certify)
     _add_output_options(p_certify)
     p_certify.add_argument("--key", help="path to the Ed25519 private key (default: ~/.skillattest/skillattest.key)")
@@ -319,6 +339,8 @@ def _resolve_certificate(cert_arg: str, skill_arg: str | None) -> tuple[Path, st
 def _cmd_scan(args) -> int:
     units = discover_skills(args.path)
     report = scan_units(units, resolve_rules(args.rules_dir), Severity.parse(args.fail_on))
+    if args.deep:
+        apply_deep_review(report, units, model=args.deep_model)
     apply_suppressions(report, args.suppress)
     warnings = [] if args.no_ignore_file else apply_ignore_files(report, units, args.path)
     if args.sarif:
@@ -370,6 +392,8 @@ def _cmd_certify(args) -> int:
         base_policy=_sandbox_policy(args),
         write_sarif=True,
         jobs=args.jobs,
+        deep=args.deep,
+        deep_model=args.deep_model,
     )
     if args.sarif and outcome.sarif_path:
         # --sarif requested a specific location; copy the generated one.
@@ -413,6 +437,8 @@ def _cmd_check(args) -> int:
         judge=get_judge(),
         use_ignore_files=not args.no_ignore_file,
         jobs=args.jobs,
+        deep=args.deep,
+        deep_model=args.deep_model,
     )
     if args.json:
         _emit_json(outcome.to_dict())

@@ -20,6 +20,7 @@ from .cert.models import UnitGrade
 from .formats.base import SkillUnit, discover_skills
 from .pipeline import grade_units, run_unit_suites
 from .security import apply_ignore_files, resolve_rules, scan_units
+from .security.deep_review import apply_deep_review
 from .security.models import Finding, ScanReport, Severity
 from .testing.runner import RunSummary
 from .testing.sandbox import DEFAULT_MAX_CASE_TIMEOUT, SandboxPolicy, choose_mode
@@ -153,6 +154,7 @@ class CheckOutcome:
             },
             "ignored": [i.to_dict() for i in self.report.ignored],
             "capabilities": {u.unit_name: u.capabilities for u in self.report.units},
+            "ai_review": self.report.ai_review,
             "tests": {
                 "has_tests": self.has_tests,
                 "ran": bool(self.summaries),
@@ -185,15 +187,24 @@ def check(
     judge=None,
     use_ignore_files: bool = True,
     jobs: int = 1,
+    deep: bool = False,
+    deep_model: str | None = None,
+    deep_client=None,
 ) -> CheckOutcome:
     """Scan, test (when isolation is available) and grade ``path``.
 
+    ``deep`` adds the AI security review (:mod:`.security.deep_review`);
+    it sends the skill's files to the model provider.
+
     Raises :class:`~skillattest.errors.SkillAttestError` only for
-    operational problems (unreadable path, malformed test suite).
+    operational problems (unreadable path, malformed test suite, ``deep``
+    without the SDK or credentials).
     """
     target = Path(path)
     units = discover_skills(target)
     report = scan_units(units, resolve_rules(None), fail_on=fail_on)
+    if deep:
+        apply_deep_review(report, units, client=deep_client, model=deep_model)
     warnings: list[str] = []
     if use_ignore_files:
         warnings += apply_ignore_files(report, units, target)

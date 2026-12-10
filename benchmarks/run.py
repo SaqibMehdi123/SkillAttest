@@ -264,6 +264,10 @@ def render_markdown(tools, corpus_rows, corpus_stats, external_stats, dataset_st
         f"{first['malicious']} malicious and {first['benign']} benign skills "
         "([corpus.py](corpus.py), methodology in [README.md](README.md)).",
         "",
+        "The corpus was written by the SkillAttest authors, who also wrote the rules, so its "
+        "numbers flatter SkillAttest: treat them as a regression test. Independent datasets "
+        "(`--dataset`) are the fairer measure.",
+        "",
         "**Block** = the tool fails the skill (a CI gate stops it). **Flag** = the tool at least asks a human to review it.",
         "",
         "## Labelled corpus",

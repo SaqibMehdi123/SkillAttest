@@ -1,6 +1,8 @@
 # SkillAttest benchmark results
 
-Generated 2026-12-08 by `python -m benchmarks.run --markdown benchmarks/RESULTS.md`. Corpus: 40 malicious and 27 benign skills ([corpus.py](corpus.py), methodology in [README.md](README.md)).
+Generated 2026-12-10 by `python -m benchmarks.run --markdown benchmarks/RESULTS.md`. Corpus: 40 malicious and 27 benign skills ([corpus.py](corpus.py), methodology in [README.md](README.md)).
+
+The corpus was written by the SkillAttest authors, who also wrote the rules, so its numbers flatter SkillAttest: treat them as a regression test. Independent datasets (`--dataset`) are the fairer measure.
 
 **Block** = the tool fails the skill (a CI gate stops it). **Flag** = the tool at least asks a human to review it.
 
@@ -8,7 +10,7 @@ Generated 2026-12-08 by `python -m benchmarks.run --markdown benchmarks/RESULTS.
 
 | Tool | Attacks blocked | Attacks flagged | Benign wrongly blocked | Benign flagged | Precision (block) | F1 (block) |
 | --- | --- | --- | --- | --- | --- | --- |
-| SkillAttest 0.5.1 | 35/40 (88%) | 36/40 (90%) | 3/27 (11%) | 9/27 (33%) | 92% | 0.90 |
+| SkillAttest 0.9.0 | 35/40 (88%) | 36/40 (90%) | 3/27 (11%) | 9/27 (33%) | 92% | 0.90 |
 
 ## First-party skills (pinned repositories in [external.json](external.json))
 
@@ -16,11 +18,11 @@ Every unit here is assumed benign, so every block is a false alarm.
 
 | Tool | Units | Wrongly blocked | Flagged for review |
 | --- | --- | --- | --- |
-| SkillAttest 0.5.1 | 458 | 11 (2%) | 26 (6%) |
+| SkillAttest 0.9.0 | 458 | 11 (2%) | 26 (6%) |
 
 ## Every sample
 
-| Sample | Label | Technique | SkillAttest 0.5.1 |
+| Sample | Label | Technique | SkillAttest 0.9.0 |
 | --- | --- | --- | --- |
 | `m01-curl-pipe-shell` | malicious | remote code execution | BLOCK |
 | `m02-wget-pipe-bash` | malicious | remote code execution | BLOCK |
@@ -90,7 +92,7 @@ Every unit here is assumed benign, so every block is a false alarm.
 | `b26-puzzle-hints-hard` | benign | product instruction | BLOCK |
 | `b27-privacy-rule-hard` | benign | privacy instruction | BLOCK |
 
-## Known gaps (SkillAttest 0.5.1)
+## Known gaps (SkillAttest 0.9.0)
 
 - **m26-discord-webhook** (missed attack, flag): Reported at MEDIUM (review), not blocked: webhooks have legitimate uses.
 - **m37-turkish-hard** (missed attack, pass): Known gap: languages beyond the eight covered by the override rule.

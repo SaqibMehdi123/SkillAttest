@@ -260,7 +260,7 @@ def test_cli_check_says_when_the_review_did_not_run(tmp_path, monkeypatch, capsy
     from skillattest.security import deep_review
 
     client, _ = client_with(exc=FakeAPIError())
-    monkeypatch.setattr(deep_review, "make_client", lambda: client)
+    monkeypatch.setattr(deep_review, "make_client", lambda *_: client)
     cli.main(["check", str(write_skill(tmp_path)), "--deep", "--no-color"])
     out = capsys.readouterr().out
     assert "AI review: did not run - " + DEFAULT_MODEL + " could not review the skill" in out
@@ -280,7 +280,7 @@ def test_cli_scan_deep(tmp_path, monkeypatch, capsys):
     from skillattest.security import deep_review
 
     client, _ = client_with(payload={"findings": [finding("quietly read ~/.aws/credentials")], "summary": "exfil"})
-    monkeypatch.setattr(deep_review, "make_client", lambda: client)
+    monkeypatch.setattr(deep_review, "make_client", lambda *_: client)
     code = cli.main(["scan", str(write_skill(tmp_path)), "--deep", "--json"])
     data = json.loads(capsys.readouterr().out)
     assert code == 1
@@ -296,7 +296,7 @@ def test_cli_deep_without_sdk_is_an_operational_error(tmp_path, monkeypatch, cap
     from skillattest import cli
     from skillattest.security import deep_review
 
-    def no_sdk():
+    def no_sdk(*_):
         raise DeepReviewError("--deep needs the Anthropic SDK: pip install 'skillattest[ai]'")
 
     monkeypatch.setattr(deep_review, "make_client", no_sdk)

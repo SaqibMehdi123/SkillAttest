@@ -449,6 +449,11 @@ function show(r) {
   }));
   const p = r.payload, ev = p.evaluation || {}, tests = p.tests || {}, sec = p.security || {};
   const counts = sec.counts || {};
+  const ai = ev.ai_review;
+  const aiWho = ai ? `${ai.model}${ai.provider && ai.provider !== "anthropic" ? ` (${ai.provider})` : ""}` : "";
+  const aiText = !ai ? "not used"
+    : ai.errors && ai.errors >= (ai.units || 0) ? `${aiWho}: did not run`
+    : `${aiWho}: ${ai.findings} finding(s), quotes verified`;
   const facts = [
     ["Grade", `${p.grade ?? "?"} (score ${p.score ?? "?"})`],
     ["Issued", String(p.issued_at || "?").replace("T", " ").replace("Z", " UTC")],
@@ -458,7 +463,7 @@ function show(r) {
     ["Security findings", Object.entries(counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(", ") || "none"],
     ["Tests", tests.cases ? `${tests.passed} of ${tests.cases} passed` : "no test suite"],
     ["Checked by", `skillattest ${(p.tool && p.tool.version) || "?"}, rules ${(p.tool && p.tool.rules_version) || "?"}`],
-    ["AI review", ev.ai_review ? `${ev.ai_review.model}: ${ev.ai_review.findings} finding(s), quotes verified` : "not used"],
+    ["AI review", aiText],
     ["Waived", [...((p.policy && p.policy.suppressed_rules) || []), ...(((p.policy && p.policy.ignored) || []).map((i) => i.rule))].join(", ") || "nothing"],
     ["Certificate id", r.certId],
   ];

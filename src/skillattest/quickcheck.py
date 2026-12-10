@@ -205,6 +205,7 @@ def check(
     deep: bool = False,
     deep_model: str | None = None,
     deep_client=None,
+    deep_provider: str | None = None,
     run_tests: bool = True,
 ) -> CheckOutcome:
     """Scan, test (when isolation is available) and grade ``path``.
@@ -220,7 +221,7 @@ def check(
     units = discover_skills(target)
     report = scan_units(units, resolve_rules(None), fail_on=fail_on)
     if deep:
-        apply_deep_review(report, units, client=deep_client, model=deep_model)
+        apply_deep_review(report, units, client=deep_client, model=deep_model, provider=deep_provider)
     warnings: list[str] = []
     if use_ignore_files:
         warnings += apply_ignore_files(report, units, target)

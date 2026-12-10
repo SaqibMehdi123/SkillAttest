@@ -66,10 +66,22 @@ inputs:
   deep:
     description: >-
       Also run the AI security review (true|false). Sends the skill's
-      agent-facing files to Anthropic. Set ANTHROPIC_API_KEY in the calling
-      step's env from a repository secret.
+      agent-facing files to the AI provider. Put the provider's key (for
+      example ANTHROPIC_API_KEY or OPENAI_API_KEY) in the calling step's env
+      from a repository secret.
     required: false
     default: 'false'
+  deep-provider:
+    description: >-
+      AI provider for 'deep': anthropic (default), openai, gemini, openrouter,
+      groq, mistral, deepseek, ollama or custom.
+    required: false
+    default: ''
+  deep-model:
+    description: >-
+      Model for 'deep'. Required for providers other than anthropic.
+    required: false
+    default: ''
 
 outputs:
   grade:
@@ -151,6 +163,8 @@ runs:
         SC_UNSIGNED: ${{ inputs.unsigned }}
         SC_KEYLESS: ${{ inputs.keyless }}
         SC_DEEP: ${{ inputs.deep }}
+        SC_DEEP_PROVIDER: ${{ inputs.deep-provider }}
+        SC_DEEP_MODEL: ${{ inputs.deep-model }}
         # Signing: set SKILLATTEST_SIGNING_KEY in the *calling step's* env to the
         # base64 of your Ed25519 private key (e.g. from a repository secret);
         # the variable is inherited by these steps automatically:
@@ -188,6 +202,8 @@ runs:
         fi
         if [ "$SC_DEEP" = "true" ]; then
           ARGS+=(--deep)
+          if [ -n "$SC_DEEP_PROVIDER" ]; then ARGS+=(--deep-provider "$SC_DEEP_PROVIDER"); fi
+          if [ -n "$SC_DEEP_MODEL" ]; then ARGS+=(--deep-model "$SC_DEEP_MODEL"); fi
         fi
 
         KEY_FILE=""

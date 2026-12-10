@@ -70,9 +70,9 @@ def ai_review_line(ai_review: dict | None) -> str:
     if ai_review_failed(ai_review):
         errors = ai_review.get("errors", 0)
         what = "the skill" if errors == 1 else f"any of the {errors} skills"
-        return f"did not run - {ai_review.get('model', '?')} could not review {what}"
+        return f"did not run - {_reviewer(ai_review)} could not review {what}"
     found = ai_review.get("findings", 0)
-    line = f"{ai_review.get('model', '?')} found {found} problem{'s' if found != 1 else ''}"
+    line = f"{_reviewer(ai_review)} found {found} problem{'s' if found != 1 else ''}"
     extras = []
     dropped = ai_review.get("unverified_dropped", 0)
     if dropped:
@@ -81,6 +81,13 @@ def ai_review_line(ai_review: dict | None) -> str:
     if errors:
         extras.append(f"{errors} skill{'s' if errors != 1 else ''} could not be reviewed")
     return line + (f" ({', '.join(extras)})" if extras else "")
+
+
+def _reviewer(ai_review: dict) -> str:
+    """``claude-opus-5-5``, or ``gpt-x (openai)`` for other providers."""
+    model = ai_review.get("model", "?")
+    provider = ai_review.get("provider") or "anthropic"
+    return model if provider == "anthropic" else f"{model} ({provider})"
 
 
 def ai_review_failed(ai_review: dict | None) -> bool:

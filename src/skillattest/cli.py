@@ -45,6 +45,7 @@ from .security import (
     resolve_rules,
     scan_units,
 )
+from .security.ai_providers import PROVIDER_NAMES
 from .security.deep_review import apply_deep_review
 from .security.models import Severity
 from .testing.judges import get_judge
@@ -167,13 +168,27 @@ def _add_deep_options(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help=(
             "also run an AI security review that reads the whole skill. Sends the skill's "
-            "files to Anthropic; needs skillattest[ai] and 'ant auth login' or ANTHROPIC_API_KEY"
+            "files to the AI provider (default Anthropic: needs skillattest[ai] and "
+            "'ant auth login' or ANTHROPIC_API_KEY)"
+        ),
+    )
+    parser.add_argument(
+        "--deep-provider",
+        metavar="NAME",
+        choices=PROVIDER_NAMES,
+        help=(
+            "AI provider for --deep: " + ", ".join(PROVIDER_NAMES) + " "
+            "(default: $SKILLATTEST_DEEP_PROVIDER or anthropic). Others read their usual "
+            "key variable, e.g. OPENAI_API_KEY or GEMINI_API_KEY; ollama needs none"
         ),
     )
     parser.add_argument(
         "--deep-model",
         metavar="MODEL",
-        help="model for --deep (default: $SKILLATTEST_DEEP_MODEL or claude-opus-5-5)",
+        help=(
+            "model for --deep (default: $SKILLATTEST_DEEP_MODEL, or claude-opus-5-5 for "
+            "anthropic; required for other providers)"
+        ),
     )
 
 
@@ -366,7 +381,7 @@ def _scan(args, path, remote) -> int:
     units = discover_skills(path)
     report = scan_units(units, resolve_rules(args.rules_dir), Severity.parse(args.fail_on))
     if args.deep:
-        apply_deep_review(report, units, model=args.deep_model)
+        apply_deep_review(report, units, model=args.deep_model, provider=args.deep_provider)
     apply_suppressions(report, args.suppress)
     if remote is not None:
         # Someone else's skill must not waive its own findings.
@@ -439,6 +454,7 @@ def _cmd_certify(args) -> int:
         jobs=args.jobs,
         deep=args.deep,
         deep_model=args.deep_model,
+        deep_provider=args.deep_provider,
     )
     if args.sarif and outcome.sarif_path:
         # --sarif requested a specific location; copy the generated one.
@@ -494,6 +510,7 @@ def _check(args, path, remote) -> int:
         jobs=args.jobs,
         deep=args.deep,
         deep_model=args.deep_model,
+        deep_provider=args.deep_provider,
     )
     if remote is not None:
         outcome.remote = remote

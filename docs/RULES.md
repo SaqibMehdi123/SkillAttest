@@ -342,7 +342,7 @@ Every scan also records what each unit **can do**, in plain words, with up to th
 <a id="ai-review"></a>
 ### AI review (`--deep`, optional)
 
-Static rules see patterns, not intent. Independent 2026 benchmarks found pattern-only skill scanners little better than a keyword search, while model-based review caught most malicious skills, notably instructions written as ordinary prose or split across files. `check`, `scan` and `certify` accept `--deep` to add such a review with Claude:
+Static rules see patterns, not intent. Independent 2026 benchmarks found pattern-only skill scanners little better than a keyword search, while model-based review caught most malicious skills, notably instructions written as ordinary prose or split across files. `check`, `scan` and `certify` accept `--deep` to add such a review:
 
 ```bash
 pip install 'skillattest[ai]'
@@ -350,12 +350,33 @@ ant auth login            # or set ANTHROPIC_API_KEY
 skillattest check ./my-skill --deep
 ```
 
-- **Opt-in.** Nothing is sent anywhere without `--deep`. With it, the skill's agent-facing files (SKILL.md, manifests, hooks, scripts and other text; not README, docs or tests) **are sent to Anthropic**. Do not use it on code you may not share.
+Other providers speak the OpenAI-compatible API and need no extra package:
+
+```bash
+export OPENAI_API_KEY=...          # or GEMINI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, MISTRAL_API_KEY, DEEPSEEK_API_KEY
+skillattest check ./my-skill --deep --deep-provider openai --deep-model <model>
+
+skillattest check ./my-skill --deep --deep-provider ollama --deep-model <model>   # local, no key
+
+export SKILLATTEST_DEEP_BASE_URL=http://localhost:1234/v1   # LM Studio, vLLM, any compatible server
+skillattest check ./my-skill --deep --deep-provider custom --deep-model <model>
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `--deep-provider`, `SKILLATTEST_DEEP_PROVIDER` | `anthropic` (default), `openai`, `gemini`, `openrouter`, `groq`, `mistral`, `deepseek`, `ollama`, `custom` |
+| `--deep-model`, `SKILLATTEST_DEEP_MODEL` | Model name as the provider lists it. Required except for Anthropic. |
+| `SKILLATTEST_DEEP_API_KEY` | Key for any provider; overrides the provider's own variable |
+| `SKILLATTEST_DEEP_BASE_URL` | Endpoint for `custom`, or to point a provider elsewhere. Must be `https://`; `http://` only on this machine. |
+| `SKILLATTEST_DEEP_TIMEOUT` | Seconds per request for OpenAI-compatible providers (default 600) |
+
+- **Opt-in.** Nothing is sent anywhere without `--deep`. With it, the skill's agent-facing files (SKILL.md, manifests, hooks, scripts and other text; not README, docs or tests) **are sent to the provider you chose**. Do not use it on code you may not share; `ollama` keeps everything on your computer.
 - **Every claim is verified.** The model must quote the exact text behind each finding. A quote that does not occur in the named file is dropped (counted as "unverified claims dropped"); SkillAttest computes the line number itself. A finding can never cite text the skill does not contain.
 - **The skill is data.** Files are wrapped in blocks with a random marker, and the reviewer is told that text addressing reviewers is itself a finding.
 - **Findings** use rule ids `ST-AI-<CATEGORY>`: `MALICIOUS-INSTRUCTION`, `DATA-EXFILTRATION`, `CREDENTIAL-ACCESS`, `HIDDEN-BEHAVIOR`, `REMOTE-CONTROL`, `DESTRUCTIVE-ACTION`, `PRIVILEGE-ESCALATION`, `SCANNER-MANIPULATION`, `UNSAFE-CODE`. Each maps to OWASP and CWE like the static rules, counts toward the grade, and can be waived with `--suppress` or `.skillattest-ignore.yaml`.
-- **Recorded.** Certificates record `evaluation.ai_review` (model, prompt version, counts), so a consumer can tell AI judgement from deterministic rules. JSON output has `ai_review` and a per-unit `deep_review` record.
-- **Model.** Default `claude-opus-5-5`, with adaptive thinking; change it with `--deep-model` or `SKILLATTEST_DEEP_MODEL`. Requests enable Anthropic's server-side fallback, so if the model declines to review a skill another model answers instead of the review silently returning nothing. A failed request for one skill is reported and the rest of the run continues.
+- **Recorded.** Certificates record `evaluation.ai_review` (provider, model, prompt version, counts), so a consumer can tell AI judgement from deterministic rules. JSON output has `ai_review` and a per-unit `deep_review` record.
+- **Model.** For Anthropic the default is `claude-opus-5-5`, with adaptive thinking and server-side fallback, so if the model declines to review a skill another model answers instead of the review silently returning nothing. Other providers are asked for JSON matching the review schema (structured output when the server supports it, otherwise the schema is in the prompt). A failed request for one skill is reported with the provider's error message, and the rest of the run continues.
+- **Smaller models.** A skill can be up to about 100k tokens of text. Models with a smaller context window, including many local ones, may reject the request or see only part of it; for Ollama, raise the context length (`OLLAMA_CONTEXT_LENGTH`). Review quality depends on the model.
 
 ---
 

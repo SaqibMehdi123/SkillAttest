@@ -4,6 +4,23 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-10
+
+### Added
+
+- **`--deep` works with other AI providers.** `--deep-provider` (or
+  `SKILLATTEST_DEEP_PROVIDER`) picks `openai`, `gemini`, `openrouter`, `groq`,
+  `mistral`, `deepseek`, `ollama` (a free local model, nothing leaves the
+  computer) or `custom` (any OpenAI-compatible server via
+  `SKILLATTEST_DEEP_BASE_URL`). Anthropic stays the default. Keys come from each
+  provider's usual variable (`OPENAI_API_KEY`, `GEMINI_API_KEY`, ...) or
+  `SKILLATTEST_DEEP_API_KEY`; no extra package is needed. Plain `http://` is
+  accepted only on the same machine. Findings are verified against the files
+  exactly as before, and certificates record `ai_review.provider`.
+- GitHub Action inputs `deep-provider` and `deep-model`.
+- README lists every command (`keygen`, `formats`, `rules --owasp` were
+  missing) and the options used most.
+
 ## [0.7.1] — 2026-12-09
 
 ### Fixed

@@ -100,7 +100,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.7.1
+      - uses: SaqibMehdi123/SkillAttest@v0.8.0
         with:
           path: .              # the skill, or a folder of skills
           upload-sarif: 'false'
@@ -115,7 +115,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.7.1
+      - uses: SaqibMehdi123/SkillAttest@v0.8.0
         with:
           path: .
           upload-sarif: 'false'
@@ -223,6 +223,7 @@ protect against.
 | Know if a skill is safe and works | `skillattest check <skill>` |
 | Check a skill on GitHub before installing it | `skillattest check https://github.com/owner/repo` |
 | Add an AI review of the skill's intent | `skillattest check <skill> --deep` |
+| Use another AI provider, or a free local model | `skillattest check <skill> --deep --deep-provider ollama --deep-model <model>` |
 | See every finding in detail | `skillattest scan <skill>` |
 | Add tests to my skill | `skillattest init <skill>` |
 | Run only the tests | `skillattest test <skill>` |

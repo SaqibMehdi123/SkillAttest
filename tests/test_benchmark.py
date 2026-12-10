@@ -57,3 +57,21 @@ class TestOtherTools:
         passer = CommandTool(f'lenient={python} -c "import sys; sys.exit(0)" {{path}}')
         assert blocker.evaluate(tmp_path).blocked
         assert not passer.evaluate(tmp_path).blocked
+
+    def test_exit_codes_flag_and_error(self, tmp_path):
+        python = Path(sys.executable).as_posix()
+        flagger = CommandTool(f'review={python} -c "import sys; sys.exit(3)" {{path}}')
+        broken = CommandTool(f'broken={python} -c "import sys; sys.exit(2)" {{path}}')
+        flag = flagger.evaluate(tmp_path)
+        assert flag.flagged and not flag.blocked
+        error = broken.evaluate(tmp_path)
+        assert not error.blocked and not error.flagged
+        assert error.detail.startswith("error")
+
+    def test_unscanned_samples_are_shown_not_hidden(self, tmp_path):
+        python = Path(sys.executable).as_posix()
+        out = tmp_path / "report.md"
+        assert main(["--tool", f'broken={python} -c "import sys; sys.exit(2)" {{path}}', "--markdown", str(out)]) == 0
+        report = out.read_text(encoding="utf-8")
+        assert "| not scanned |" in report
+        assert f"Not scanned: broken: {len(SAMPLES)}." in report

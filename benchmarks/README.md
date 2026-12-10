@@ -74,14 +74,19 @@ a Linux runner, scores it and attaches the results to the run.
 ## Compare another scanner
 
 Any tool with a command line can be added; `{path}` is replaced with the
-sample folder and a **non-zero exit code counts as a block**:
+sample folder. The exit code is read as: **0** pass, **1** block, **3** flag
+for review only, **anything else** the tool could not scan the sample. Samples
+a tool could not scan show as "not scanned" and are counted in the report, so
+a crash never looks like a catch.
 
 ```bash
 python -m benchmarks.run --tool "other-scanner=other-scanner scan {path}" --markdown /tmp/compare.md
 ```
 
-Wrap tools whose exit codes mean something else in a small script. Please
-publish the exact command and tool version with any comparison.
+Wrap tools whose exit codes mean something else in a small script, like
+[adapters/cisco_skill_scanner.py](adapters/cisco_skill_scanner.py) does for
+Cisco skill-scanner. Please publish the exact command and tool version with
+any comparison. Our own comparison is in [COMPARISON.md](COMPARISON.md).
 
 ## Regression gate
 

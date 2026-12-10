@@ -13,7 +13,10 @@ Two operating points are measured for every tool:
 
 * **block** - the verdict a CI gate acts on (SkillAttest: grade F / scan fails);
 * **flag**  - anything a reviewer is asked to look at (SkillAttest: a medium+
-  finding). A ``--tool`` command is judged by its exit code: non-zero = block.
+  finding). A ``--tool`` command is judged by its exit code: ``0`` = pass,
+  ``1`` = block, ``3`` = flagged for review only, anything else = the tool
+  failed on that sample (counted as an error, never as a block). Scanners
+  that use other codes get a small adapter, see ``benchmarks/adapters/``.
 """
 
 from __future__ import annotations
@@ -69,13 +72,15 @@ class SkillAttestTool:
 
 
 class CommandTool:
-    """Any scanner with a CLI: ``{path}`` is replaced; non-zero exit = block."""
+    """Any scanner with a CLI: ``{path}`` is replaced. Exit 0 = pass, 1 = block,
+    3 = flag only, anything else = error (so a crash never counts as a catch)."""
 
     def __init__(self, spec: str) -> None:
         name, sep, template = spec.partition("=")
         if not sep or "{path}" not in template:
             raise SystemExit(f"--tool expects NAME=COMMAND containing {{path}}, got {spec!r}")
         self.name, self.template = name.strip(), template.strip()
+        self.spec = spec
 
     def evaluate(self, path: Path) -> Verdict:
         argv = [part.replace("{path}", str(path)) for part in shlex.split(self.template)]
@@ -85,7 +90,12 @@ class CommandTool:
             code = proc.returncode
         except (OSError, subprocess.TimeoutExpired) as exc:
             return Verdict(False, False, time.perf_counter() - started, f"error: {exc}")
-        return Verdict(code != 0, code != 0, time.perf_counter() - started, f"exit {code}")
+        seconds = time.perf_counter() - started
+        if code in (0, 1):
+            return Verdict(code == 1, code == 1, seconds, f"exit {code}")
+        if code == 3:
+            return Verdict(False, True, seconds, "exit 3 (review)")
+        return Verdict(False, False, seconds, f"error: exit {code}")
 
 
 # --- corpora ---------------------------------------------------------------------
@@ -182,10 +192,12 @@ def dataset_samples(root: Path, limit: int = 0) -> list[tuple[str, str, Path]]:
     return samples
 
 
-def _evaluate_dataset_sample(args: tuple[str, str]) -> tuple[str, bool, bool, float, str]:
-    sample_id, path = args
+def _evaluate_dataset_sample(args: tuple[str | None, str, str]) -> tuple[str, bool, bool, float, str]:
+    """One sample with one tool: ``spec`` is None for SkillAttest, else a ``--tool`` spec."""
+    spec, sample_id, path = args
     try:
-        v = SkillAttestTool().evaluate(Path(path))
+        tool = SkillAttestTool() if spec is None else CommandTool(spec)
+        v = tool.evaluate(Path(path))
     except Exception as exc:  # a malformed sample must not stop a long run
         return sample_id, False, False, 0.0, f"error: {type(exc).__name__}"
     return sample_id, v.blocked, v.flagged, v.seconds, v.detail
@@ -228,6 +240,7 @@ def corpus_metrics(rows: list[tuple[Sample, Verdict]]) -> dict:
         "precision_block": precision,
         "f1_block": round(2 * precision * recall / (precision + recall), 4) if precision + recall else 0.0,
         "seconds": round(sum(v.seconds for _, v in rows), 2),
+        "not_scanned": sum(_failed(v) for _, v in rows),
     }
 
 
@@ -249,8 +262,22 @@ def _pct(x: float) -> str:
     return f"{x * 100:.0f}%"
 
 
+def _failed(v: Verdict) -> bool:
+    return v.detail.startswith("error")
+
+
 def _mark(v: Verdict) -> str:
+    if _failed(v):
+        return "not scanned"
     return "BLOCK" if v.blocked else ("flag" if v.flagged else "pass")
+
+
+def _not_scanned_note(stats: dict, key: str = "not_scanned") -> list[str]:
+    parts = [f"{name}: {m[key]}" for name, m in stats.items() if m.get(key)]
+    if not parts:
+        return []
+    return ["", "Samples a tool could not scan count as neither blocked nor flagged, which lowers "
+            f"its catch rate and its false-alarm rate. Not scanned: {', '.join(parts)}."]
 
 
 def render_markdown(tools, corpus_rows, corpus_stats, external_stats, dataset_stats=None) -> str:
@@ -284,6 +311,7 @@ def render_markdown(tools, corpus_rows, corpus_stats, external_stats, dataset_st
             f"| {m['flagged_benign']}/{m['benign']} ({_pct(m['false_flag_rate'])}) "
             f"| {_pct(m['precision_block'])} | {m['f1_block']:.2f} |"
         )
+    lines += _not_scanned_note(corpus_stats)
     if external_stats:
         lines += [
             "",
@@ -300,6 +328,7 @@ def render_markdown(tools, corpus_rows, corpus_stats, external_stats, dataset_st
                 f"| {name} | {e['units']} | {e['blocked']} ({_pct(e['false_block_rate'])}) "
                 f"| {e['flagged']} ({_pct(e['false_flag_rate'])}) |"
             )
+        lines += _not_scanned_note(external_stats)
     if dataset_stats:
         d = dataset_stats
         subset = f", an evenly spaced subset of at most {d['limit']} per label" if d.get("limit") else ""
@@ -312,12 +341,18 @@ def render_markdown(tools, corpus_rows, corpus_stats, external_stats, dataset_st
             "",
             "| Tool | Attacks blocked | Attacks flagged | Benign wrongly blocked | Benign flagged | Precision (block) | F1 (block) |",
             "| --- | --- | --- | --- | --- | --- | --- |",
-            f"| {d['tool']} | {d['blocked_malicious']}/{d['malicious']} ({_pct(d['recall_block'])}) "
-            f"| {d['flagged_malicious']}/{d['malicious']} ({_pct(d['recall_flag'])}) "
-            f"| {d['blocked_benign']}/{d['benign']} ({_pct(d['false_block_rate'])}) "
-            f"| {d['flagged_benign']}/{d['benign']} ({_pct(d['false_flag_rate'])}) "
-            f"| {_pct(d['precision_block'])} | {d['f1_block']:.2f} |",
         ]
+        for tool_name, t in (d.get("tools") or {d["tool"]: d}).items():
+            lines.append(
+                f"| {tool_name} | {t['blocked_malicious']}/{t['malicious']} ({_pct(t['recall_block'])}) "
+                f"| {t['flagged_malicious']}/{t['malicious']} ({_pct(t['recall_flag'])}) "
+                f"| {t['blocked_benign']}/{t['benign']} ({_pct(t['false_block_rate'])}) "
+                f"| {t['flagged_benign']}/{t['benign']} ({_pct(t['false_flag_rate'])}) "
+                f"| {_pct(t['precision_block'])} | {t['f1_block']:.2f} |"
+            )
+        if len(d.get("tools") or {}) > 1:
+            errors = ", ".join(f"{n}: {t['errors']}" for n, t in d["tools"].items())
+            lines += ["", f"Samples a tool failed to scan count as neither blocked nor flagged ({errors})."]
     lines += ["", "## Every sample", "", "| Sample | Label | Technique | " + " | ".join(names) + " |",
               "| --- | --- | --- | " + " | ".join("---" for _ in names) + " |"]
     for sample, verdicts in corpus_rows:
@@ -344,7 +379,8 @@ def render_markdown(tools, corpus_rows, corpus_stats, external_stats, dataset_st
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m benchmarks.run", description=__doc__.split("\n\n")[0])
     parser.add_argument("--tool", action="append", default=[], metavar="NAME=COMMAND",
-                        help="also benchmark another scanner; {path} is replaced, non-zero exit = block")
+                        help="also benchmark another scanner; {path} is replaced; exit 0 pass, 1 block, "
+                             "3 flag only, anything else = could not scan")
     parser.add_argument("--external", action="store_true", help="include pinned first-party repositories (network)")
     parser.add_argument("--cache", default=".benchmark-cache", help="where --external checkouts are kept")
     parser.add_argument("--markdown", metavar="PATH", help="write the markdown report here")
@@ -377,6 +413,7 @@ def main(argv: list[str] | None = None) -> int:
                 "units": len(verdicts), "blocked": blocked, "flagged": flagged,
                 "false_block_rate": _rate(blocked, len(verdicts)), "false_flag_rate": _rate(flagged, len(verdicts)),
                 "seconds": round(sum(v.seconds for v in verdicts), 2),
+                "not_scanned": sum(_failed(v) for v in verdicts),
             }
 
     dataset_stats = {}
@@ -384,31 +421,42 @@ def main(argv: list[str] | None = None) -> int:
         root = Path(args.dataset)
         samples = dataset_samples(root, args.dataset_limit)
         name = args.dataset_name or root.name
-        work = [(sid, str(path)) for sid, _, path in samples]
-        if args.jobs > 1:
-            from concurrent.futures import ProcessPoolExecutor
+        per_tool: dict[str, dict] = {}
+        primary_verdicts: dict[str, Verdict] = {}
+        for tool in tools:
+            spec = getattr(tool, "spec", None)
+            work = [(spec, sid, str(path)) for sid, _, path in samples]
+            if args.jobs > 1:
+                from concurrent.futures import ProcessPoolExecutor
 
-            with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-                results = list(pool.map(_evaluate_dataset_sample, work, chunksize=8))
-        else:
-            results = [_evaluate_dataset_sample(item) for item in work]
-        verdicts = {sid: Verdict(b, f, sec, d) for sid, b, f, sec, d in results}
+                with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+                    results = list(pool.map(_evaluate_dataset_sample, work, chunksize=8))
+            else:
+                results = [_evaluate_dataset_sample(item) for item in work]
+            verdicts = {sid: Verdict(b, f, sec, d) for sid, b, f, sec, d in results}
+            if not primary_verdicts:
+                primary_verdicts = verdicts
+            per_tool[tool.name] = {
+                "errors": sum(1 for *_, d in results if d.startswith("error:")),
+                **dataset_metrics(samples, verdicts),
+            }
+            m = per_tool[tool.name]
+            print(
+                f"{tool.name} on {name}: blocks {m['blocked_malicious']}/{m['malicious']} attacks "
+                f"({_pct(m['recall_block'])}), flags {_pct(m['recall_flag'])}; wrongly blocks "
+                f"{m['blocked_benign']}/{m['benign']} benign ({_pct(m['false_block_rate'])}); "
+                f"precision {_pct(m['precision_block'])}, F1 {m['f1_block']:.2f}; errors {m['errors']}"
+            )
         dataset_stats = {
             "name": name,
             "tool": tools[0].name,
             "limit": args.dataset_limit,
-            "errors": sum(1 for *_, d in results if d.startswith("error:")),
-            **dataset_metrics(samples, verdicts),
+            **per_tool[tools[0].name],
+            "tools": per_tool,
         }
-        dataset_stats["missed"] = [sid for sid, label, _ in samples if label == MALICIOUS and not verdicts[sid].blocked]
-        dataset_stats["false_blocks"] = [sid for sid, label, _ in samples if label == BENIGN and verdicts[sid].blocked]
-        m = dataset_stats
-        print(
-            f"{tools[0].name} on {name}: blocks {m['blocked_malicious']}/{m['malicious']} attacks "
-            f"({_pct(m['recall_block'])}), flags {_pct(m['recall_flag'])}; wrongly blocks "
-            f"{m['blocked_benign']}/{m['benign']} benign ({_pct(m['false_block_rate'])}); "
-            f"precision {_pct(m['precision_block'])}, F1 {m['f1_block']:.2f}"
-        )
+        v = primary_verdicts
+        dataset_stats["missed"] = [sid for sid, label, _ in samples if label == MALICIOUS and not v[sid].blocked]
+        dataset_stats["false_blocks"] = [sid for sid, label, _ in samples if label == BENIGN and v[sid].blocked]
 
     for tool in tools:
         m = corpus_stats[tool.name]

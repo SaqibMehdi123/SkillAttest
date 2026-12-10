@@ -4,6 +4,21 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+### Benchmarks
+
+- **Compared with Cisco skill-scanner** (2.3.3, rules only) on the same
+  samples: `benchmarks/COMPARISON.md`, with the caveats (our corpus; Cisco's
+  LLM analyser off; MCP configs left out because Cisco reads SKILL.md only).
+  `benchmarks/adapters/cisco_skill_scanner.py` makes it repeatable.
+- `--tool` exit codes: 0 pass, 1 block, 3 flag only, anything else = could not
+  scan. Unscanned samples show as "not scanned" and are counted, instead of
+  silently passing (or, before, counting a crash as a block).
+- `--dataset` scores every `--tool`, not only SkillAttest. The MalSkillBench
+  workflow can add Cisco skill-scanner (`compare_cisco`).
+- RESEARCH.md: removed "nobody combines…" and the "zero network calls" claim
+  (verify fetches the revocation list since 0.9.0); added the scanners that
+  exist today.
+
 ## [0.9.0] — 2026-12-10
 
 An outside review found that `verify` could call an attacker's certificate

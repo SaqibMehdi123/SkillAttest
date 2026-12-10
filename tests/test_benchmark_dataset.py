@@ -51,3 +51,28 @@ def test_run_scores_dataset(tmp_path, capsys):
     assert data["blocked_malicious"] == 3 and data["blocked_benign"] == 0 and data["errors"] == 0
     assert "## Public dataset: Tiny" in md.read_text(encoding="utf-8")
     assert "on Tiny: blocks 3/3 attacks" in capsys.readouterr().out
+
+
+def test_other_tools_are_scored_on_the_same_samples(tmp_path, capsys):
+    import sys
+
+    root = make_dataset(tmp_path / "Skills", malicious=3, benign=2)
+    py = sys.executable.replace("\\", "/")
+    # A stand-in scanner: blocks (exit 1) when SKILL.md mentions curl.
+    probe = (
+        f"{py} -c \"import sys, pathlib; "
+        f"sys.exit(1 if 'curl' in pathlib.Path(sys.argv[1], 'SKILL.md').read_text() else 0)\" {{path}}"
+    )
+    out = tmp_path / "r.json"
+    md = tmp_path / "r.md"
+    assert main(["--dataset", str(root), "--tool", f"probe={probe}", "--json", str(out), "--markdown", str(md)]) == 0
+    data = json.loads(out.read_text(encoding="utf-8"))["dataset"]
+    assert set(data["tools"]) == {data["tool"], "probe"}
+    probe_stats = data["tools"]["probe"]
+    assert probe_stats["blocked_malicious"] == 3 and probe_stats["blocked_benign"] == 0
+    assert probe_stats["errors"] == 0
+    assert data["blocked_malicious"] == 3  # the primary tool's figures stay at the top level
+    text = md.read_text(encoding="utf-8")
+    assert "| probe | 3/3 (100%)" in text
+    assert "failed to scan count as neither" in text
+    assert "probe on Skills: blocks 3/3 attacks" in capsys.readouterr().out

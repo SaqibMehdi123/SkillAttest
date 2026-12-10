@@ -19,7 +19,7 @@ A skill that failed policy wears this:
 
 <img src="docs/img/badge-grade-f.svg" alt="SkillAttest failed, grade F badge" width="280">
 
-Anyone can check the JSON behind either one with a single command — no accounts, no network, no trust in us required.
+Anyone can check the JSON behind either one with a single command — no account, and it works offline.
 
 [Website](https://saqibmehdi123.github.io/SkillAttest/) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [GitHub Action](#github-action) · [Results](#results) · [FAQ](#faq)
 
@@ -287,6 +287,8 @@ All inputs and outputs are in [action.yml](https://github.com/SaqibMehdi123/Skil
 | Crash test: live skills from 61 popular repositories | **2,138** scanned, 0 crashes |
 
 Our own corpus was written by the same people who wrote the rules, so it flatters us; independent datasets are the fairer test. The misses are published on purpose. Details: [benchmark results](https://github.com/SaqibMehdi123/SkillAttest/blob/main/benchmarks/RESULTS.md) · [real-world pilot](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/REALWORLD_PILOT.md).
+
+**Compared with Cisco skill-scanner** (2.3.3, rules only, on the samples both tools can read): SkillAttest blocked 32 of 37 attacks to Cisco's 17, and wrongly blocked 8 of 367 first-party skills to Cisco's 13. It's our corpus, and Cisco's optional LLM analyser was off; see [the full comparison and caveats](https://github.com/SaqibMehdi123/SkillAttest/blob/main/benchmarks/COMPARISON.md).
 
 You can score any other scanner on the same samples: `python -m benchmarks.run --tool "name=command {path}"`.
 

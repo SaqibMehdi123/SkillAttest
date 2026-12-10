@@ -146,15 +146,15 @@ def test_cli_verify_with_revocations(tmp_path, capsys):
 
     clean = tmp_path / "clean.json"
     clean.write_text(doc(), encoding="utf-8")
-    assert main(["verify", str(skill), "--revocations", str(clean), "--min-grade", "F", "--json"]) == 0
+    assert main(["verify", "--allow-any-issuer", str(skill), "--revocations", str(clean), "--min-grade", "F", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["revoked"] == []
 
     revoked = tmp_path / "revoked.json"
     revoked.write_text(doc({"type": "key", "fingerprint": fingerprint, "reason": "key leaked"}), encoding="utf-8")
-    assert main(["verify", str(skill), "--revocations", str(revoked), "--min-grade", "F", "--json"]) == 1
+    assert main(["verify", "--allow-any-issuer", str(skill), "--revocations", str(revoked), "--min-grade", "F", "--json"]) == 1
     assert json.loads(capsys.readouterr().out)["revoked"] == ["the signing key was revoked: key leaked"]
 
-    assert main(["verify", str(skill), "--revocations", str(revoked), "--min-grade", "F", "--no-color"]) == 1
+    assert main(["verify", "--allow-any-issuer", str(skill), "--revocations", str(revoked), "--min-grade", "F", "--no-color"]) == 1
     assert "REVOKED: the signing key was revoked: key leaked" in capsys.readouterr().out
 
     # Fail closed: an unreadable list is an error, not a pass.

@@ -93,7 +93,7 @@ footer { color: var(--muted); font-size: 14px; padding-top: 24px; padding-bottom
   </section>
 
   <section class="card">
-    <label class="step" for="pin">3. Trusted issuer (optional)</label>
+    <label class="step" for="pin">3. Trusted issuer (needed to know who issued it)</label>
     <p class="hint">The key fingerprint you were given by the issuer. Without it, the page checks the certificate is intact but anyone could have signed it.</p>
     <input id="pin" class="mono" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--alt);color:var(--text)" placeholder="sha256 fingerprint (64 hex characters)">
     <div class="row"><button class="primary" id="go" type="button">Verify</button><span class="hint" id="status"></span></div>
@@ -342,7 +342,7 @@ async function run() {
   const payload = env.payload;
   const canonicalBytes = enc.encode(canonical(payloadNode));
   const certId = await sha256(canonicalBytes);
-  let fingerprint = null, identity = null, signatureOk = false;
+  let fingerprint = null, identity = null, signatureOk = false, issuerUnchecked = false;
 
   if (env.algorithm === "Ed25519" && env.signature) {
     try {
@@ -364,7 +364,8 @@ async function run() {
       if (fingerprint && pin === fingerprint) add("ok", "Signed by the issuer you trust (fingerprint matches).");
       else { add("bad", "NOT signed by the issuer you trust: the fingerprint is different."); signatureOk = false; }
     } else if (signatureOk) {
-      add("warn", "Signed, but you have not said whose key to trust: compare the issuer fingerprint below with the one the issuer published.");
+      issuerUnchecked = true;
+      add("warn", "Issuer not checked: the signature is intact, but anyone can sign a certificate, so this does not show who issued it. Paste the fingerprint the issuer published in step 3.");
     }
   } else if (env.algorithm === "sigstore") {
     identity = env.signer_identity || null;
@@ -422,6 +423,7 @@ async function run() {
   const grade = String(payload.grade || "?");
   let verdict;
   if (bad) verdict = { cls: "bad", title: revoked ? "Revoked — do not trust this skill" : "Do not trust this certificate", text: "At least one check failed. See below." };
+  else if (issuerUnchecked) verdict = { cls: "warn", title: "Issuer not checked — grade " + grade, text: "The certificate was not changed after signing, but you have not said whose signature to trust. Add the issuer's fingerprint in step 3." };
   else if (checks.some((c) => c.state === "warn")) verdict = { cls: "warn", title: "Intact, with caveats — grade " + grade, text: "Nothing failed, but read the notes below before relying on it." };
   else verdict = { cls: "ok", title: "Verified — grade " + grade, text: contentOk ? "Signed by the issuer you trust, current, not revoked, and the files match." : "Signed by the issuer you trust, current and not revoked." };
   show({ verdict, checks, env, payload, fingerprint, identity, certId });

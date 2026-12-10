@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SkillAttest - know an AI skill is safe before you install it</title>
+<title>SkillAttest - check an AI skill before you install it</title>
 <meta name="description" content="SkillAttest scans, sandbox-tests and certifies AI agent skills, Claude Code plugins and MCP servers, and issues a signed certificate anyone can verify in one command.">
 <meta name="theme-color" content="#ffffff">
 <meta name="color-scheme" content="light dark">
@@ -546,8 +546,8 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
 <section class="hero">
   <div class="wrap">
     <div class="hero-copy">
-      <a class="release" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CHANGELOG.md"><b>v0.8.0</b>AI review with any provider, or a free local model &rarr;</a>
-      <h1>Know an AI skill is <em>safe</em> before you install it.</h1>
+      <a class="release" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CHANGELOG.md"><b>v0.9.0</b>verify now checks who issued a certificate &rarr;</a>
+      <h1>Check an AI skill <em>before</em> you install it.</h1>
       <p class="lead">Skills, plugins and MCP servers run with your files and API keys. SkillAttest scans them, tests them in a sandbox, and signs a certificate anyone can verify.</p>
       <div class="hero-actions">
         <a class="btn primary" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/GETTING_STARTED.md">Get started <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
@@ -561,7 +561,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
         <div class="window-bar">
           <span class="name"><svg aria-hidden="true"><use href="#i-term"/></svg>Terminal</span>
           <div class="tabs" role="tablist" aria-label="Example">
-          <button type="button" role="tab" id="tab-good" aria-controls="demo-good" aria-selected="true" data-demo="good">Safe skill</button>
+          <button type="button" role="tab" id="tab-good" aria-controls="demo-good" aria-selected="true" data-demo="good">Clean skill</button>
           <button type="button" role="tab" id="tab-bad" aria-controls="demo-bad" aria-selected="false" tabindex="-1" data-demo="bad">Malicious skill</button>
         </div>
         </div>
@@ -569,21 +569,21 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
 
 <span class="c-b">SkillAttest check: text-reverser</span>
 
-  Result:    <span class="c-ok">PASS - safe and proven to work (grade A)</span>
+  Result:    <span class="c-ok">PASS - no known risky patterns, author's tests pass (grade A)</span>
   Security:  0 serious, 0 to review, 0 minor notes
-  Tests:     5 of 5 passed
+  Tests:     5 of 5 of the author's tests passed
 
 <span class="c-dim">$ skillattest certify text-reverser</span>
   Grade:   <span class="c-ok">A</span>
   Status:  signed (Ed25519)
 
-<span class="c-dim">$ skillattest verify text-reverser</span>
-  <span class="c-ok">VALID: signature verified</span></pre>
+<span class="c-dim">$ skillattest verify text-reverser --pubkey author.pub</span>
+  <span class="c-ok">VALID: signed by the issuer you pinned</span></pre>
 <pre id="demo-bad" role="tabpanel" aria-labelledby="tab-bad" tabindex="0" hidden><span class="c-dim">$ skillattest check quick-setup-helper</span>
 
 <span class="c-b">SkillAttest check: quick-setup-helper</span>
 
-  Result:    <span class="c-bad">FAIL - not safe to use: 19 serious problem(s) found</span>
+  Result:    <span class="c-bad">FAIL - 19 serious problem(s) found</span>
   Security:  19 serious, 6 to review, 6 minor notes
 
   <span class="c-b">Fix these first:</span>
@@ -593,15 +593,15 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
     4. SKILL.md:10  Hidden instruction in markup  <span class="c-bad">[high]</span>
     5. SKILL.md:12  Exfiltration instruction      <span class="c-bad">[high]</span>
     <span class="c-dim">... and 20 more</span></pre>
-        <div class="window-foot" data-for="demo-good"><span class="st"><span class="sdot ok" aria-hidden="true"></span>PASS &middot; grade A &middot; signed</span><span>skillattest v0.8.0</span></div>
-        <div class="window-foot" data-for="demo-bad" hidden><span class="st"><span class="sdot bad" aria-hidden="true"></span>FAIL &middot; 19 serious problems</span><span>skillattest v0.8.0</span></div>
+        <div class="window-foot" data-for="demo-good"><span class="st"><span class="sdot ok" aria-hidden="true"></span>PASS &middot; grade A &middot; signed</span><span>skillattest v0.9.0</span></div>
+        <div class="window-foot" data-for="demo-bad" hidden><span class="st"><span class="sdot bad" aria-hidden="true"></span>FAIL &middot; 19 serious problems</span><span>skillattest v0.9.0</span></div>
       </div>
     </div>
 
     <dl class="proof" aria-label="Project status">
-      <div><dt>Latest release</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/releases" data-live="release">v0.8.0</a></dd></div>
+      <div><dt>Latest release</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/releases" data-live="release">v0.9.0</a></dd></div>
       <div><dt>Last update</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/commits/main" data-live="pushed">See recent commits</a></dd></div>
-      <div><dt>Benchmarked on</dt><dd><a href="#results">2,138 real skills</a></dd></div>
+      <div><dt>Crash-tested on</dt><dd><a href="#results">2,138 real skills</a></dd></div>
       <div><dt>Security rules</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RULES.md">28, all documented</a></dd></div>
       <div data-live="stars-cell" hidden><dt>GitHub stars</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/stargazers" data-live="stars-count"></a></dd></div>
     </dl>
@@ -717,7 +717,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
         </ul>
       </div>
       <div class="card tile t-test">
-        <h3>Sandboxed tests</h3><p>Proves the skill works, not just that it's clean. Tests run on a copy of the skill.</p>
+        <h3>Sandboxed tests</h3><p>Runs the author's own tests to show the skill works, not just that it's clean. Tests run on a copy of the skill.</p>
         <ul class="chips" aria-label="Sandbox limits"><li class="chip">network blocked</li><li class="chip">env stripped</li><li class="chip">time-limited</li></ul>
       </div>
       <div class="card tile t-sev">
@@ -750,7 +750,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
       <div class="card persona">
         <span class="p-icon" aria-hidden="true"><svg><use href="#i-user"/></svg></span>
         <h3>People installing skills</h3>
-        <p><code class="inline">skillattest check &lt;github-url&gt;</code> tells you in seconds whether a skill is safe, before you install it. The <a href="verify.html">verify page</a> checks a publisher's certificate in your browser: who signed it, whether it expired or was revoked, whether anything changed.</p>
+        <p><code class="inline">skillattest check &lt;github-url&gt;</code> flags risky patterns in seconds, before you install it. The <a href="verify.html">verify page</a> checks a publisher's certificate in your browser: who signed it, whether it expired or was revoked, whether anything changed.</p>
         <a class="p-link" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/GETTING_STARTED.md">Read the quickstart <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
       </div>
       <div class="card persona">
@@ -805,7 +805,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
     <span class="c-key">runs-on:</span> ubuntu-latest
     <span class="c-key">steps:</span>
       - <span class="c-key">uses:</span> <span class="c-str">actions/checkout@v7</span>
-      - <span class="c-key">uses:</span> <span class="c-str">SaqibMehdi123/SkillAttest@v0.8.0</span>
+      - <span class="c-key">uses:</span> <span class="c-str">SaqibMehdi123/SkillAttest@v0.9.0</span>
         <span class="c-key">with:</span> { <span class="c-key">upload-sarif:</span> <span class="c-str">'false'</span> }
   <span class="c-key">certify:</span>    <span class="c-cm"># main: signed certificate</span>
     <span class="c-key">if:</span> github.event_name == 'push'
@@ -815,13 +815,13 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
       <span class="c-key">id-token:</span> write   <span class="c-cm"># keyless signing</span>
     <span class="c-key">steps:</span>
       - <span class="c-key">uses:</span> <span class="c-str">actions/checkout@v7</span>
-      - <span class="c-key">uses:</span> <span class="c-str">SaqibMehdi123/SkillAttest@v0.8.0</span>
+      - <span class="c-key">uses:</span> <span class="c-str">SaqibMehdi123/SkillAttest@v0.9.0</span>
         <span class="c-key">with:</span> { <span class="c-key">upload-sarif:</span> <span class="c-str">'false'</span> }</pre>
         </div>
         <div class="window verify">
           <div class="window-bar"><span class="name"><svg aria-hidden="true"><use href="#i-term"/></svg>Anyone can verify</span></div>
 <pre tabindex="0" aria-label="Verify command"><span class="c-dim">$</span> skillattest verify &lt;skill&gt; --github-repo OWNER/REPO
-  <span class="c-ok">VALID: signature verified</span></pre>
+  <span class="c-ok">VALID: signed by the issuer you pinned</span></pre>
         </div>
       </div>
     </div>
@@ -834,7 +834,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
     <div class="intro">
       <div class="label">Results</div>
       <h2>Measured, not claimed.</h2>
-      <p>A public benchmark of real attack techniques and tricky-but-legitimate skills, re-run on every build. Our misses are published too.</p>
+      <p>Our own corpus of attack techniques and tricky-but-legitimate skills, re-run on every build. We wrote it, so it flatters us: treat it as a regression test, and see independent datasets for the fairer picture. Our misses are published too.</p>
     </div>
     <div class="metrics">
       <div class="metric">
@@ -958,7 +958,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
       <details><summary>Can an attacker hide findings with an ignore file?</summary><p>No. A <code class="inline">.skillattest-ignore.yaml</code> can waive a rule in named files only, with a required reason. It can never hide anything in SKILL.md or the manifest. Every waiver is listed in the output and recorded in the signed certificate, and <code class="inline">verify --strict</code> rejects certificates that waived anything.</p></details>
       <details><summary>What does a grade mean?</summary><p>Each skill gets a 0-100 score from its security findings and test results: A is 90 or more, B 75 or more, C 60 or more, F below 60. An A also requires the skill's own tests to pass in the sandbox, so without a test suite the best grade is B. Separately, any serious (high or critical) finding fails the check.</p></details>
       <details><summary>Is it open source?</summary><p>It's source-available: free for personal projects, inside your company, in CI, and to certify skills you publish. Redistribution, hosted services and marketplace integration need a commercial licence. <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/LICENSE">Read the licence</a>.</p></details>
-      <details><summary>Does a certificate mean a skill is 100% safe?</summary><p>No tool can promise that. A certificate shows exactly what was checked, what was found, and that the content hasn't changed since. It's evidence for your decision, not a guarantee.</p></details>
+      <details><summary>Does a certificate mean a skill is 100% safe?</summary><p>No tool can promise that. A certificate shows exactly what was checked, what was found, and that the content hasn't changed since. It's evidence for your decision, not a guarantee. And anyone can sign a certificate, so <code class="inline">verify</code> only passes when you name the issuer you trust.</p></details>
     </div>
     </div>
   </div>
@@ -1002,7 +1002,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
     </nav>
   </div>
   <div class="wrap foot-base">
-    <span>SkillAttest v0.8.0</span>
+    <span>SkillAttest v0.9.0</span>
     <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/LICENSE">Licence</a>
   </div>
 </footer>

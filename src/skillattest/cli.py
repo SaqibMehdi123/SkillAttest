@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -201,15 +202,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="skillattest",
         description=(
-            "Check whether an AI agent skill is safe and works - then prove it with a "
-            "signed certificate. Start with: skillattest check <skill-folder>"
+            "Check an AI agent skill for risky patterns, run its own tests, and sign a "
+            "certificate of what was checked. Start with: skillattest check <skill-folder>"
         ),
     )
     parser.add_argument("--version", action="version", version=f"skillattest {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
 
     p_check = sub.add_parser(
-        "check", help="START HERE: is this skill safe to use? (scan + tests + plain-language result)"
+        "check", help="START HERE: check a skill for risky patterns and run its tests (plain-language result)"
     )
     p_check.add_argument(
         "path", nargs="?", default=".",
@@ -263,7 +264,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_verify.add_argument(
         "path", nargs="?", help="skill path to compare against (default: the folder given above)"
     )
-    p_verify.add_argument("--pubkey", help="trusted public key (overrides the embedded key)")
+    p_verify.add_argument(
+        "--pubkey",
+        help="the issuer's public key (.pub file): accept only certificates signed with it",
+    )
     p_verify.add_argument(
         "--github-repo",
         metavar="OWNER/REPO",
@@ -271,6 +275,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_verify.add_argument("--identity", help="keyless certificates: require this exact signer identity")
     p_verify.add_argument("--identity-issuer", help="keyless certificates: required OIDC issuer for --identity")
+    p_verify.add_argument(
+        "--allow-any-issuer",
+        action="store_true",
+        help=(
+            "accept an intact signature without a pinned issuer (--pubkey, --github-repo or "
+            "--identity). The result then does not show who issued the certificate"
+        ),
+    )
     p_verify.add_argument("--no-expiry-check", action="store_true", help="skip the expiry check")
     p_verify.add_argument(
         "--min-grade",
@@ -284,9 +296,14 @@ def build_parser() -> argparse.ArgumentParser:
         const=DEFAULT_REVOCATIONS_URL,
         metavar="URL_OR_FILE",
         help=(
-            "reject the certificate when its key, content or identity is on a revocation list "
-            "(default list: SkillAttest's own; needs the network for a URL)"
+            "revocation list to check (default: $SKILLATTEST_REVOCATIONS, else SkillAttest's own "
+            "list). Checked on every verify; a revoked key, identity or skill fails"
         ),
+    )
+    p_verify.add_argument(
+        "--no-revocations",
+        action="store_true",
+        help="skip the revocation check (no network needed)",
     )
     p_verify.add_argument(
         "--strict",
@@ -541,10 +558,20 @@ def _cmd_verify(args) -> int:
         check_expiry=not args.no_expiry_check,
     )
     revoked = []
-    if args.revocations:
-        revoked = load_revocations(args.revocations).check(
-            envelope, fingerprint=result.fingerprint, identity=result.identity
-        )
+    revocation_source, explicit = _revocation_source(args)
+    revocation_note = ""
+    if revocation_source:
+        try:
+            revoked = load_revocations(revocation_source).check(
+                envelope, fingerprint=result.fingerprint, identity=result.identity
+            )
+        except SkillAttestError as exc:
+            if explicit:
+                raise
+            # The default list is best effort: offline use keeps working.
+            revocation_note = f"could not check revocations: {exc} (skip it with --no-revocations)"
+    issuer_pinned = public_key is not None or bool(args.github_repo or args.identity)
+    issuer_failed = result.valid and not issuer_pinned and not args.allow_any_issuer
     payload = result.payload if isinstance(result.payload, dict) else {}
     grade = str(payload.get("grade") or "?")
     grade_failed = grade not in GRADE_ORDER or GRADE_ORDER.index(grade) > GRADE_ORDER.index(args.min_grade)
@@ -553,10 +580,17 @@ def _cmd_verify(args) -> int:
     ignored = [i for i in (policy.get("ignored") or []) if isinstance(i, dict)]
     waived = bool(suppressed or ignored)
     strict_failed = args.strict and waived
+    ok = (
+        result.valid and not warnings and not grade_failed and not strict_failed
+        and not revoked and not issuer_failed
+    )
     if args.json:
         _emit_json(
             {
                 "valid": result.valid,
+                "issuer_pinned": issuer_pinned,
+                "trusted": result.valid and issuer_pinned,
+                "passed": ok,
                 "errors": result.errors,
                 "warnings": warnings,
                 "fingerprint": result.fingerprint,
@@ -567,12 +601,16 @@ def _cmd_verify(args) -> int:
                 "suppressed_rules": suppressed,
                 "ignored": ignored,
                 "strict_failed": strict_failed,
-                "revocations_checked": args.revocations,
+                "revocations_checked": revocation_source,
+                "revocations_error": revocation_note or None,
                 "revoked": [r.describe() for r in revoked],
             }
         )
     else:
-        print_verify_result(result, warnings, color=_color(args))
+        print_verify_result(
+            result, warnings, color=_color(args),
+            issuer_pinned=issuer_pinned, allow_any_issuer=args.allow_any_issuer,
+        )
         below = f"  (below the --min-grade {args.min_grade} threshold)" if grade_failed else ""
         print(f"  Grade:    {grade}{below}")
         if suppressed:
@@ -580,15 +618,30 @@ def _cmd_verify(args) -> int:
         print_ignored(ignored, color=_color(args))
         if strict_failed:
             print("  REJECTED (--strict): the certificate waived findings - see above")
-        if args.revocations:
-            if revoked:
-                for entry in revoked:
-                    print(f"  REVOKED: {entry.describe()}")
-            else:
-                print(f"  Revocations: none found in {args.revocations}")
+        if revoked:
+            for entry in revoked:
+                print(f"  REVOKED: {entry.describe()}")
+        elif revocation_note:
+            print(f"  NOTE: {revocation_note}")
+        elif revocation_source:
+            print(f"  Revocations: none found in {revocation_source}")
+        else:
+            print("  Revocations: not checked (--no-revocations)")
         print()
-    ok = result.valid and not warnings and not grade_failed and not strict_failed and not revoked
     return EXIT_OK if ok else EXIT_NEGATIVE
+
+
+def _revocation_source(args) -> tuple[str | None, bool]:
+    """``(list to check, given explicitly)``. On by default: ``--revocations``,
+    else ``$SKILLATTEST_REVOCATIONS`` (``off`` disables), else SkillAttest's list."""
+    if args.no_revocations:
+        return None, False
+    if args.revocations:
+        return args.revocations, True
+    configured = os.environ.get("SKILLATTEST_REVOCATIONS", "").strip()
+    if configured.lower() in ("off", "none", "0", "false", "no"):
+        return None, False
+    return (configured or DEFAULT_REVOCATIONS_URL), bool(configured)
 
 
 def _cmd_keygen(args) -> int:
@@ -727,9 +780,9 @@ def _cmd_rules(args) -> int:
 
 
 _QUICK_START = """\
-SkillAttest - is this AI agent skill safe, and does it work?
+SkillAttest - check an AI agent skill before you install it.
 
-  skillattest check  path/to/skill     is it safe to use? (start here)
+  skillattest check  path/to/skill     risky patterns + its own tests (start here)
   skillattest init   path/to/skill     add tests so it can reach grade A
   skillattest keygen                   create your signing key (once)
   skillattest certify path/to/skill    publish a signed certificate + badge

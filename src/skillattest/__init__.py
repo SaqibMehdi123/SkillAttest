@@ -14,6 +14,6 @@ skills, OpenClaw / ClawHub, Claude Code plugins, MCP server configs, or any
 generic package.
 """
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 
 __all__ = ["__version__"]

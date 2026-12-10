@@ -187,12 +187,12 @@ class TestVerifyCommand:
     @pytest.mark.sandbox
     def test_verify_ok(self, valid_skill, key_path, tmp_path):
         cert = self._certify(valid_skill, key_path, tmp_path)
-        assert run("verify", str(cert), str(valid_skill), "--no-color") == 0
+        assert run("verify", "--allow-any-issuer", str(cert), str(valid_skill), "--no-color") == 0
 
     @pytest.mark.sandbox
     def test_verify_no_skill_path_ok(self, valid_skill, key_path, tmp_path):
         cert = self._certify(valid_skill, key_path, tmp_path)
-        assert run("verify", str(cert)) == 0
+        assert run("verify", "--allow-any-issuer", str(cert)) == 0
 
     @pytest.mark.sandbox
     def test_verify_content_drift_exit_1(self, valid_skill, key_path, tmp_path):
@@ -201,7 +201,7 @@ class TestVerifyCommand:
             (valid_skill / "SKILL.md").read_text() + "\nchanged\n"
         )
         try:
-            assert run("verify", str(cert), str(valid_skill), "--no-color") == 1
+            assert run("verify", "--allow-any-issuer", str(cert), str(valid_skill), "--no-color") == 1
         finally:
             content = (valid_skill / "SKILL.md").read_text()
             (valid_skill / "SKILL.md").write_text(content.replace("\nchanged\n", ""))
@@ -212,13 +212,13 @@ class TestVerifyCommand:
         envelope = json.loads(cert_path.read_text())
         envelope["payload"]["grade"] = "A+"  # tamper
         cert_path.write_text(json.dumps(envelope))
-        assert run("verify", str(cert_path), "--no-color") == 1
+        assert run("verify", "--allow-any-issuer", str(cert_path), "--no-color") == 1
 
     @pytest.mark.sandbox
     def test_verify_json(self, valid_skill, key_path, tmp_path, capsys):
         cert = self._certify(valid_skill, key_path, tmp_path)
         capsys.readouterr()  # discard the certify output
-        assert run("verify", str(cert), "--json") == 0
+        assert run("verify", "--allow-any-issuer", str(cert), "--json") == 0
         data = json.loads(capsys.readouterr().out)
         assert data["valid"] is True
         assert data["fingerprint"]
@@ -247,14 +247,14 @@ class TestVerifyCommand:
             )
         assert rc == 0
         cert = out / "skillattest.cert.json"
-        assert run("verify", str(cert), "--no-color") == 1
+        assert run("verify", "--allow-any-issuer", str(cert), "--no-color") == 1
 
     @pytest.mark.sandbox
     def test_verify_expired_with_flag_skip_ok(self, valid_skill, key_path, tmp_path):
         out = tmp_path / "expired"
         with certificates_issued_days_ago(20):
             run("certify", str(valid_skill), "--key", key_path, "--out", str(out), "--validity-days", "10")
-        assert run("verify", str(out / "skillattest.cert.json"), "--no-expiry-check") == 0
+        assert run("verify", "--allow-any-issuer", str(out / "skillattest.cert.json"), "--no-expiry-check") == 0
 
 
 class TestKeygenCommand:

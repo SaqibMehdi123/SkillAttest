@@ -13,11 +13,11 @@ Scan, sandbox-test and cryptographically certify any agent skill — in CI, offl
 
 A certified skill wears this badge:
 
-<img src="docs/img/badge-grade-a.svg" alt="SkillAttest verified, grade A badge" width="280">
+<img src="https://raw.githubusercontent.com/SaqibMehdi123/SkillAttest/main/docs/img/badge-grade-a.svg" alt="SkillAttest verified, grade A badge" width="280">
 
 A skill that failed policy wears this:
 
-<img src="docs/img/badge-grade-f.svg" alt="SkillAttest failed, grade F badge" width="280">
+<img src="https://raw.githubusercontent.com/SaqibMehdi123/SkillAttest/main/docs/img/badge-grade-f.svg" alt="SkillAttest failed, grade F badge" width="280">
 
 Anyone can check the JSON behind either one with a single command — no account, and it works offline.
 
@@ -44,11 +44,11 @@ SkillAttest fills that gap: **one tool, every major skill format, one signed ans
 - **Check before you install** — `skillattest check https://github.com/owner/repo` scans a skill straight from GitHub (static only, in a temporary folder, the exact commit reported); a stranger's skill cannot waive its own findings.
 - **What it can do, in plain words** — every scan and certificate carries a capability label ("ships scripts, uses the network, writes files") so you see a skill's reach before you trust it.
 - **Optional AI review (`--deep`)** — an AI model reads the whole skill for intent that patterns miss; every finding must quote text that really is in the file, or it is dropped. Use Claude (default), OpenAI, Gemini, OpenRouter, Groq, Mistral, DeepSeek, or a free local model with Ollama. Opt-in: only then are the skill's files sent to the provider you chose.
-- **Mapped to the OWASP Agentic Skills Top 10** — every finding carries its OWASP risk (AST01–AST10) and CWE ids in JSON and SARIF; `skillattest rules --owasp` shows the coverage ([details](docs/OWASP.md)).
+- **Mapped to the OWASP Agentic Skills Top 10** — every finding carries its OWASP risk (AST01–AST10) and CWE ids in JSON and SARIF; `skillattest rules --owasp` shows the coverage ([details](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/OWASP.md)).
 - **Sandboxed functional testing** — the skill's own `skillattest.yaml` suite runs inside Linux user/mount/PID/network namespaces: network egress blocked at the kernel level, environment allowlisted (parent API keys never pass through), `/proc` and `/dev/shm` hidden, `~/.skillattest` and other secret dirs masked, symlinks never followed out of the skill, background processes killed with the namespace, rlimits and wall-clock timeouts. When the kernel refuses namespaces, SkillAttest fails closed (exit 2) before any case runs; opt in explicitly with `--allow-unsafe-local` or use `--sandbox docker`.
 - **Signed certificates, with or without keys** — grade, score, findings, content hash and expiry in a portable JSON envelope. Sign **keyless** in CI (Sigstore: the certificate proves *which GitHub repository* produced it, recorded in a public transparency log — nothing to store or leak) or with your own Ed25519 key. Hashes are clone-reproducible: a consumer's fresh `git clone` of the certified commit verifies.
 - **Verify anywhere** — anyone can check a certificate in the browser on the [verification page](https://saqibmehdi123.github.io/SkillAttest/verify.html) (signature, expiry, revocation and, if they choose the folder, unchanged files; nothing is uploaded), and `verify --revocations` rejects revoked keys and skills.
-- **Measured, not claimed** — a benchmark of attacks and tricky legitimate skills that we wrote ourselves, re-run on every build ([results](benchmarks/RESULTS.md)), plus a workflow that scores independent public datasets such as MalSkillBench.
+- **Measured, not claimed** — a benchmark of attacks and tricky legitimate skills that we wrote ourselves, re-run on every build ([results](https://github.com/SaqibMehdi123/SkillAttest/blob/main/benchmarks/RESULTS.md)), plus a workflow that scores independent public datasets such as MalSkillBench.
 - **Every skill format** — Agent Skills (`SKILL.md`), Vercel skills (byte-compatible `computedHash`), Claude plugins and marketplaces, MCP configs, generic packages.
 - **Offline-first** — SkillAttest only uses the network when you ask: checking a GitHub URL, `--deep`, keyless signing, or an LLM judge (`SKILLATTEST_LLM_API_KEY`).
 - **CI-native** — stable exit codes, SARIF 2.1.0 for GitHub code scanning, a ready-made GitHub Action, zero heavy dependencies (one: `cryptography`).
@@ -95,7 +95,7 @@ skillattest verify path/to/skill --github-repo OWNER/REPO         # signed keyle
 
 Without `--pubkey` or `--github-repo`, `verify` reports "issuer not checked" and fails: anyone can sign a certificate, so an intact signature alone shows nothing about who issued it. Revoked keys and skills are rejected too (the public revocation list is checked on every run; `--no-revocations` skips it).
 
-New here? [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) walks through everything in plain words — for skill authors, for teams adding it to CI, and for companies checking third-party skills.
+New here? [docs/GETTING_STARTED.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/GETTING_STARTED.md) walks through everything in plain words — for skill authors, for teams adding it to CI, and for companies checking third-party skills.
 
 
 ---
@@ -249,7 +249,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.9.1
+      - uses: SaqibMehdi123/SkillAttest@v0.9.2
         with:
           path: .              # the skill, or a folder of skills
           upload-sarif: 'false'
@@ -264,7 +264,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.9.1
+      - uses: SaqibMehdi123/SkillAttest@v0.9.2
         with:
           path: .
           upload-sarif: 'false'

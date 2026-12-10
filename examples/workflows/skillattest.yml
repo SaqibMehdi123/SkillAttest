@@ -39,7 +39,7 @@ jobs:
 
       - name: Certify skills
         id: skillattest
-        uses: SaqibMehdi123/SkillAttest@v0.9.1  # pin a release tag
+        uses: SaqibMehdi123/SkillAttest@v0.9.2  # pin a release tag
         with:
           path: .                             # skill dir, collection, or MCP config
           fail-on: high                       # fail the build on HIGH/CRITICAL findings

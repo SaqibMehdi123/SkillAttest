@@ -546,7 +546,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
 <section class="hero">
   <div class="wrap">
     <div class="hero-copy">
-      <a class="release" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CHANGELOG.md"><b>v0.7.1</b>Check a skill from GitHub before you install it &rarr;</a>
+      <a class="release" href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CHANGELOG.md"><b>v0.8.0</b>AI review with any provider, or a free local model &rarr;</a>
       <h1>Know an AI skill is <em>safe</em> before you install it.</h1>
       <p class="lead">Skills, plugins and MCP servers run with your files and API keys. SkillAttest scans them, tests them in a sandbox, and signs a certificate anyone can verify.</p>
       <div class="hero-actions">
@@ -593,13 +593,13 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
     4. SKILL.md:10  Hidden instruction in markup  <span class="c-bad">[high]</span>
     5. SKILL.md:12  Exfiltration instruction      <span class="c-bad">[high]</span>
     <span class="c-dim">... and 20 more</span></pre>
-        <div class="window-foot" data-for="demo-good"><span class="st"><span class="sdot ok" aria-hidden="true"></span>PASS &middot; grade A &middot; signed</span><span>skillattest v0.7.1</span></div>
-        <div class="window-foot" data-for="demo-bad" hidden><span class="st"><span class="sdot bad" aria-hidden="true"></span>FAIL &middot; 19 serious problems</span><span>skillattest v0.7.1</span></div>
+        <div class="window-foot" data-for="demo-good"><span class="st"><span class="sdot ok" aria-hidden="true"></span>PASS &middot; grade A &middot; signed</span><span>skillattest v0.8.0</span></div>
+        <div class="window-foot" data-for="demo-bad" hidden><span class="st"><span class="sdot bad" aria-hidden="true"></span>FAIL &middot; 19 serious problems</span><span>skillattest v0.8.0</span></div>
       </div>
     </div>
 
     <dl class="proof" aria-label="Project status">
-      <div><dt>Latest release</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/releases" data-live="release">v0.7.1</a></dd></div>
+      <div><dt>Latest release</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/releases" data-live="release">v0.8.0</a></dd></div>
       <div><dt>Last update</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/commits/main" data-live="pushed">See recent commits</a></dd></div>
       <div><dt>Benchmarked on</dt><dd><a href="#results">2,138 real skills</a></dd></div>
       <div><dt>Security rules</dt><dd><a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/RULES.md">28, all documented</a></dd></div>
@@ -805,7 +805,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
     <span class="c-key">runs-on:</span> ubuntu-latest
     <span class="c-key">steps:</span>
       - <span class="c-key">uses:</span> <span class="c-str">actions/checkout@v7</span>
-      - <span class="c-key">uses:</span> <span class="c-str">SaqibMehdi123/SkillAttest@v0.7.1</span>
+      - <span class="c-key">uses:</span> <span class="c-str">SaqibMehdi123/SkillAttest@v0.8.0</span>
         <span class="c-key">with:</span> { <span class="c-key">upload-sarif:</span> <span class="c-str">'false'</span> }
   <span class="c-key">certify:</span>    <span class="c-cm"># main: signed certificate</span>
     <span class="c-key">if:</span> github.event_name == 'push'
@@ -815,7 +815,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
       <span class="c-key">id-token:</span> write   <span class="c-cm"># keyless signing</span>
     <span class="c-key">steps:</span>
       - <span class="c-key">uses:</span> <span class="c-str">actions/checkout@v7</span>
-      - <span class="c-key">uses:</span> <span class="c-str">SaqibMehdi123/SkillAttest@v0.7.1</span>
+      - <span class="c-key">uses:</span> <span class="c-str">SaqibMehdi123/SkillAttest@v0.8.0</span>
         <span class="c-key">with:</span> { <span class="c-key">upload-sarif:</span> <span class="c-str">'false'</span> }</pre>
         </div>
         <div class="window verify">
@@ -1002,7 +1002,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
     </nav>
   </div>
   <div class="wrap foot-base">
-    <span>SkillAttest v0.7.1</span>
+    <span>SkillAttest v0.8.0</span>
     <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/LICENSE">Licence</a>
   </div>
 </footer>

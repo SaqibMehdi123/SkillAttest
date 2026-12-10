@@ -4,6 +4,8 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-10
+
 ### Added
 
 - **`--deep` works with other AI providers.** `--deep-provider` (or

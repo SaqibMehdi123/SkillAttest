@@ -4,6 +4,13 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.9.2] — 2026-12-11
+
+### Fixed
+
+- The grade badges and documentation links in the README now use full URLs, so they
+  show on the PyPI project page (relative paths only worked on GitHub).
+
 ## [0.9.1] — 2026-12-10
 
 ### Benchmarks

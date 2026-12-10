@@ -64,7 +64,9 @@ ai = [
 skillattest = "skillattest.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/SaqibMehdi123/SkillAttest"
+Homepage = "https://saqibmehdi123.github.io/SkillAttest/"
+Source = "https://github.com/SaqibMehdi123/SkillAttest"
+Changelog = "https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CHANGELOG.md"
 Documentation = "https://github.com/SaqibMehdi123/SkillAttest/tree/main/docs"
 Issues = "https://github.com/SaqibMehdi123/SkillAttest/issues"
 

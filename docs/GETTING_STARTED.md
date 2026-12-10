@@ -3,9 +3,13 @@
 SkillAttest answers two questions about any AI agent skill (a `SKILL.md`
 folder, a Claude Code plugin, or an MCP server config):
 
-1. **Is it safe?** — it looks for stolen-password tricks, hidden instructions
-   to the AI, dangerous commands, and leaked keys.
+1. **Does it contain known risky patterns?** — it looks for stolen-password
+   tricks, hidden instructions to the AI, dangerous commands, and leaked keys.
 2. **Does it work?** — it runs the skill's own tests in a locked-down sandbox.
+
+A PASS means none of the known patterns were found and the author's tests
+pass. It is evidence, not a guarantee that a skill is harmless: a new or
+cleverly reworded attack can get past pattern checks.
 
 Pick the section that fits you. Each one is a few minutes.
 
@@ -30,7 +34,7 @@ something is wrong — a short list of problems, each with a *How to fix* line.
 Fix them and run the command again.
 
 **Step 3 — reach grade A by adding tests.** Without tests the best grade is B,
-because nothing proves the skill actually works.
+because nothing shows the skill actually works.
 
 ```bash
 skillattest init path/to/my-skill
@@ -171,14 +175,8 @@ repositories (or many checks in a row), set `GITHUB_TOKEN`. Already
 downloaded? `skillattest check path/to/downloaded-skill` works the same way.
 
 Only allow skills that **PASS**. For skills that come with a certificate, also
-confirm nobody changed them after they were certified:
-
-```bash
-skillattest verify path/to/downloaded-skill
-```
-
-A certificate proves *who* checked the skill and that the files are unchanged
-since. Only accept certificates from sources you trust:
+check who issued it and that nobody changed the skill afterwards. Anyone can
+sign a certificate, so `verify` needs to know whose signature you trust:
 
 ```bash
 # signed in CI by a GitHub repository you trust (keyless):
@@ -186,10 +184,13 @@ skillattest verify path/to/downloaded-skill --github-repo trusted-org/skills
 
 # signed with a key whose public half you were given:
 skillattest verify path/to/downloaded-skill --pubkey trusted-team.pub
-
-# also reject revoked keys and skills (SkillAttest's published list):
-skillattest verify path/to/downloaded-skill --revocations
 ```
+
+Without one of these, `verify` says "issuer not checked" and fails
+(`--allow-any-issuer` accepts it anyway, but then the certificate shows
+nothing about who issued it). Every run also checks SkillAttest's public
+revocation list and rejects revoked keys and skills; `--no-revocations` skips
+that, and `--revocations your-list.json` uses your own list.
 
 No terminal? Paste the certificate into the
 [verification page](https://saqibmehdi123.github.io/SkillAttest/verify.html):
@@ -220,7 +221,7 @@ protect against.
 
 | I want to… | Command |
 | --- | --- |
-| Know if a skill is safe and works | `skillattest check <skill>` |
+| Look for risky patterns and run the skill's tests | `skillattest check <skill>` |
 | Check a skill on GitHub before installing it | `skillattest check https://github.com/owner/repo` |
 | Add an AI review of the skill's intent | `skillattest check <skill> --deep` |
 | Use another AI provider, or a free local model | `skillattest check <skill> --deep --deep-provider ollama --deep-model <model>` |
@@ -229,6 +230,6 @@ protect against.
 | Run only the tests | `skillattest test <skill>` |
 | Create my signing key (once) | `skillattest keygen` |
 | Publish a signed certificate | `skillattest certify <skill>` |
-| Check someone's certificate | `skillattest verify <skill>` |
+| Check someone's certificate | `skillattest verify <skill> --pubkey <their .pub>` |
 
 Every command accepts `--json` for scripts and `--help` for all options.

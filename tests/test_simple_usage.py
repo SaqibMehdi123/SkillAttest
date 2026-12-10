@@ -32,7 +32,7 @@ class TestCheckCommand:
     def test_malicious_skill_fails_with_fixes(self, malicious_skill, capsys):
         assert cli(["check", str(malicious_skill), "--no-color"]) == 1
         out = capsys.readouterr().out
-        assert "FAIL - not safe to use" in out
+        assert "FAIL - " in out and "serious problem" in out
         assert "How to fix:" in out
 
     def test_defaults_to_current_directory(self, tmp_path, monkeypatch, capsys):
@@ -47,7 +47,7 @@ class TestCheckCommand:
         assert cli(["check", str(valid_skill), "--no-color"]) == 0
         out = capsys.readouterr().out
         assert NO_ISOLATION_NOTE in out
-        assert "install Docker" in out
+        assert "--sandbox docker" in out
 
     def test_json_output(self, malicious_skill, capsys):
         assert cli(["check", str(malicious_skill), "--json"]) == 1
@@ -79,16 +79,17 @@ class TestVerifyFolder:
 
     def test_verify_accepts_skill_folder(self, tmp_path):
         skill = self._certified(tmp_path)
-        assert cli(["verify", str(skill), "--no-color"]) == 0
+        pub = str(tmp_path / "keys" / "skillattest.pub")
+        assert cli(["verify", str(skill), "--pubkey", pub, "--no-color"]) == 0
 
     def test_verify_accepts_artifact_folder(self, tmp_path):
         skill = self._certified(tmp_path)
-        assert cli(["verify", str(skill / ".skillattest"), "--no-color"]) == 0
+        assert cli(["verify", "--allow-any-issuer", str(skill / ".skillattest"), "--no-color"]) == 0
 
     def test_folder_form_still_detects_tampering(self, tmp_path):
         skill = self._certified(tmp_path)
         (skill / "SKILL.md").write_text("tampered\n", encoding="utf-8")
-        assert cli(["verify", str(skill), "--no-color"]) == 1
+        assert cli(["verify", "--allow-any-issuer", str(skill), "--no-color"]) == 1
 
     def test_folder_without_certificate_explains(self, tmp_path, capsys):
         skill = make_skill(tmp_path)

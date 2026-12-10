@@ -17,7 +17,7 @@ A SkillAttest certificate is a JSON envelope produced by `skillattest certify` a
 ```
 
 - `signature` is `null` for unsigned certificates (`--unsigned`); unsigned certificates **always fail verification**.
-- The raw public key is embedded so certificates are self-contained. Third-party verifiers should pass `--pubkey` to pin a trusted key (the fingerprint is then also checked).
+- The raw public key is embedded so certificates are self-contained. It proves only that the payload was not changed after signing, not who signed it: anyone can generate a key. `verify` therefore fails unless the verifier pins the issuer with `--pubkey` (or accepts any issuer with `--allow-any-issuer`).
 
 ### Keyless envelope (`algorithm: "sigstore"`)
 
@@ -40,7 +40,7 @@ Produced by `certify --keyless` (GitHub Actions with `id-token: write`):
 
 - The bundle is verified against the Sigstore public-good trust root (shipped with the `sigstore` package and refreshed when online): the certificate chains to Fulcio, the signature covers `canonical_json(payload)`, and the entry is in the Rekor transparency log.
 - `signer_identity` / `signer_issuer` are **informational and unsigned** — `verify` reads the identity from the bundle's certificate, never from these fields.
-- `verify --github-repo OWNER/REPO` requires the GitHub Actions issuer and that repository in the certificate's extensions; `--identity` (+ `--identity-issuer`) pins any other identity. Without a pin the verified signer is displayed.
+- `verify --github-repo OWNER/REPO` requires the GitHub Actions issuer and that repository in the certificate's extensions; `--identity` (+ `--identity-issuer`) pins any other identity. Without a pin, `verify` displays the verified signer but fails (`--allow-any-issuer` accepts it): any GitHub repository can produce a valid keyless signature.
 - Verifying keyless certificates needs `pip install "skillattest[keyless]"` (Python 3.11+).
 
 ### Canonical JSON
@@ -77,7 +77,7 @@ Any re-serialization must use this form; changing whitespace alone does not chan
 | `security.passed` | bool | Whether the scan passed the policy |
 | `security.counts` | object | Findings per severity across all units |
 | `security.total_findings` | int | Total findings |
-| `tests.suites/cases/passed/failed/errored/pass_rate` | — | Aggregate functional results; `pass_rate` counts only cases that ran (skipped judge-only cases are excluded) |
+| `tests.suites/cases/passed/failed/errored/pass_rate` | — | Aggregate results of the author's own tests; `pass_rate` counts only cases that ran (skipped judge-only cases are excluded). This is evidence that the skill **works**, not that it is safe: code that runs with the network blocked can behave well in the sandbox and differently elsewhere |
 | `tests.judge_used` / `tests.judge_skipped` | bool / int | Judge participation and skipped-due-to-offline counts |
 | `skills[]` | array | One entry per certified skill unit |
 
@@ -132,14 +132,15 @@ Trees without symlinks or git metadata hash identically under 0.2.2 and 0.3.0.
 6. **Content integrity** *(when a skill path is given)* — re-discover skills at the path and recompute `content_hash` per skill. A mismatch, a certificate entry **without** a content hash, a skill present on disk but not in the certificate, or a `collection_hash` mismatch makes the certificate **invalid**; a certified skill missing from disk is a warning.
 7. **Grade** — the certified grade must meet `--min-grade` (default `C`, i.e. grade F fails).
 8. **Waivers** *(only with `--strict`)* — any `policy.suppressed_rules` or `policy.ignored` entry fails verification.
-9. **Revocation** *(only with `--revocations [URL_OR_FILE]`)* — the certificate fails when a revocation list names its signing key (the fingerprint computed in step 3, never the recorded field), the certificate itself, any certified `content_hash` / `collection_hash`, or the keyless signer identity verified by Sigstore. A list that cannot be read is an operational error (exit 2), never a pass.
+9. **Revocation** *(on by default since 0.9.0)* — the list is `--revocations URL_OR_FILE`, else `$SKILLATTEST_REVOCATIONS` (`off` disables it), else SkillAttest's published list; `--no-revocations` skips the step. The certificate fails when a revocation list names its signing key (the fingerprint computed in step 3, never the recorded field), the certificate itself, any certified `content_hash` / `collection_hash`, or the keyless signer identity verified by Sigstore. A list given explicitly that cannot be read is an operational error (exit 2), never a pass; when the default list cannot be fetched (for example offline), `verify` prints a note and continues.
+10. **Issuer** *(since 0.9.0)* — a valid signature passes only when the issuer was pinned (`--pubkey`, `--github-repo` or `--identity`). Otherwise the output says "issuer not checked" and `verify` exits 1, unless `--allow-any-issuer` is given. JSON output reports `valid` (signature intact), `issuer_pinned`, `trusted` (both) and `passed` (the exit status).
 
-Exit codes: `0` valid with no warnings · `1` invalid, any warning (expired, skill missing), grade below `--min-grade`, or revoked · `2` operational error (unreadable file, bad key, unreadable revocation list).
+Exit codes: `0` valid, issuer pinned (or `--allow-any-issuer`), no warnings · `1` invalid, issuer not pinned, any warning (expired, skill missing), grade below `--min-grade`, or revoked · `2` operational error (unreadable file, bad key, unreadable revocation list).
 
 <a id="revocation"></a>
 ## Revocation lists (`skillattest-revocations/v1`)
 
-A certificate stays valid until it expires, even if its signing key leaks or the skill turns out to be malicious. A revocation list closes that gap. Anyone can publish one (an issuer for its own keys, a company for skills it bans); SkillAttest publishes its own at <https://saqibmehdi123.github.io/SkillAttest/revocations.json> ([`revocations.json`](../revocations.json) in this repository, so every change is in the git history). `skillattest verify --revocations` checks that list; `--revocations <url-or-file>` checks another.
+A certificate stays valid until it expires, even if its signing key leaks or the skill turns out to be malicious. A revocation list closes that gap. Anyone can publish one (an issuer for its own keys, a company for skills it bans); SkillAttest publishes its own at <https://saqibmehdi123.github.io/SkillAttest/revocations.json> ([`revocations.json`](../revocations.json) in this repository, so every change is in the git history). `skillattest verify` checks that list on every run; `--revocations <url-or-file>` checks another and `--no-revocations` skips the check.
 
 ```json
 {

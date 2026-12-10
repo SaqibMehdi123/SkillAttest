@@ -225,9 +225,32 @@ def print_cert_info(payload: dict, cert_path: str, badge_path: str, signed: bool
     _echo()
 
 
-def print_verify_result(result: VerifyResult, warnings: list[str], color: bool = True) -> None:
-    if result.valid:
-        _echo(_c("  VALID: signature verified", _GREEN + _BOLD, color))
+#: Shown when a signature is intact but nobody said whose signature to trust.
+UNPINNED_EXPLANATION = (
+    "Nothing in the certificate changed after it was signed, but you did not say whose",
+    "signature to trust. Anyone can sign a certificate, so this does not show who issued it.",
+    "Pin the issuer: --pubkey <issuer's .pub file>, or --github-repo OWNER/REPO (keyless).",
+)
+
+
+def print_verify_result(
+    result: VerifyResult,
+    warnings: list[str],
+    color: bool = True,
+    *,
+    issuer_pinned: bool = True,
+    allow_any_issuer: bool = False,
+) -> None:
+    if result.valid and issuer_pinned:
+        _echo(_c("  VALID: signed by the issuer you pinned", _GREEN + _BOLD, color))
+    elif result.valid:
+        title = "  SIGNATURE INTACT - ISSUER NOT CHECKED"
+        if allow_any_issuer:
+            title += " (accepted with --allow-any-issuer)"
+        _echo(_c(title, _YELLOW + _BOLD, color))
+        lines = UNPINNED_EXPLANATION if allow_any_issuer else (*UNPINNED_EXPLANATION, "To accept any issuer anyway: --allow-any-issuer")
+        for line in lines:
+            _echo(_c(f"    {line}", _YELLOW, color))
     else:
         _echo(_c("  INVALID", _RED + _BOLD, color))
         for error in result.errors:

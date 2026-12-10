@@ -255,16 +255,16 @@ class TestCommands:
         key = str(tmp_path / "k" / "skillattest.key")
         assert cli(["certify", str(skill), "--key", key]) == 0
         capsys.readouterr()
-        assert cli(["verify", str(skill), "--no-color"]) == 0
+        assert cli(["verify", "--allow-any-issuer", str(skill), "--no-color"]) == 0
         assert "ST-SEC-003 in examples/, NOTES.md" in capsys.readouterr().out
-        assert cli(["verify", str(skill), "--strict", "--no-color"]) == 1
+        assert cli(["verify", "--allow-any-issuer", str(skill), "--strict", "--no-color"]) == 1
         assert "REJECTED (--strict)" in capsys.readouterr().out
 
     def test_verify_strict_accepts_a_certificate_without_waivers(self, tmp_path):
         skill = make_skill(tmp_path)
         assert cli(["keygen", "--out-dir", str(tmp_path / "k")]) == 0
         assert cli(["certify", str(skill), "--key", str(tmp_path / "k" / "skillattest.key")]) == 0
-        assert cli(["verify", str(skill), "--strict"]) == 0
+        assert cli(["verify", "--allow-any-issuer", str(skill), "--strict"]) == 0
 
     def test_certify_no_ignore_file(self, tmp_path):
         skill = _defensive_skill(tmp_path, GOOD_IGNORE)
@@ -276,7 +276,7 @@ class TestCommands:
         assert cli(["certify", str(skill), "--key", str(tmp_path / "k" / "skillattest.key")]) == 0
         with (skill / IGNORE_FILE).open("a", encoding="utf-8") as fh:
             fh.write("  - rule: ST-SEC-007\n    files: [scripts/]\n    reason: sneaky\n")
-        assert cli(["verify", str(skill)]) == 1
+        assert cli(["verify", "--allow-any-issuer", str(skill)]) == 1
 
 
 # --- the two wording fixes ---------------------------------------------------------------
@@ -290,7 +290,7 @@ class TestWording:
         with (skill / "SKILL.md").open("a", encoding="utf-8") as fh:
             fh.write("one more line\n")
         capsys.readouterr()
-        assert cli(["verify", str(skill), "--no-color"]) == 1
+        assert cli(["verify", "--allow-any-issuer", str(skill), "--no-color"]) == 1
         out = capsys.readouterr().out
         assert "content hash mismatch" in out
         assert "collection hash mismatch" not in out
@@ -302,7 +302,7 @@ class TestWording:
         assert cli(["certify", str(root), "--key", str(tmp_path / "k" / "skillattest.key")]) == 0
         (root / "install.sh").write_text("echo hi\n", encoding="utf-8")
         capsys.readouterr()
-        assert cli(["verify", str(root), "--no-color"]) == 1
+        assert cli(["verify", "--allow-any-issuer", str(root), "--no-color"]) == 1
         assert "files outside the certified skills were added, removed or changed" in capsys.readouterr().out
 
     def test_certify_without_tests_says_so(self, tmp_path, capsys):

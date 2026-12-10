@@ -4,6 +4,43 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-10
+
+An outside review found that `verify` could call an attacker's certificate
+valid, and that the tool's wording promised more than it can check. This
+release fixes both. **It changes `verify`'s exit code for unpinned
+certificates; see below.**
+
+### Changed (breaking)
+
+- **`verify` needs to know whose signature you trust.** The public key inside a
+  certificate only shows the certificate was not changed after signing; anyone
+  can generate a key and sign a malicious skill. Without `--pubkey`,
+  `--github-repo` or `--identity`, `verify` now prints "SIGNATURE INTACT -
+  ISSUER NOT CHECKED" and exits 1 (it used to print "VALID" and exit 0).
+  `--allow-any-issuer` restores the old exit code and keeps the warning. JSON
+  output adds `issuer_pinned`, `trusted` and `passed`. The verify page says
+  "Issuer not checked" in the same case.
+- **Revocations are checked on every `verify`.** SkillAttest's public list is
+  fetched by default; `--no-revocations` skips it, `--revocations <list>` or
+  `SKILLATTEST_REVOCATIONS` picks another (`off` disables). If the default list
+  cannot be fetched (offline), `verify` prints a note and continues.
+
+### Changed
+
+- **Results describe what was checked, not "safe".** `check` says "PASS - no
+  known risky patterns, author's tests pass (grade A)" instead of "safe and
+  proven to work", and "FAIL - N serious problem(s) found" instead of "not
+  safe to use". Tests are reported as the author's tests, and the certificate
+  spec says they show the skill works, not that it is safe. The same wording is
+  used in the help text, README, getting-started guide and website.
+- Without Linux namespaces, `check` now names the fix: `--sandbox docker`.
+- README: the hand-written test-count and coverage badges are removed (coverage
+  measured on this machine was 85%, not the 91% shown). Our own benchmark
+  corpus is labelled as written by us, and the 2,138-skill run as a crash test.
+  A test now keeps the rule count in the README and website in step with the
+  code.
+
 ## [0.8.0] — 2026-12-10
 
 ### Added

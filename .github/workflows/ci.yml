@@ -202,7 +202,8 @@ jobs:
         run: |
           skillattest verify \
             tests/fixtures/text-reverser/.skillattest/skillattest.cert.json \
-            tests/fixtures/text-reverser
+            tests/fixtures/text-reverser \
+            --pubkey "$RUNNER_TEMP/keys/skillattest.pub"
 
       - name: Tampered certificate must fail (expect exit 1)
         run: |
@@ -214,7 +215,7 @@ jobs:
           json.dump(env, open('/tmp/tampered.cert.json', 'w'), indent=2)
           "
           set +e
-          skillattest verify /tmp/tampered.cert.json
+          skillattest verify /tmp/tampered.cert.json --allow-any-issuer
           rc=$?
           set -e
           [ "$rc" -eq 1 ]

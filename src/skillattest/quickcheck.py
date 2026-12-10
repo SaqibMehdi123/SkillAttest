@@ -85,13 +85,13 @@ class CheckOutcome:
     def verdict(self) -> str:
         if not self.report.passed:
             count = len([f for f in self.report.findings if f.severity >= self.report.fail_on])
-            return f"FAIL - not safe to use: {count} serious problem(s) found"
+            return f"FAIL - {count} serious problem(s) found"
         if self.tests_failed:
             return "FAIL - the skill's own tests are failing"
         if self.grade.grade == "F":
             return "FAIL - too many problems (grade F)"
         if self.grade.grade == "A":
-            return "PASS - safe and proven to work (grade A)"
+            return "PASS - no known risky patterns, author's tests pass (grade A)"
         return f"PASS - no serious problems found (grade {self.grade.grade})"
 
     @property
@@ -99,7 +99,7 @@ class CheckOutcome:
         if self.summaries:
             passed = sum(s.passed for s in self.summaries)
             total = sum(s.total for s in self.summaries)
-            return f"{passed} of {total} passed"
+            return f"{passed} of {total} of the author's tests passed"
         if self.has_tests:
             return self.tests_note or "not run"
         return "none yet (a skill needs tests to reach grade A)"
@@ -119,9 +119,9 @@ class CheckOutcome:
         if self.tests_failed:
             return f"See which tests fail and why: skillattest test {target}"
         if not self.has_tests:
-            return f"Add tests to prove the skill works: skillattest init {target}"
+            return f"Add tests that show the skill works: skillattest init {target}"
         if not self.summaries:
-            return "Run this on Linux (or install Docker) to include the tests."
+            return f"Tests need Linux or Docker. With Docker installed: skillattest check {target} --sandbox docker"
         return f"Publish a signed certificate: skillattest certify {target}"
 
     @property

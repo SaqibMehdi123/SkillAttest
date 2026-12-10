@@ -10,8 +10,6 @@ Scan, sandbox-test and cryptographically certify any agent skill — in CI, offl
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-source--available-007EC6)
 ![Rules](https://img.shields.io/badge/security%20rules-28-e0533d)
-![Tests](https://img.shields.io/badge/tests-960%2B-brightgreen)
-![Coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)
 
 A certified skill wears this badge:
 
@@ -35,7 +33,7 @@ Agent skills are instructions **and** code that run with your credentials, your 
 
 - Lockfiles give you **integrity** (it's the file you expected), not **safety** (the file is benign). A perfectly hash-verified skill can still carry prompt injection or a `curl | sh` in its setup script.
 - Language analyzers exist, but none understand **skill formats** — `SKILL.md` frontmatter, Claude plugin bundles, MCP server configs.
-- Nobody runs the skill's own functionality in a sandbox to prove it **works** before you trust it.
+- Few tools run the skill's own tests in a sandbox to show it **works** before you trust it.
 - There is no neutral, cross-ecosystem verdict an agent or a human can check in one command.
 
 SkillAttest fills that gap: **one tool, every major skill format, one signed answer.**
@@ -50,7 +48,7 @@ SkillAttest fills that gap: **one tool, every major skill format, one signed ans
 - **Sandboxed functional testing** — the skill's own `skillattest.yaml` suite runs inside Linux user/mount/PID/network namespaces: network egress blocked at the kernel level, environment allowlisted (parent API keys never pass through), `/proc` and `/dev/shm` hidden, `~/.skillattest` and other secret dirs masked, symlinks never followed out of the skill, background processes killed with the namespace, rlimits and wall-clock timeouts. When the kernel refuses namespaces, SkillAttest fails closed (exit 2) before any case runs; opt in explicitly with `--allow-unsafe-local` or use `--sandbox docker`.
 - **Signed certificates, with or without keys** — grade, score, findings, content hash and expiry in a portable JSON envelope. Sign **keyless** in CI (Sigstore: the certificate proves *which GitHub repository* produced it, recorded in a public transparency log — nothing to store or leak) or with your own Ed25519 key. Hashes are clone-reproducible: a consumer's fresh `git clone` of the certified commit verifies.
 - **Verify anywhere** — anyone can check a certificate in the browser on the [verification page](https://saqibmehdi123.github.io/SkillAttest/verify.html) (signature, expiry, revocation and, if they choose the folder, unchanged files; nothing is uploaded), and `verify --revocations` rejects revoked keys and skills.
-- **Measured, not claimed** — a public benchmark of attacks and tricky legitimate skills, re-run on every build ([results](benchmarks/RESULTS.md)), plus a workflow that scores independent public datasets such as MalSkillBench.
+- **Measured, not claimed** — a benchmark of attacks and tricky legitimate skills that we wrote ourselves, re-run on every build ([results](benchmarks/RESULTS.md)), plus a workflow that scores independent public datasets such as MalSkillBench.
 - **Every skill format** — Agent Skills (`SKILL.md`), Vercel skills (byte-compatible `computedHash`), Claude plugins and marketplaces, MCP configs, generic packages.
 - **Offline-first** — SkillAttest only uses the network when you ask: checking a GitHub URL, `--deep`, keyless signing, or an LLM judge (`SKILLATTEST_LLM_API_KEY`).
 - **CI-native** — stable exit codes, SARIF 2.1.0 for GitHub code scanning, a ready-made GitHub Action, zero heavy dependencies (one: `cryptography`).
@@ -72,14 +70,14 @@ skillattest check path/to/skill
 ```text
 SkillAttest check: text-reverser
 
-  Result:    PASS - safe and proven to work (grade A)
+  Result:    PASS - no known risky patterns, author's tests pass (grade A)
   Security:  0 serious, 0 to review, 0 minor notes
-  Tests:     5 of 5 passed
+  Tests:     5 of 5 of the author's tests passed
 
   Next step: Publish a signed certificate: skillattest certify path/to/skill
 ```
 
-When something is wrong, `check` lists the problems with a "How to fix" line for each.
+When something is wrong, `check` lists the problems with a "How to fix" line for each. A pass means no known risky pattern was found and the author's own tests pass; it is not a guarantee that a skill is harmless.
 
 **3. Publish a certificate** (optional — when you want others to trust your skill):
 
@@ -88,11 +86,14 @@ skillattest keygen                    # once: creates your signing key
 skillattest certify path/to/skill     # writes a signed certificate + badge
 ```
 
-**Anyone can then verify it:**
+**Anyone can then verify it**, naming whose signature they trust:
 
 ```bash
-skillattest verify path/to/skill
+skillattest verify path/to/skill --pubkey author.pub              # signed with the author's key
+skillattest verify path/to/skill --github-repo OWNER/REPO         # signed keylessly by that repo's CI
 ```
+
+Without `--pubkey` or `--github-repo`, `verify` reports "issuer not checked" and fails: anyone can sign a certificate, so an intact signature alone shows nothing about who issued it. Revoked keys and skills are rejected too (the public revocation list is checked on every run; `--no-revocations` skips it).
 
 New here? [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) walks through everything in plain words — for skill authors, for teams adding it to CI, and for companies checking third-party skills.
 
@@ -108,11 +109,11 @@ discover ──▶ scan ──▶ sandbox-test ──▶ grade ──▶ sign
 
 | Command | What it does |
 | --- | --- |
-| `skillattest check <folder or GitHub URL>` | **Start here.** Is this skill safe, and does it work? A GitHub URL is checked before you install it. |
+| `skillattest check <folder or GitHub URL>` | **Start here.** Looks for risky patterns and runs the skill's own tests. A GitHub URL is checked before you install it. |
 | `skillattest scan <folder>` | Full list of security findings. `--sarif report.sarif` for GitHub code scanning. |
 | `skillattest test <folder>` | Runs the skill's own test suite in the sandbox. |
 | `skillattest certify <folder>` | Runs everything and writes a signed certificate, badge and report. |
-| `skillattest verify <folder>` | Checks a certificate: signature, expiry and changed files. `--revocations` also checks the revocation list. |
+| `skillattest verify <folder>` | Checks a certificate: who signed it (`--pubkey` or `--github-repo`), expiry, revocation and changed files. |
 | `skillattest init <folder>` | Creates a starter test suite (`skillattest.yaml`) for your skill. |
 | `skillattest keygen` | Creates your signing key pair, once. Not needed for keyless signing in CI. |
 | `skillattest rules` | Lists every rule with its OWASP and CWE mapping. `--owasp` shows coverage per risk. |
@@ -127,7 +128,7 @@ Options you will use most:
 | `--fail-on high` | `check`, `scan`, `certify` | Lowest severity that fails (default `high`) |
 | `--no-ignore-file` | `check`, `scan`, `certify` | Ignores the skill's own waivers |
 | `--sandbox docker` | `check`, `test`, `certify` | Runs tests in Docker instead of the Linux sandbox |
-| `--github-repo OWNER/REPO` | `verify` | Accepts only certificates signed by that repository's CI |
+| `--pubkey FILE` / `--github-repo OWNER/REPO` | `verify` | The issuer you trust; without one, `verify` fails |
 
 <details>
 <summary><b>See a real session</b></summary>
@@ -169,8 +170,8 @@ $ skillattest scan tests/fixtures/malicious-skill
 Verifying a certificate after the skill was edited:
 
 ```text
-$ skillattest verify path/to/skill
-  VALID: signature verified
+$ skillattest verify path/to/skill --pubkey author.pub
+  VALID: signed by the issuer you pinned
   WARNING: content hash mismatch for 'text-reverser': certificate was issued for different content
 ```
 
@@ -278,16 +279,14 @@ All inputs and outputs are in [action.yml](https://github.com/SaqibMehdi123/Skil
 
 ## Results
 
-Measured on real skills and a public benchmark. The benchmark re-runs on every build.
-
 | Test | Result |
 | --- | --- |
-| Live skills scanned from 61 popular repositories | **2,138**, with 0 crashes |
-| Attacks blocked (40 techniques) | **88%** (35 of 40) |
-| Tricky but legitimate skills wrongly blocked | **11%** (3 of 27) |
+| Attacks blocked, **our own corpus** (40 techniques, written by us) | **88%** (35 of 40) |
+| Tricky but legitimate skills wrongly blocked, our own corpus | **11%** (3 of 27) |
 | First-party skills wrongly blocked (Anthropic, MCP and others) | **2.4%** (11 of 458) |
+| Crash test: live skills from 61 popular repositories | **2,138** scanned, 0 crashes |
 
-The misses are published on purpose. Details: [benchmark results](https://github.com/SaqibMehdi123/SkillAttest/blob/main/benchmarks/RESULTS.md) · [real-world pilot](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/REALWORLD_PILOT.md).
+Our own corpus was written by the same people who wrote the rules, so it flatters us; independent datasets are the fairer test. The misses are published on purpose. Details: [benchmark results](https://github.com/SaqibMehdi123/SkillAttest/blob/main/benchmarks/RESULTS.md) · [real-world pilot](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/REALWORLD_PILOT.md).
 
 You can score any other scanner on the same samples: `python -m benchmarks.run --tool "name=command {path}"`.
 
@@ -316,7 +315,7 @@ No. The local sandbox isolates tests and raises the cost of an attack, but it is
 <details>
 <summary><b>Can someone certify malware themselves?</b></summary>
 
-Yes. A certificate says *"this issuer checked this exact content at this time"*, not *"this is good"*. Trust comes from the issuer, so pin the issuers you trust with `--pubkey` or `--github-repo`.
+Yes, they can sign it. A certificate says *"this issuer checked this exact content at this time"*, not *"this is good"*. That is why `verify` fails unless you name the issuer you trust with `--pubkey` or `--github-repo`.
 
 </details>
 

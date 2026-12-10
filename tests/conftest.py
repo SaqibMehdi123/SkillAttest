@@ -157,6 +157,8 @@ def isolated_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.delenv("NO_COLOR", raising=False)
     monkeypatch.delenv("SKILLATTEST_SANDBOX", raising=False)
+    # `verify` checks the public revocation list by default; tests stay offline.
+    monkeypatch.setenv("SKILLATTEST_REVOCATIONS", "off")
     # Keyless signing must never see the CI runner's real OIDC identity.
     monkeypatch.delenv("ACTIONS_ID_TOKEN_REQUEST_URL", raising=False)
     monkeypatch.delenv("SIGSTORE_ID_TOKEN", raising=False)

@@ -223,6 +223,7 @@ protect against.
 | Know if a skill is safe and works | `skillattest check <skill>` |
 | Check a skill on GitHub before installing it | `skillattest check https://github.com/owner/repo` |
 | Add an AI review of the skill's intent | `skillattest check <skill> --deep` |
+| Use another AI provider, or a free local model | `skillattest check <skill> --deep --deep-provider ollama --deep-model <model>` |
 | See every finding in detail | `skillattest scan <skill>` |
 | Add tests to my skill | `skillattest init <skill>` |
 | Run only the tests | `skillattest test <skill>` |

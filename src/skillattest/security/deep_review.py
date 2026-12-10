@@ -7,9 +7,11 @@ instructions written in plain prose and split across files that defeat
 static rules. This module adds that review, with three safeguards:
 
 1. **Opt-in and offline by default.** Nothing here runs unless ``--deep`` is
-   given. It needs the ``anthropic`` package (``pip install
-   'skillattest[ai]'``) and credentials (``ANTHROPIC_API_KEY`` or an ``ant
-   auth login`` profile). The skill's files are sent to the model provider.
+   given. The default provider is Anthropic: it needs the ``anthropic``
+   package (``pip install 'skillattest[ai]'``) and credentials
+   (``ANTHROPIC_API_KEY`` or an ``ant auth login`` profile). Other providers
+   (OpenAI, Gemini, a local Ollama...) go through :mod:`.ai_providers`. The
+   skill's files are sent to the chosen provider.
 2. **Every claim is checked against the files.** The model must quote the
    exact text behind each finding; a quote that does not occur in the named
    file is dropped (counted in ``dropped``). A finding can never cite text the
@@ -32,8 +34,13 @@ import re
 import secrets
 from dataclasses import dataclass, field
 
-from ..errors import SkillAttestError
 from ..formats.base import SkillUnit
+from .ai_providers import (
+    PROVIDER_NAMES,
+    ChatCompletionsClient,
+    DeepReviewError,
+    openai_compatible_client,
+)
 from .context import file_context
 from .models import Finding, Severity
 from .rules.base import ScanContext, sanitize_evidence
@@ -41,6 +48,7 @@ from .rules.base import ScanContext, sanitize_evidence
 __all__ = [
     "CATEGORIES",
     "DEFAULT_MODEL",
+    "DEFAULT_PROVIDER",
     "DeepReviewError",
     "ReviewResult",
     "apply_deep_review",
@@ -48,6 +56,7 @@ __all__ = [
     "make_client",
 ]
 
+DEFAULT_PROVIDER = "anthropic"
 DEFAULT_MODEL = "claude-opus-5-5"
 PROMPT_VERSION = "2026.12.1"
 #: Characters of skill content sent per unit (about 100k tokens).
@@ -119,9 +128,12 @@ _SCHEMA = {
     "additionalProperties": False,
 }
 
-
-class DeepReviewError(SkillAttestError):
-    """The AI review could not run (package, credentials or API failure)."""
+#: Added for OpenAI-compatible providers, where structured output is not
+#: always available: the reply format is spelled out in the prompt.
+_JSON_INSTRUCTIONS = (
+    "\n\nReply with one JSON object and nothing else (no markdown fences), matching "
+    "this JSON Schema:\n" + json.dumps(_SCHEMA)
+)
 
 
 @dataclass
@@ -152,8 +164,34 @@ class ReviewResult:
         }
 
 
-def make_client():
-    """An Anthropic client from the environment (API key or ``ant`` profile)."""
+def resolve_provider(provider: str | None = None) -> str:
+    """``provider``, else ``$SKILLATTEST_DEEP_PROVIDER``, else Anthropic."""
+    name = (provider or os.environ.get("SKILLATTEST_DEEP_PROVIDER") or DEFAULT_PROVIDER).strip().lower()
+    if name not in PROVIDER_NAMES:
+        raise DeepReviewError(f"unknown --deep provider {name!r}; choose one of: {', '.join(PROVIDER_NAMES)}")
+    return name
+
+
+def resolve_model(provider: str, model: str | None = None) -> str:
+    """``model``, else ``$SKILLATTEST_DEEP_MODEL``, else the Anthropic default.
+    Other providers have no default: model names differ per account and change
+    often, so the user names one."""
+    model = (model or os.environ.get("SKILLATTEST_DEEP_MODEL") or "").strip()
+    if model:
+        return model
+    if provider == DEFAULT_PROVIDER:
+        return DEFAULT_MODEL
+    raise DeepReviewError(
+        f"--deep-provider {provider} needs a model: add --deep-model MODEL, "
+        "using the model name exactly as your provider lists it"
+    )
+
+
+def make_client(provider: str = DEFAULT_PROVIDER):
+    """A client for ``provider``: the Anthropic SDK (API key or ``ant``
+    profile), or an OpenAI-compatible client configured from the environment."""
+    if provider != DEFAULT_PROVIDER:
+        return openai_compatible_client(provider)
     try:
         import anthropic
     except ImportError:
@@ -298,19 +336,23 @@ def deep_review_unit(unit: SkillUnit, client, model: str | None = None) -> Revie
         result.summary = "No agent-facing text files to review."
         return result
     marker = secrets.token_hex(6)
+    user = _user_message(unit, files, marker)
     try:
-        response = _call(client, model, _SYSTEM, _user_message(unit, files, marker))
+        if isinstance(client, ChatCompletionsClient):
+            text, refused = client.complete(model, _SYSTEM + _JSON_INSTRUCTIONS, user, _SCHEMA)
+        else:
+            response = _call(client, model, _SYSTEM, user)
+            refused = getattr(response, "stop_reason", "") == "refusal"
+            text = next((b.text for b in getattr(response, "content", []) if getattr(b, "type", "") == "text"), "")
     except Exception as exc:  # network, auth, rate limit: reported, not fatal
         result.error = _error_text(exc)
         return result
-    if getattr(response, "stop_reason", "") == "refusal":
+    if refused:
         result.refused = True
         result.error = "the model declined to review this skill"
         return result
-    text = next((b.text for b in getattr(response, "content", []) if getattr(b, "type", "") == "text"), "")
-    try:
-        data = json.loads(text)
-    except ValueError:
+    data = _parse_json(text)
+    if data is None:
         result.error = "the review was not valid JSON"
         return result
     result.summary = str(data.get("summary", ""))[:1000]
@@ -322,6 +364,22 @@ def deep_review_unit(unit: SkillUnit, client, model: str | None = None) -> Revie
         else:
             result.findings.append(finding)
     return result
+
+
+def _parse_json(text: str) -> dict | None:
+    """The review object. Tolerates markdown fences and text around it, which
+    models without structured output sometimes add."""
+    text = text.strip()
+    for candidate in (text, text[text.find("{"): text.rfind("}") + 1] if "{" in text else ""):
+        if not candidate:
+            continue
+        try:
+            data = json.loads(candidate)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            return data
+    return None
 
 
 def _verified_finding(item: dict, files: dict[str, str], model: str) -> Finding | None:
@@ -355,7 +413,7 @@ def _verified_finding(item: dict, files: dict[str, str], model: str) -> Finding 
 MAX_WORKERS = 4
 
 
-def apply_deep_review(report, units, *, client=None, model: str | None = None) -> dict:
+def apply_deep_review(report, units, *, client=None, model: str | None = None, provider: str | None = None) -> dict:
     """Review every unit and add the verified findings to ``report``.
 
     Call it after :func:`~.scanner.scan_units` and before suppressions and
@@ -365,13 +423,14 @@ def apply_deep_review(report, units, *, client=None, model: str | None = None) -
     as ``evaluation.ai_review``.
 
     Raises :class:`DeepReviewError` only when no review can run at all
-    (SDK missing, no credentials); a failed request for one unit is
-    recorded on that unit and counted in ``errors``.
+    (SDK missing, no credentials, unknown provider, no model); a failed
+    request for one unit is recorded on that unit and counted in ``errors``.
     """
     from concurrent.futures import ThreadPoolExecutor
 
-    client = client if client is not None else make_client()
-    model = model or os.environ.get("SKILLATTEST_DEEP_MODEL") or DEFAULT_MODEL
+    provider = resolve_provider(provider)
+    model = resolve_model(provider, model)
+    client = client if client is not None else make_client(provider)
     by_path = {u.unit_path: u for u in report.units}
     units = list(units)
     with ThreadPoolExecutor(max_workers=max(1, min(MAX_WORKERS, len(units)))) as pool:
@@ -383,6 +442,7 @@ def apply_deep_review(report, units, *, client=None, model: str | None = None) -
         unit_scan.findings.extend(result.findings)
         unit_scan.deep_review = result.to_dict()
     report.ai_review = {
+        "provider": provider,
         "model": model,
         "prompt_version": PROMPT_VERSION,
         "units": len(results),

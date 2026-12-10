@@ -45,7 +45,7 @@ SkillAttest fills that gap: **one tool, every major skill format, one signed ans
 - **28 security rules in 8 packs** — secrets, prompt injection, shell RCE/destruction/persistence, credential harvesting, obfuscation, suspicious endpoints, manifest hygiene, MCP configuration, and the agent runtime: hooks that run on their own, settings that switch permission prompts off, instructions fetched from a URL, compiled bytecode that hides from source review, skills whose behaviour contradicts their own description, and text written to sway AI reviewers. Custom packs load from JSON/YAML.
 - **Check before you install** — `skillattest check https://github.com/owner/repo` scans a skill straight from GitHub (static only, in a temporary folder, the exact commit reported); a stranger's skill cannot waive its own findings.
 - **What it can do, in plain words** — every scan and certificate carries a capability label ("ships scripts, uses the network, writes files") so you see a skill's reach before you trust it.
-- **Optional AI review (`--deep`)** — Claude reads the whole skill for intent that patterns miss; every finding must quote text that really is in the file, or it is dropped. Opt-in: only then are the skill's files sent to Anthropic.
+- **Optional AI review (`--deep`)** — an AI model reads the whole skill for intent that patterns miss; every finding must quote text that really is in the file, or it is dropped. Use Claude (default), OpenAI, Gemini, OpenRouter, Groq, Mistral, DeepSeek, or a free local model with Ollama. Opt-in: only then are the skill's files sent to the provider you chose.
 - **Mapped to the OWASP Agentic Skills Top 10** — every finding carries its OWASP risk (AST01–AST10) and CWE ids in JSON and SARIF; `skillattest rules --owasp` shows the coverage ([details](docs/OWASP.md)).
 - **Sandboxed functional testing** — the skill's own `skillattest.yaml` suite runs inside Linux user/mount/PID/network namespaces: network egress blocked at the kernel level, environment allowlisted (parent API keys never pass through), `/proc` and `/dev/shm` hidden, `~/.skillattest` and other secret dirs masked, symlinks never followed out of the skill, background processes killed with the namespace, rlimits and wall-clock timeouts. When the kernel refuses namespaces, SkillAttest fails closed (exit 2) before any case runs; opt in explicitly with `--allow-unsafe-local` or use `--sandbox docker`.
 - **Signed certificates, with or without keys** — grade, score, findings, content hash and expiry in a portable JSON envelope. Sign **keyless** in CI (Sigstore: the certificate proves *which GitHub repository* produced it, recorded in a public transparency log — nothing to store or leak) or with your own Ed25519 key. Hashes are clone-reproducible: a consumer's fresh `git clone` of the certified commit verifies.
@@ -108,13 +108,26 @@ discover ──▶ scan ──▶ sandbox-test ──▶ grade ──▶ sign
 
 | Command | What it does |
 | --- | --- |
-| `skillattest check` | **Start here.** Is this skill safe, and does it work? Accepts a folder or a GitHub URL. |
-| `skillattest scan` | Full list of security findings, with SARIF output for code scanning. |
-| `skillattest test` | Runs the skill's own test suite in the sandbox. |
-| `skillattest certify` | Runs everything and writes a signed certificate, badge and report. |
-| `skillattest verify` | Checks a certificate: signature, expiry, tampering and revocation. |
-| `skillattest rules` | Lists every rule with its OWASP and CWE mapping. |
-| `skillattest init` | Creates a starter test suite for your skill. |
+| `skillattest check <folder or GitHub URL>` | **Start here.** Is this skill safe, and does it work? A GitHub URL is checked before you install it. |
+| `skillattest scan <folder>` | Full list of security findings. `--sarif report.sarif` for GitHub code scanning. |
+| `skillattest test <folder>` | Runs the skill's own test suite in the sandbox. |
+| `skillattest certify <folder>` | Runs everything and writes a signed certificate, badge and report. |
+| `skillattest verify <folder>` | Checks a certificate: signature, expiry and changed files. `--revocations` also checks the revocation list. |
+| `skillattest init <folder>` | Creates a starter test suite (`skillattest.yaml`) for your skill. |
+| `skillattest keygen` | Creates your signing key pair, once. Not needed for keyless signing in CI. |
+| `skillattest rules` | Lists every rule with its OWASP and CWE mapping. `--owasp` shows coverage per risk. |
+| `skillattest formats` | Lists the skill formats it recognises. |
+
+Options you will use most:
+
+| Option | Works with | What it does |
+| --- | --- | --- |
+| `--deep` | `check`, `scan`, `certify` | Adds the [AI review](#ai-review-optional) |
+| `--json` | all except `init` and `keygen` | Machine-readable output |
+| `--fail-on high` | `check`, `scan`, `certify` | Lowest severity that fails (default `high`) |
+| `--no-ignore-file` | `check`, `scan`, `certify` | Ignores the skill's own waivers |
+| `--sandbox docker` | `check`, `test`, `certify` | Runs tests in Docker instead of the Linux sandbox |
+| `--github-repo OWNER/REPO` | `verify` | Accepts only certificates signed by that repository's CI |
 
 <details>
 <summary><b>See a real session</b></summary>
@@ -194,6 +207,27 @@ A folder of skills gets the grade of its weakest skill.
 | `1` | Completed, but the result is negative: findings, failing tests, grade F, or an invalid certificate |
 | `2` | Could not run: unreadable path, missing key, broken test suite |
 
+## AI review (optional)
+
+`--deep` adds a review by an AI model that reads the whole skill, the way a person would. It catches harmful instructions written as ordinary sentences, which patterns miss. Every finding must quote text that really is in the file; anything else is thrown away.
+
+Pick any provider you have an API key for:
+
+| Provider | Key to set | Example |
+| --- | --- | --- |
+| Anthropic (default) | `ANTHROPIC_API_KEY`, or `ant auth login` | `skillattest check ./skill --deep` |
+| OpenAI | `OPENAI_API_KEY` | `--deep --deep-provider openai --deep-model <model>` |
+| Google Gemini | `GEMINI_API_KEY` | `--deep --deep-provider gemini --deep-model <model>` |
+| OpenRouter | `OPENROUTER_API_KEY` | `--deep --deep-provider openrouter --deep-model <model>` |
+| Groq · Mistral · DeepSeek | `GROQ_API_KEY` · `MISTRAL_API_KEY` · `DEEPSEEK_API_KEY` | `--deep --deep-provider groq --deep-model <model>` |
+| Ollama (free, runs on your computer) | none | `--deep --deep-provider ollama --deep-model <model>` |
+| Any OpenAI-compatible server | `SKILLATTEST_DEEP_API_KEY` if needed | `--deep --deep-provider custom` with `SKILLATTEST_DEEP_BASE_URL` |
+
+- Use the model name exactly as your provider lists it. Only Anthropic has a default (`claude-opus-5-5`).
+- Install with `pip install "skillattest[ai]"` for Anthropic. The other providers need nothing extra.
+- The skill's files are sent to the provider you chose, and only when you add `--deep`. On your own computer, Ollama keeps everything local.
+- A chat subscription (ChatGPT Plus, Claude Pro, Gemini Advanced) is not an API key. Each provider sells API access separately; some, like Gemini and OpenRouter, have free tiers.
+
 ## GitHub Action
 
 ```yaml
@@ -238,6 +272,7 @@ jobs:
 - **Pull requests are read-only.** They are checked but never signed, so nobody can get a certificate in your name by opening a PR.
 - **Pushes to `main` are signed keylessly** through [Sigstore](https://www.sigstore.dev/), so there is no key to store or leak. Anyone can check the result with `skillattest verify <skill> --github-repo OWNER/REPO`.
 - **Findings in the Security tab:** set `upload-sarif: 'true'` and add `security-events: write`.
+- **AI review in CI:** set `deep: 'true'` (plus `deep-provider` and `deep-model` for providers other than Anthropic) and pass the key from a repository secret.
 
 All inputs and outputs are in [action.yml](https://github.com/SaqibMehdi123/SkillAttest/blob/main/action.yml). A ready-to-copy file is in [examples/workflows/skillattest.yml](https://github.com/SaqibMehdi123/SkillAttest/blob/main/examples/workflows/skillattest.yml).
 
@@ -267,7 +302,7 @@ You can score any other scanner on the same samples: `python -m benchmarks.run -
 <details>
 <summary><b>Does it need the network or an AI account?</b></summary>
 
-No. It only goes online when you ask for something that needs it: checking a GitHub URL, the optional `--deep` AI review, or keyless signing.
+No. It only goes online when you ask for something that needs it: checking a GitHub URL, the optional `--deep` AI review, or keyless signing. For an AI review that stays on your computer, use `--deep-provider ollama`.
 
 </details>
 

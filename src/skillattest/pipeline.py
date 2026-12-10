@@ -241,6 +241,7 @@ def certify(
     deep: bool = False,
     deep_model: str | None = None,
     deep_client=None,
+    deep_provider: str | None = None,
 ) -> CertifyOutcome:
     """Run the full certification pipeline over ``path``.
 
@@ -269,7 +270,7 @@ def certify(
     units = discover_skills(target)
     report = scan_units(units, resolve_rules(custom_rules_dir), fail_on=fail_on)
     if deep:
-        apply_deep_review(report, units, client=deep_client, model=deep_model)
+        apply_deep_review(report, units, client=deep_client, model=deep_model, provider=deep_provider)
     apply_suppressions(report, suppress)
     if use_ignore_files:
         warnings += apply_ignore_files(report, units, target)

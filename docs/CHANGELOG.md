@@ -19,6 +19,17 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
   (verify fetches the revocation list since 0.9.0); added the scanners that
   exist today.
 
+### Changed
+
+- **Licence is now Apache-2.0** (was the SkillAttest Source-Available License 1.0).
+  You can use, change and redistribute SkillAttest, including commercially.
+  Contributions need a DCO sign-off (`git commit -s`); see CONTRIBUTING.md.
+- Internal planning documents (go-to-market, monetization, execution plan,
+  naming, project journey) were removed from `docs/`.
+- New CHANGELOG rule: any new rule, new pattern or severity change is listed
+  under **Grade changes**, because it can change the grade of a skill that
+  passed before.
+
 ## [0.9.0] — 2026-12-10
 
 An outside review found that `verify` could call an attacker's certificate

@@ -8,7 +8,7 @@ Scan, sandbox-test and cryptographically certify any agent skill — in CI, offl
 
 [![CI](https://github.com/SaqibMehdi123/SkillAttest/actions/workflows/ci.yml/badge.svg)](https://github.com/SaqibMehdi123/SkillAttest/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
-![License](https://img.shields.io/badge/license-source--available-007EC6)
+![License](https://img.shields.io/badge/license-Apache--2.0-007EC6)
 ![Rules](https://img.shields.io/badge/security%20rules-28-e0533d)
 
 A certified skill wears this badge:
@@ -303,7 +303,7 @@ You can score any other scanner on the same samples: `python -m benchmarks.run -
 <details>
 <summary><b>Does it need the network or an AI account?</b></summary>
 
-No. It only goes online when you ask for something that needs it: checking a GitHub URL, the optional `--deep` AI review, or keyless signing. For an AI review that stays on your computer, use `--deep-provider ollama`.
+No account needed. It only goes online for things that need it: checking a GitHub URL, the optional `--deep` AI review, keyless signing, and `verify`'s revocation check (skip it with `--no-revocations`; if you're offline, `verify` notes it and carries on). For an AI review that stays on your computer, use `--deep-provider ollama`.
 
 </details>
 
@@ -340,7 +340,7 @@ Waivers never apply to `SKILL.md`, and they are shown in every report and record
 <details>
 <summary><b>How much does it cost?</b></summary>
 
-Nothing. The CLI and the GitHub Action are free, including in CI.
+Nothing. The CLI and the GitHub Action are free and open source (Apache-2.0), including in CI and commercial use.
 
 </details>
 
@@ -371,4 +371,4 @@ See [CONTRIBUTING.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/doc
 
 ## License
 
-Source-available. Free to use, including in CI and for certifying your own skills. Commercial redistribution terms are in [LICENSE](https://github.com/SaqibMehdi123/SkillAttest/blob/main/LICENSE).
+[Apache-2.0](https://github.com/SaqibMehdi123/SkillAttest/blob/main/LICENSE). Use it, change it and ship it, including commercially. Contributions are accepted under the same licence with a DCO sign-off; see [CONTRIBUTING.md](https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs/CONTRIBUTING.md).

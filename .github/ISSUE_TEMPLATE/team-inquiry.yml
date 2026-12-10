@@ -15,7 +15,7 @@ body:
       options:
         - Teams (controlling which skills a company may use)
         - Marketplace or registry integration
-        - Commercial licence (redistribution or embedding)
+        - Paid support or custom rules
         - Something else
     validations:
       required: true

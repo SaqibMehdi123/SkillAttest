@@ -930,11 +930,11 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
       <div class="card plan">
         <div class="top"><h3>Marketplaces</h3></div>
         <p class="desc">For platforms that list and distribute skills.</p>
-        <div class="price">Commercial licence</div>
+        <div class="price">Custom</div>
         <ul class="ticks">
           <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>Grade every submission automatically</span></li>
           <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>Show verified grades on listings</span></li>
-          <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>Redistribution and embedding rights</span></li>
+          <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>Help wiring it into your platform</span></li>
           <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>Custom rule packs</span></li>
         </ul>
         <a class="btn" href="https://github.com/SaqibMehdi123/SkillAttest/issues/new?template=team-inquiry.yml">Talk to us</a>
@@ -957,7 +957,7 @@ footer .foot-base { display: flex; justify-content: space-between; gap: 16px; pa
       <details><summary>Which formats are supported?</summary><p>Agent Skills (SKILL.md, used by Claude Code and others), Claude plugins and plugin marketplaces, MCP server configs, Vercel skills, and generic packages.</p></details>
       <details><summary>Can an attacker hide findings with an ignore file?</summary><p>No. A <code class="inline">.skillattest-ignore.yaml</code> can waive a rule in named files only, with a required reason. It can never hide anything in SKILL.md or the manifest. Every waiver is listed in the output and recorded in the signed certificate, and <code class="inline">verify --strict</code> rejects certificates that waived anything.</p></details>
       <details><summary>What does a grade mean?</summary><p>Each skill gets a 0-100 score from its security findings and test results: A is 90 or more, B 75 or more, C 60 or more, F below 60. An A also requires the skill's own tests to pass in the sandbox, so without a test suite the best grade is B. Separately, any serious (high or critical) finding fails the check.</p></details>
-      <details><summary>Is it open source?</summary><p>It's source-available: free for personal projects, inside your company, in CI, and to certify skills you publish. Redistribution, hosted services and marketplace integration need a commercial licence. <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/LICENSE">Read the licence</a>.</p></details>
+      <details><summary>Is it open source?</summary><p>Yes, under the Apache-2.0 licence. You can use it, change it and build it into your own product, including commercially. <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/LICENSE">Read the licence</a>.</p></details>
       <details><summary>Does a certificate mean a skill is 100% safe?</summary><p>No tool can promise that. A certificate shows exactly what was checked, what was found, and that the content hasn't changed since. It's evidence for your decision, not a guarantee. And anyone can sign a certificate, so <code class="inline">verify</code> only passes when you name the issuer you trust.</p></details>
     </div>
     </div>

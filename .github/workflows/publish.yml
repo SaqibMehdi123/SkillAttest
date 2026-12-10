@@ -10,7 +10,6 @@
 #     environment name:  pypi
 # The pending publisher is activated automatically on the first successful
 # upload, which also creates the project on PyPI.
-# Full naming and publishing guide: docs/NAMING.md
 
 name: Publish to PyPI
 

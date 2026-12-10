@@ -4,6 +4,8 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.9.1] — 2026-12-10
+
 ### Benchmarks
 
 - **Compared with Cisco skill-scanner** (2.3.3, rules only) on the same

@@ -354,53 +354,61 @@ def discover_skills(path: str | os.PathLike[str]) -> list[SkillUnit]:
         fmt = "vercel-skills" if _in_vercel_layout(p) else "agent-skills"
         return [_load_skill_md(p, fmt)]
 
-    # 2. Claude Code plugin or plugin marketplace.
+    # 2. The directory itself is a Claude Code plugin.
     if (p / ".claude-plugin" / "plugin.json").is_file():
         return [_load_claude_plugin(p)]
-    if (p / "marketplace.json").is_file():
-        units = _units_from_marketplace(p)
-        if units:
-            return units
 
-    # 3. Skill collections in well-known layouts.
-    units: list[SkillUnit] = []
+    # 3. A collection (repository, monorepo, marketplace). Every layout is
+    #    searched and the results combined: stopping at the first layout
+    #    that matched left the rest of the repository unscanned.
+    candidates: list[SkillUnit] = []
+    if (p / "marketplace.json").is_file():
+        candidates += _units_from_marketplace(p)
+    #    Well-known skill folders.
     for sub, vercel in ((".agents/skills", True), ("skills", None), (".claude/skills", False)):
         base = p / sub
         if not base.is_dir():
             continue
-        found: list[SkillUnit] = []
         for child in sorted(base.iterdir()):
             if child.is_dir() and (child / "SKILL.md").is_file():
                 is_vercel = vercel if vercel is not None else (p / "skills-lock.json").is_file()
-                found.append(_load_skill_md(child, "vercel-skills" if is_vercel else "agent-skills"))
-        if found:
-            units = found
-            break
+                candidates.append(_load_skill_md(child, "vercel-skills" if is_vercel else "agent-skills"))
+    #    */SKILL.md one level down, then deeper layouts such as
+    #    plugins/<plugin>/skills/<skill>/SKILL.md (bounded depth).
+    for child in sorted(p.iterdir()):
+        if child.is_dir() and (child / "SKILL.md").is_file():
+            candidates.append(_load_skill_md(child, "agent-skills"))
+    candidates += _discover_nested(p)
+    units = _dedupe_units(candidates)
 
-    # 4. One level of */SKILL.md (monorepos, hand-rolled layouts).
-    if not units:
-        for child in sorted(p.iterdir()):
-            if child.is_dir() and (child / "SKILL.md").is_file():
-                units.append(_load_skill_md(child, "agent-skills"))
+    # 4. MCP server config in this directory. Alongside skills it is its own
+    #    unit (the config file); on its own it also covers the sibling files,
+    #    which are the server implementation.
+    for cand in (".mcp.json", "mcp-config.json"):
+        if (p / cand).is_file():
+            units.append(_load_mcp_config(p / cand, cover_dir=not units))
 
-    # 5. Deeper layouts (e.g. plugins/<plugin>/skills/<skill>/SKILL.md),
-    #    searched with a bounded depth so huge trees stay fast.
-    if not units:
-        units = _discover_nested(p)
-
-    # 6. MCP server config living in this directory.
-    if not units:
-        for cand in (".mcp.json", "mcp-config.json"):
-            if (p / cand).is_file():
-                return [_load_mcp_config(p / cand, cover_dir=True)]
-
-    # 7. Generic fallback: any non-empty directory.
+    # 5. Generic fallback: any non-empty directory.
     if not units and any(p.iterdir()):
         return [_load_generic(p)]
 
     if not units:
         raise FormatError(f"no recognizable agent skill at {p}")
     return units
+
+
+def _dedupe_units(units: list[SkillUnit]) -> list[SkillUnit]:
+    """Drop repeats and units that sit inside another unit (a plugin's own
+    skills are covered by the plugin unit), keeping the first format seen
+    for a path, and return the rest sorted by path."""
+    by_path: dict[Path, SkillUnit] = {}
+    for unit in units:
+        by_path.setdefault(unit.path, unit)
+    kept: list[SkillUnit] = []
+    for path in sorted(by_path, key=lambda q: (len(q.parts), str(q))):
+        if not any(is_within(path, outer.path) for outer in kept):
+            kept.append(by_path[path])
+    return sorted(kept, key=lambda u: str(u.path))
 
 
 NESTED_MAX_DEPTH = 5

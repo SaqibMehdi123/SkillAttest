@@ -1,4 +1,4 @@
-# Example: certify an agent skill on every push and pull request.
+# Example: scan pull requests and certify pushes to main with your own key.
 #
 # Copy this file to .github/workflows/skillattest.yml in the repository that
 # contains your skill, then generate a signing key and store it as a secret:
@@ -20,15 +20,33 @@ on:
     branches: [main]
   pull_request:
 
-# Pull requests run with read-only permissions. The signing key secret is
-# never exposed to pull_request runs from forks, and this job is the only
-# place it is used.
 permissions:
   contents: read
 
 jobs:
-  certify:
+  # Pull requests: a static scan. It reads files and runs nothing from them,
+  # and the job has no access to the signing key, so a pull request can
+  # neither run code on the runner nor get a certificate in your name.
+  scan:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: SaqibMehdi123/SkillAttest@v0.10.0  # pin a release tag
+        with:
+          mode: scan
+          path: .                             # one path per line to list them explicitly
+          fail-on: high
+
+  # Pushes to main: scan, run the skill's tests in the sandbox, grade, and
+  # sign the certificate with your key.
+  certify:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       security-events: write   # required to upload the SARIF report to code scanning
@@ -39,7 +57,7 @@ jobs:
 
       - name: Certify skills
         id: skillattest
-        uses: SaqibMehdi123/SkillAttest@v0.9.2  # pin a release tag
+        uses: SaqibMehdi123/SkillAttest@v0.10.0  # pin a release tag
         with:
           path: .                             # skill dir, collection, or MCP config
           fail-on: high                       # fail the build on HIGH/CRITICAL findings

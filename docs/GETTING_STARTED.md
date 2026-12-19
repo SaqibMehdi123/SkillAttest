@@ -104,10 +104,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.9.2
+      - uses: SaqibMehdi123/SkillAttest@v0.10.0
         with:
+          mode: scan           # static: reads files, runs nothing from them
           path: .              # the skill, or a folder of skills
-          upload-sarif: 'false'
 
   certify:                     # main branch: signed certificate
     if: github.event_name != 'pull_request'
@@ -119,7 +119,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.9.2
+      - uses: SaqibMehdi123/SkillAttest@v0.10.0
         with:
           path: .
           upload-sarif: 'false'
@@ -130,9 +130,15 @@ job log and the uploaded report, and the build fails if a serious problem is
 found. To also see them as annotations on the code (the Security tab), set
 `upload-sarif: 'true'` and add `security-events: write` to the job.
 
-**Pull requests are read-only.** The `check` job has no `id-token` permission,
-so nothing a pull request contains can be signed in your repository's name.
-Only pushes to `main` produce a signed certificate.
+**Pull requests are only read.** The `check` job uses `mode: scan`: it reads
+the files and runs nothing from them (no skill code, no tests, no change to
+the runner). It has no `id-token` permission, so nothing a pull request
+contains can be signed in your repository's name. Only pushes to `main` run
+the tests and produce a signed certificate.
+
+To check specific paths, list them one per line under `path:` in scan mode.
+The job fails if a path is missing or has nothing to scan, and the job
+summary lists everything that was checked.
 
 **Your certificate is signed automatically.** On `main`, the `id-token: write` line lets
 GitHub vouch that *your repository's workflow* produced the certificate

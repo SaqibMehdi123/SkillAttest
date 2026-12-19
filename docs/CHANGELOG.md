@@ -27,8 +27,8 @@ fixed.
   reads files and never runs code from them, runs no tests, signs nothing and
   leaves runner settings alone. `path` takes several paths, one per line; the
   job fails when a path is missing or has nothing to scan, and the job summary
-  lists every unit that was checked. `mode: certify` (the default) is
-  unchanged.
+  lists every unit that was checked. The per-path SARIF reports are merged
+  into one run for code scanning. `mode: certify` (the default) is unchanged.
 - `skillattest scan` shows where each unit is when it finds more than one.
 
 ### Changed

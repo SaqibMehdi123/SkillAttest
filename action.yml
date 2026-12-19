@@ -111,7 +111,7 @@ outputs:
     description: 'Path to the SVG badge artifact (certify mode)'
     value: ${{ steps.certify.outputs.badge }}
   sarif:
-    description: 'Path to the SARIF report, or in scan mode the folder of SARIF reports (empty if not produced)'
+    description: 'Path to the SARIF report (empty if not produced)'
     value: ${{ steps.certify.outputs.sarif || steps.scan.outputs.sarif }}
   out-dir:
     description: 'Directory containing all artifacts'
@@ -259,9 +259,20 @@ runs:
           echo "::error title=SkillAttest::no path given"
           status=2
         fi
+        # Code scanning accepts one run per category: merge the per-path
+        # reports into one.
+        SARIF_OUT=""
+        mapfile -t SARIF_IN < <(ls -v "$OUT_DIR"/sarif/*.sarif 2>/dev/null)
+        if [ "${#SARIF_IN[@]}" -gt 0 ]; then
+          if python -m skillattest.report.sarif "$OUT_DIR/scan.sarif" "${SARIF_IN[@]}"; then
+            SARIF_OUT="$OUT_DIR/scan.sarif"
+          else
+            echo "::warning title=SkillAttest::could not combine the SARIF reports; skipping the code-scanning upload"
+          fi
+        fi
         {
           echo "out-dir=$OUT_DIR"
-          if [ -n "$(ls -A "$OUT_DIR/sarif" 2>/dev/null)" ]; then echo "sarif=$OUT_DIR/sarif"; else echo "sarif="; fi
+          echo "sarif=$SARIF_OUT"
           if [ "$status" -eq 0 ]; then echo "passed=true"; else echo "passed=false"; fi
         } >> "$GITHUB_OUTPUT"
         if [ "$status" -eq 0 ]; then

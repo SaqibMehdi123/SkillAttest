@@ -40,6 +40,7 @@ jobs:
           mode: scan
           path: .                             # one path per line to list them explicitly
           fail-on: high
+          upload-sarif: 'false'               # needs security-events: write, which PR jobs lack
 
   # Pushes to main: scan, run the skill's tests in the sandbox, grade, and
   # sign the certificate with your key.

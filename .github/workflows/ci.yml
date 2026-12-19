@@ -290,6 +290,7 @@ jobs:
         uses: ./
         with:
           mode: scan
+          upload-sarif: 'false'
           path: |
             tests/fixtures/text-reverser
             tests/fixtures/collection-repo
@@ -301,6 +302,7 @@ jobs:
         uses: ./
         with:
           mode: scan
+          upload-sarif: 'false'
           path: tests/fixtures/malicious-skill
       - name: Scan a missing path (must fail)
         id: missing
@@ -308,6 +310,7 @@ jobs:
         uses: ./
         with:
           mode: scan
+          upload-sarif: 'false'
           path: |
             tests/fixtures/text-reverser
             tests/fixtures/does-not-exist

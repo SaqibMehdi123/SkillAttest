@@ -253,6 +253,7 @@ jobs:
         with:
           mode: scan           # static: reads files, runs nothing from them
           path: .              # the skill, or a folder of skills
+          upload-sarif: 'false'
 
   certify:                     # main branch: signed certificate
     if: github.event_name != 'pull_request'

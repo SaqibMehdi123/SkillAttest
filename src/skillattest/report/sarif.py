@@ -9,7 +9,7 @@ from ..fsutil import is_within
 from ..security.models import ScanReport
 from ..security.taxonomy import OWASP_AST, cwe_for, owasp_for, security_severity
 
-__all__ = ["default_sarif_root", "scan_to_sarif"]
+__all__ = ["default_sarif_root", "merge_sarif", "scan_to_sarif"]
 
 _SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 _DOCS_BASE = "https://github.com/SaqibMehdi123/SkillAttest/blob/main/docs"
@@ -125,3 +125,61 @@ def scan_to_sarif(report: ScanReport, tool_version: str = "", scan_root: str | o
             }
         ],
     }
+
+
+def merge_sarif(documents: list[dict]) -> dict:
+    """Combine SARIF documents from several scans into one document with one
+    run, as GitHub code scanning accepts only one run per category.
+
+    Rules are combined by id. Locations from a scan whose source root differs
+    from the first one become absolute ``file:`` URIs, so no finding is
+    reported against the wrong file.
+    """
+    from urllib.parse import urljoin
+
+    runs = [run for doc in documents for run in doc.get("runs", [])]
+    if not runs:
+        return {"$schema": _SARIF_SCHEMA, "version": "2.1.0", "runs": []}
+    first = runs[0]
+    root = first.get("originalUriBaseIds", {}).get("%SRCROOT%", {}).get("uri", "")
+    rules: dict[str, dict] = {}
+    results: list[dict] = []
+    for run in runs:
+        for rule in run.get("tool", {}).get("driver", {}).get("rules", []):
+            rules.setdefault(rule["id"], rule)
+        run_root = run.get("originalUriBaseIds", {}).get("%SRCROOT%", {}).get("uri", "")
+        for result in run.get("results", []):
+            if run_root != root:
+                for loc in result.get("locations", []):
+                    art = loc.get("physicalLocation", {}).get("artifactLocation", {})
+                    if art.get("uriBaseId") == "%SRCROOT%" and run_root:
+                        art["uri"] = urljoin(run_root, art.get("uri", ""))
+                        art.pop("uriBaseId", None)
+            results.append(result)
+    driver = dict(first["tool"]["driver"])
+    driver["rules"] = list(rules.values())
+    index = {rule["id"]: i for i, rule in enumerate(driver["rules"])}
+    for result in results:
+        if "ruleIndex" in result and result.get("ruleId") in index:
+            result["ruleIndex"] = index[result["ruleId"]]
+    merged_run = {key: value for key, value in first.items() if key not in ("tool", "results")}
+    merged_run["tool"] = {**first["tool"], "driver": driver}
+    merged_run["results"] = results
+    return {"$schema": documents[0].get("$schema", _SARIF_SCHEMA), "version": "2.1.0", "runs": [merged_run]}
+
+
+def _merge_files(out: str, inputs: list[str]) -> int:
+    import json
+
+    documents = [json.loads(Path(f).read_text(encoding="utf-8")) for f in inputs]
+    Path(out).write_text(json.dumps(merge_sarif(documents), indent=2) + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":  # used by the GitHub Action: python -m skillattest.report.sarif OUT IN...
+    import sys
+
+    if len(sys.argv) < 3:
+        print("usage: python -m skillattest.report.sarif OUT.sarif IN.sarif [IN.sarif ...]", file=sys.stderr)
+        sys.exit(2)
+    sys.exit(_merge_files(sys.argv[1], sys.argv[2:]))

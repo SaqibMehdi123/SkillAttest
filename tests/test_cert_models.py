@@ -24,9 +24,19 @@ def finding(sev: Severity, rule="ST-TEST-1"):
     return Finding(rule_id=rule, severity=sev, title="t", description="d")
 
 
-def summary(total=4, passed=4, judge_skipped=0):
+def summary(total=4, passed=4, judge_skipped=0, exercising=None, content=None):
+    """``exercising``/``content``: how many cases run the skill's code / also
+    check its output (default: every case, i.e. a suite that meets the A minimum)."""
+    exercising = total if exercising is None else exercising
+    content = exercising if content is None else content
     s = RunSummary(suite_name="s", skill_name="k")
-    results = [TestResult(name=f"c{i}", status="pass" if i < passed else "fail", duration_ms=1) for i in range(total)]
+    results = [
+        TestResult(
+            name=f"c{i}", status="pass" if i < passed else "fail", duration_ms=1,
+            exercises_skill=i < exercising, checks_content=i < content,
+        )
+        for i in range(total)
+    ]
     s.results = results
     s.judge_skipped = judge_skipped
     return s
@@ -38,6 +48,25 @@ class TestUnitGrading:
         assert g.grade == "A"
         assert g.score == 100.0
         assert g.reasons == []
+
+    def test_a_needs_three_cases(self):
+        g = compute_unit_grade([], summary(total=2, passed=2))
+        assert g.grade == "B"
+        assert any("2 case(s) ran, 3 needed" in r for r in g.reasons)
+
+    def test_a_needs_cases_that_run_the_skill(self):
+        g = compute_unit_grade([], summary(total=5, passed=5, exercising=1))
+        assert g.grade == "B"
+        assert any("1 case(s) run the skill's own code, 2 needed" in r for r in g.reasons)
+
+    def test_a_needs_an_output_check(self):
+        g = compute_unit_grade([], summary(total=4, passed=4, exercising=4, content=0))
+        assert g.grade == "B"
+        assert any("also checks its output" in r for r in g.reasons)
+
+    def test_a_minimum_met_exactly(self):
+        g = compute_unit_grade([], summary(total=3, passed=3, exercising=2, content=1))
+        assert g.grade == "A"
 
     def test_no_suite_caps_at_B(self):
         g = compute_unit_grade([], None)

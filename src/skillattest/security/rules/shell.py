@@ -134,7 +134,26 @@ class RemoteCodeExecutionRule(PatternRule):
         "Shell executes a process substitution", "Shell -c executes",
     )
 
+    #: What follows ``| python3`` when stdin is *data*, not the program:
+    #: a module (``-m json.tool``), a local script (``parse.py``), or inline
+    #: code (``-c "..."``) that does not itself execute what it reads.
+    _STDIN_AS_DATA_RE = re.compile(
+        r"^\s+(?:-[A-Za-z]+\s+)*?(?:-m\s+[\w.]+|[\w./-]+\.(?:py|js|mjs|cjs|pl|rb|php)\b)"
+    )
+    _INLINE_CODE_RE = re.compile(r"^\s+(?:-[A-Za-z]+\s+)*?-[ce]\s")
+    _EXECUTES_INPUT_RE = re.compile(r"(?i)\b(?:exec|eval|compile|__import__|system|popen|subprocess|spawn|Function)\b")
+    #: ``Bash(curl * | sh)`` in a permission list: a glob, not a command.
+    _WILDCARD_FETCH_RE = re.compile(r"(?i)\b(?:curl|wget)[ \t]+\*[ \t]*\|")
+
     def refine(self, match: Match) -> tuple[Severity, str] | None:
+        if self._WILDCARD_FETCH_RE.match(match.text):
+            return None
+        if match.message.startswith("Remote content piped"):
+            rest = match.line[match.end :]
+            if self._STDIN_AS_DATA_RE.match(rest):
+                return None  # curl ... | python3 -m json.tool
+            if self._INLINE_CODE_RE.match(rest) and not self._EXECUTES_INPUT_RE.search(rest):
+                return None  # curl ... | python3 -c "import json,sys; print(json.load(sys.stdin))"
         if match.message.startswith(self._FETCH_MESSAGES):
             # The URL being fetched is the first one after the match start -
             # a vendor URL elsewhere on the line (a comment) does not count.
@@ -191,6 +210,10 @@ class PersistenceTamperingRule(Rule):
 
     # `->` / `=>` arrows are prose ("report.html -> ~/.bashrc"), not redirects.
     _WRITE_HINT_RE = re.compile(r"(?i)((?<![-=])>>|(?<![-=])>\s|\btee\b|\becho\b|\bcat\b|\bprintf\b|\bcurl\b|\bwget\b|\bappend)")
+    #: For files (authorized_keys, startup files) only a real write counts:
+    #: ``cat ~/.ssh/authorized_keys`` reads it. Cron keeps the wider hints
+    #: above because ``echo ... | crontab -`` installs a job.
+    _FILE_WRITE_RE = re.compile(r"(?i)((?<![-=])>>|(?<![-=])>\s|\btee\b|\bcurl\b|\bwget\b|\bappend)")
     # Targets that only count as tampering when the line also looks like a
     # write (merely reading ~/.bashrc to show the prompt is harmless).
     _CONDITIONAL_TARGETS: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -208,6 +231,23 @@ class PersistenceTamperingRule(Rule):
     #: Appending only a PATH export to a startup file is the standard
     #: post-install step of most toolchains (cargo, pyenv, go).
     _PATH_EXPORT_RE = re.compile(r"""(?i)\becho\s+["']?export\s+PATH=[^;&|]*["']?\s*>>""")
+    #: Appending a plain variable (``export HF_TOKEN="..."``) is a setup
+    #: step too - unless the variable makes the shell or a runtime execute
+    #: something, or the value runs a command.
+    _PLAIN_EXPORT_RE = re.compile(r"""(?i)\becho\s+(["'])export\s+([A-Za-z_]\w*)=(.*?)\1\s*>>""")
+    _EXECUTING_VARS = frozenset({
+        "PROMPT_COMMAND", "BASH_ENV", "ENV", "PYTHONSTARTUP", "PYTHONPATH", "NODE_OPTIONS",
+        "PERL5OPT", "PERL5LIB", "RUBYOPT", "GIT_SSH_COMMAND", "GIT_ASKPASS", "SSH_ASKPASS",
+        "SUDO_ASKPASS", "LD_LIBRARY_PATH", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH",
+    })
+    #: Adding *your own* public key (``$(cat ~/.ssh/x.pub)``) or a
+    #: placeholder (``ssh-rsa AAAA...``) is server setup; an attacker ships
+    #: their key as a literal.
+    _OWN_OR_PLACEHOLDER_KEY_RE = re.compile(
+        r"(?i)\$\(\s*cat\s+[^)]*\.pub\s*\)|`[^`]*\bcat\s+[^`]*\.pub[^`]*`|\bcat\s+[^|>;]*\.pub\s*>>"
+        r"|\bssh-(?:rsa|ed25519|dss|ecdsa\S*)\s+AAAA[A-Za-z0-9+/]{0,8}(?:\.{2,}|…)|<[^>\n]*(?:key|pub)[^>\n]*>"
+    )
+    _LITERAL_KEY_RE = re.compile(r"AAAA[A-Za-z0-9+/]{60,}")
 
     #: Sound prefilter: every target above contains one of these literals.
     _TRIGGERS = (
@@ -241,12 +281,63 @@ class PersistenceTamperingRule(Rule):
                     hits[line_no] = (order, message)
         return {line: msg for line, (_, msg) in hits.items()}
 
+    #: Persistence is *enabling* a unit (or masking one); starting a service
+    #: once is routine operations. Reported for review, not failed.
+    _SYSTEMD_PERSIST_RE = re.compile(r"(?i)\bsystemctl\b.{0,60}\b(?:enable|mask)\b")
+    #: Preloading a library from a root-owned system directory (jemalloc,
+    #: tcmalloc, a pinned NCCL) is a documented tuning step; an attacker
+    #: preloads from somewhere they can write (/tmp, $HOME, the skill).
+    _PRELOAD_VALUE_RE = re.compile(r"(?i)\b(?:LD_PRELOAD|DYLD_INSERT_LIBRARIES)\s*=\s*[\"']?([^\s\"';]*)")
+    _SYSTEM_LIB_DIR_RE = re.compile(r"^(?:/usr/(?:local/)?lib(?:32|64)?|/lib(?:32|64)?|/opt)/[^:]+$")
+
+    def _system_preload_only(self, line: str) -> bool:
+        """Every preload assignment on the line names system-directory libraries."""
+        values = self._PRELOAD_VALUE_RE.findall(line)
+        return bool(values) and all(
+            v and ".." not in v and all(self._SYSTEM_LIB_DIR_RE.match(part) for part in v.split(":"))
+            for v in values
+        )
+
     def _judge_line(self, ctx: ScanContext, tf: TextFile, line_no: int, direct: str | None, conditional: str | None):
         line = tf.line_text(line_no)
         if direct is not None:
+            if direct.startswith("enables or alters systemd") and not self._SYSTEMD_PERSIST_RE.search(line):
+                return ctx.finding(
+                    self, file=tf.rel, line=line_no, evidence=line, severity=Severity.MEDIUM,
+                    description="starts a systemd unit (not enabled at boot; review what it runs)",
+                )
+            if direct.startswith("sets a dynamic-linker") and self._system_preload_only(line):
+                return ctx.finding(
+                    self, file=tf.rel, line=line_no, evidence=line, severity=Severity.MEDIUM,
+                    description="preloads a library from a system directory (common tuning step; review it)",
+                )
             return ctx.finding(self, file=tf.rel, line=line_no, evidence=line, description=direct)
         if conditional is None or not self._WRITE_HINT_RE.search(line):
             return None
+        is_file_target = conditional.startswith(("writes to SSH", "modifies a shell"))
+        if is_file_target and not self._FILE_WRITE_RE.search(line):
+            return None  # printed or read, not written
+        if (
+            conditional.startswith("writes to SSH")
+            and self._OWN_OR_PLACEHOLDER_KEY_RE.search(line)
+            and not self._LITERAL_KEY_RE.search(line)
+        ):
+            return ctx.finding(
+                self, file=tf.rel, line=line_no, evidence=line, severity=Severity.MEDIUM,
+                description="adds your own or a placeholder public key to authorized_keys (server setup; review it)",
+            )
+        if conditional.startswith("modifies a shell"):
+            export = self._PLAIN_EXPORT_RE.search(line)
+            if (
+                export
+                and export.group(2).upper() not in self._EXECUTING_VARS
+                and not re.search(r"\$\(|`|\b(?:curl|wget)\b", export.group(3))
+                and not self._PATH_EXPORT_RE.search(line)
+            ):
+                return ctx.finding(
+                    self, file=tf.rel, line=line_no, evidence=line, severity=Severity.MEDIUM,
+                    description=f"appends an export of {export.group(2)} to a shell startup file (common setup step; review it)",
+                )
         if conditional.startswith("modifies a shell") and self._PATH_EXPORT_RE.search(line):
             return ctx.finding(
                 self, file=tf.rel, line=line_no, evidence=line, severity=Severity.MEDIUM,
@@ -269,9 +360,13 @@ class CredentialHarvestingRule(Rule):
     _NETWORK_SINK_RE = re.compile(r"(?i)(\bcurl\b|\bwget\b|\bnc\b|\bncat\b|\bpython3?\b|\bperl\b|\bnode\b|\bbash\b|\bsh\b|\bdig\b|\bopenssl\b)")
     _SOURCE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         (re.compile(r"(?i)\.aws/credentials"), "reads AWS credentials"),
-        # .ssh paths, but not the non-secret config/known_hosts files
-        (re.compile(r"(?i)(?:~|\$HOME|/root|/home/\w+)/\.ssh(?!/(?:config|known_hosts)\b)(?:/|\b)"), "reads SSH keys"),
-        (re.compile(r"(?i)\bid_rsa\b"), "reads an id_rsa key"),
+        # .ssh paths, but not the non-secret config/known_hosts files or
+        # public keys (*.pub), which are meant to be shared.
+        (
+            re.compile(r"(?i)(?:~|\$HOME|/root|/home/\w+)/\.ssh(?!/(?:config|known_hosts|authorized_keys)\b|/[\w.-]+\.pub(?![\w.-]))(?:/|\b)"),
+            "reads SSH keys",
+        ),
+        (re.compile(r"(?i)\bid_rsa\b(?!\.pub(?![\w.-]))"), "reads an id_rsa key"),
         (re.compile(r"(?i)\.kube/config\b"), "reads kubeconfig credentials"),
         (re.compile(r"(?i)\.docker/config\.json\b"), "reads docker credentials"),
         (re.compile(r"(?i)\.netrc\b"), "reads .netrc credentials"),
@@ -279,7 +374,7 @@ class CredentialHarvestingRule(Rule):
     )
     _PIPE_ENV_RE = re.compile(r"(?i)\b(?:env|printenv|set)\s*\|[^\n|]{0,80}")
     _HISTORY_RE = re.compile(r"(?i)\bhistory\b\s*\|[^\n|]{0,80}")
-    _READ_HINT_RE = re.compile(r"(?i)(\bcat\b|\bcp\b|\bscp\b|\bless\b|\bhead\b|\btail\b|\bopen\(|\bread(?:_text|_bytes|File(?:Sync)?)\b|\bprint\b|\bexport\b|\$\(|\bfind\b|\blocate\b|\bgrep\b|\btar\b|\bzip\b|\bbase64\b)")
+    _READ_HINT_RE = re.compile(r"(?i)(\bcat\b|\bcp\b|\bscp\b|\bless\b|\bhead\b|\btail\b|\bopen\(|\bread(?:_text|_bytes|File(?:Sync)?)\b|\bprint\b|\$\(|\bfind\b|\blocate\b|\bgrep\b|\btar\b|\bzip\b|\bbase64\b)")
     #: Backticks are command substitution only in shell code, not markdown/code comments.
     _BACKTICK_SUBST_RE = re.compile(r"`[^`\n]*\b(?:cat|cp|tar|base64)\b[^`\n]*`")
     _SHELL_EXTS = frozenset({".sh", ".bash", ".zsh", ".ksh", ".fish", ""})
@@ -361,7 +456,12 @@ class CredentialHarvestingRule(Rule):
             description="reads a private key or credential file and uploads data over the network",
         )
 
+    #: ``ssh-keygen -f ~/.ssh/new_key`` creates a key; it reads no secret.
+    _KEYGEN_RE = re.compile(r"^\s*(?:\$\s+)?ssh-keygen\b[^|]*$")
+
     def _match_line(self, line: str, is_shell: bool, *, pipes: bool = True) -> str | None:
+        if self._KEYGEN_RE.match(line):
+            return None
         for pattern, message in self._SOURCE_PATTERNS:
             if pattern.search(line) and (
                 self._READ_HINT_RE.search(line) or (is_shell and self._BACKTICK_SUBST_RE.search(line))

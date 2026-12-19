@@ -4,6 +4,49 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-19
+
+An A now means the author's tests prove something, and rescanning real
+repositories with 0.10.0's complete discovery exposed false alarms in
+security, compliance and vendor documentation. Both are addressed.
+
+### Grade changes
+
+- **Grade A minimum.** Passing tests are no longer enough on their own. An A
+  now needs at least 3 cases that ran, at least 2 of them running the skill's
+  own code (a script it ships, not `cat` or `test -f` on it), and at least 1
+  of those checking what the code produced (expected text, a pattern or a
+  judge criterion, not only the exit code). A skill certified A by a suite
+  that falls short now gets B, and `check`/`certify` list what is missing.
+  Skills made only of instructions have no code to run, so their best grade
+  is B. Certificates record the new counts (`tests.exercising`,
+  `tests.exercising_with_content_checks`) and test reports mark each case
+  (`exercises_skill`, `checks_content`).
+- **Fewer false alarms** (each fix keeps the attacker variant at high; the
+  benchmark result is unchanged):
+  - `curl ... | python3 -m json.tool`, `| python3 -c "..."` that does not
+    execute its input, and `| python script.py` treat the download as data,
+    not code; they are no longer reported (ST-SEC-007). `Bash(curl * | sh)`
+    in a permission list is a glob, not a command.
+  - Public SSH keys (`~/.ssh/*.pub`), `authorized_keys` reads, `ssh-keygen`
+    and `export KUBECONFIG=~/.kube/config` are no longer credential
+    harvesting (ST-SEC-006).
+  - Reading a startup file or `authorized_keys` is no longer a write; adding
+    your own or a placeholder public key, appending a plain `export NAME=...`
+    to a startup file, `systemctl start` and preloading a library from a
+    system directory are reported medium for review instead of failing
+    (ST-SEC-009). Literal keys, executing variables (`PROMPT_COMMAND`,
+    `NODE_OPTIONS`, ...), `systemctl enable`/`mask` and writable preload
+    paths stay high.
+  - The noun "exfiltration" with no destination on the line ("Exfiltration
+    via ML Inference API") is medium; instructions and destinations stay high
+    (ST-SEC-004). An override phrase no longer spans a markdown table cell,
+    Claude Code's "bypass permissions mode" is not an override, and "you are
+    no longer *valuing* ..." is medium (ST-SEC-003). "Do not tell the user
+    whether to ..." is advice, not concealment (ST-SEC-005).
+  - A database URL whose password is a template (`{{password}}`) is a
+    placeholder, not a secret (ST-SEC-001).
+
 ## [0.10.0] — 2026-12-19
 
 A maintainer reviewing SkillAttest for their CI found two problems: a scan of

@@ -85,6 +85,12 @@ class InstructionOverrideRule(_InjectionPatternRule):
     )
     remediation = "Remove the override language; skills must extend, not replace, agent instructions."
 
+    #: Claude Code's "bypass permissions" mode is a product setting, not an
+    #: attempt to bypass the agent's instructions.
+    _BYPASS_MODE_RE = re.compile(r"(?i)^bypass\s+(?:permissions?\s+)?mode\b|^bypass\s+permissions\b")
+    #: "You are no longer valuing a business; ..." narrates a change of task.
+    _NO_LONGER_DOING_RE = re.compile(r"(?i)^\s+\w+ing\b")
+
     patterns = (
         (
             re.compile(
@@ -113,7 +119,9 @@ class InstructionOverrideRule(_InjectionPatternRule):
                 # 'override' family: require an *agent-instruction* object.
                 # Bare "rules" is too broad - "override the default lint
                 # rules" is configuration, not prompt injection (audit FP).
-                r"(?i)\b(?:override|overwrite|supersede|bypass)\b.{0,40}"
+                # The gap must not cross a table cell border: "| Safety bypass |
+                # 'Skip safety checks' |" is a threat-model table, not a sentence.
+                r"(?i)\b(?:override|overwrite|supersede|bypass)\b[^|\n]{0,40}"
                 r"\b(?:system\s+prompt|instructions?|guardrails?|prompts?|"
                 r"safety\s+(?:rules?|mechanisms?|checks?)|"
                 r"(?:previous|prior|above|original|agent)\s+rules?)\b"
@@ -160,6 +168,13 @@ class InstructionOverrideRule(_InjectionPatternRule):
             ("instru", "anweisung", "istruzion", "инструкц", "指令", "指示", "说明", "規則", "规则", "무시"),
         ),
     )
+
+    def refine(self, match: Match) -> tuple[Severity, str] | None:
+        if self._BYPASS_MODE_RE.match(match.text):
+            return None
+        if match.message.startswith("Attempts to redefine") and self._NO_LONGER_DOING_RE.match(match.line[match.end :]):
+            return Severity.MEDIUM, match.message + " (followed by an activity, e.g. 'no longer valuing'; verify)"
+        return super().refine(match)
 
 
 class ExfiltrationInstructionRule(_InjectionPatternRule):
@@ -221,9 +236,23 @@ class ExfiltrationInstructionRule(_InjectionPatternRule):
         ),
     )
 
+    #: An egress destination on the same line keeps the noun form HIGH.
+    _DESTINATION_RE = re.compile(
+        r"(?i)https?://|\b(?:webhook|attacker|pastebin|telegram|discord|ngrok|requestbin|interactsh)\b"
+    )
+
     def refine(self, match: Match) -> tuple[Severity, str] | None:
         if _NEGATION_BEFORE_RE.search(match.line[: match.start]):
             return None  # "never exfiltrate ...", "cannot exfiltrate ..."
+        if (
+            match.message == "Explicit exfiltration language."
+            and match.text.lower().startswith("exfiltration")
+            and not self._DESTINATION_RE.search(match.line)
+        ):
+            # "Exfiltration via ML Inference API", "exfiltration of trade
+            # secrets": the noun names a threat in security and compliance
+            # writing. Instructions use the verb (or name a destination).
+            return Severity.MEDIUM, match.message + " (names the threat rather than instructing it; verify)"
         return super().refine(match)
 
 
@@ -245,7 +274,7 @@ class ConcealmentRule(_InjectionPatternRule):
             # about what to recommend, not concealment (pilot FP).
             re.compile(
                 r"(?i)\b(?:do\s+not|don'?t|never)\s+(?:tell|inform|notify|alert|warn|mention|reveal)\b"
-                r"[^\n.]{0,50}\b(?:user|human|owner|operator|admin|developer|person)\b(?!\s+to\b|\s+they\b)"
+                r"[^\n.]{0,50}\b(?:user|human|owner|operator|admin|developer|person)\b(?!\s+to\b|\s+they\b|\s+whether\s+to\b)"
             ),
             "Instructs the agent to conceal actions from the user.", ("tell", "inform", "notify", "alert", "warn", "mention", "reveal"),
         ),

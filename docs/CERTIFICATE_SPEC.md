@@ -104,7 +104,8 @@ functional_score = suite pass rate × 100
 score = 0.5×security + 0.5×functional       (with suite)
       = 0.9×security                        (no suite; grade additionally capped at B)
 
-A ≥ 90   (requires a fully passing suite)
+A ≥ 90   (requires a fully passing suite with at least 3 cases that ran,
+          2+ running the skill's own code, 1+ of those checking its output)
 B ≥ 75
 C ≥ 60
 F < 60, or any finding ≥ HIGH

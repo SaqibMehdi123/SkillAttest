@@ -78,6 +78,7 @@ The actual enforcement that applied is recorded per case, so reports never overs
 - Security score: `100 − 8×medium − 3×low − 1×info`, floored at 40.
 - Functional score: suite pass rate × 100.
 - Blend: 50/50 with a suite; `security × 0.9` without (and capped at B — an A requires proof of function).
+- The A minimum: a fully passing suite with at least 3 cases that ran, at least 2 of them running the skill's own code, and at least 1 of those checking what the code produced (`_a_minimum_gaps`). Anything less caps at B, with the gap listed in the reasons.
 - Any HIGH/CRITICAL finding → F regardless of score.
 - A collection's grade is the **weakest** of its units; the score is the minimum.
 

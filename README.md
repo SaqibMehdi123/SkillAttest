@@ -249,7 +249,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.10.0
+      - uses: SaqibMehdi123/SkillAttest@v0.11.0
         with:
           mode: scan           # static: reads files, runs nothing from them
           path: .              # the skill, or a folder of skills
@@ -265,7 +265,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.10.0
+      - uses: SaqibMehdi123/SkillAttest@v0.11.0
         with:
           path: .
           upload-sarif: 'false'

@@ -21,6 +21,10 @@ A skill that failed policy wears this:
 
 Anyone can check the JSON behind either one with a single command — no account, and it works offline.
 
+<img src="https://raw.githubusercontent.com/SaqibMehdi123/SkillAttest/main/docs/img/demo.svg" alt="Terminal demo: a skill with hidden instructions fails with 19 serious problems; a clean skill passes its 5 tests and gets a signed grade A certificate; the certificate verifies, then fails after one line is added to the skill" width="860">
+
+<sub>Real output of <a href="https://github.com/SaqibMehdi123/SkillAttest/blob/main/scripts/demo.sh">scripts/demo.sh</a> on Linux with SkillAttest 0.11.1, trimmed to fit.</sub>
+
 [Website](https://saqibmehdi123.github.io/SkillAttest/) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [GitHub Action](#github-action) · [Results](#results) · [FAQ](#faq)
 
 </div>
@@ -50,8 +54,9 @@ SkillAttest fills that gap: **one tool, every major skill format, one signed ans
 - **Verify anywhere** — anyone can check a certificate in the browser on the [verification page](https://saqibmehdi123.github.io/SkillAttest/verify.html) (signature, expiry, revocation and, if they choose the folder, unchanged files; nothing is uploaded), and `verify --revocations` rejects revoked keys and skills.
 - **Measured, not claimed** — a benchmark of attacks and tricky legitimate skills that we wrote ourselves, re-run on every build ([results](https://github.com/SaqibMehdi123/SkillAttest/blob/main/benchmarks/RESULTS.md)), plus a workflow that scores independent public datasets such as MalSkillBench.
 - **Every skill format** — Agent Skills (`SKILL.md`), Vercel skills (byte-compatible `computedHash`), Claude plugins and marketplaces, MCP configs, generic packages.
-- **Offline-first** — SkillAttest only uses the network when you ask: checking a GitHub URL, `--deep`, keyless signing, or an LLM judge (`SKILLATTEST_LLM_API_KEY`).
-- **CI-native** — stable exit codes, SARIF 2.1.0 for GitHub code scanning, a ready-made GitHub Action, zero heavy dependencies (one: `cryptography`).
+- **Offline-first** — scanning, testing and signing with your own key need no network. SkillAttest goes online only for: checking a GitHub URL, `--deep`, keyless signing, an LLM judge (`SKILLATTEST_LLM_API_KEY`), and `verify`'s revocation check (on by default; offline it prints a note and carries on, and `--no-revocations` skips it).
+- **CI-native** — stable exit codes, SARIF 2.1.0 for GitHub code scanning, a ready-made GitHub Action with a read-only scan mode for pull requests, zero heavy dependencies (one: `cryptography`).
+- **Whole repositories** — point it at a repo and it finds every skill folder, Claude plugin and MCP config in it, and lists what it checked.
 
 ## Quickstart
 
@@ -187,18 +192,18 @@ $ skillattest verify path/to/skill --pubkey author.pub
 | MCP servers | `.mcp.json`, `mcp-config.json` and MCPB manifests |
 | Anything else | A best-effort scan of any folder of instructions and scripts |
 
-Point it at one skill, a folder of skills or an MCP config file. It finds skills nested up to five levels deep.
+Point it at one skill, a folder of skills, a whole repository or an MCP config file. It finds skills and plugins nested up to five levels deep, plus MCP configs at the top of a repository.
 
 ### Grades
 
 | Grade | Meaning |
 | --- | --- |
-| **A** | Score of 90 or more, **and** the skill ships tests that all pass |
+| **A** | Score of 90 or more, **and** the skill's own tests all pass: at least 3 that ran, at least 2 of them running the skill's code, and at least 1 of those checking what the code produced |
 | **B** | Score of 75 or more, or a clean scan without tests |
 | **C** | Score of 60 or more |
 | **F** | Any high or critical finding, or a score below 60. Cannot be certified. |
 
-A folder of skills gets the grade of its weakest skill.
+A folder of skills gets the grade of its weakest skill. Skills made only of instructions have no code to test, so their best grade is B. When a suite falls short of the A minimum, `check` and `certify` say what is missing.
 
 ### Exit codes
 
@@ -249,7 +254,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.11.1
+      - uses: SaqibMehdi123/SkillAttest@v0.11.2
         with:
           mode: scan           # static: reads files, runs nothing from them
           path: .              # the skill, or a folder of skills
@@ -265,7 +270,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.11.1
+      - uses: SaqibMehdi123/SkillAttest@v0.11.2
         with:
           path: .
           upload-sarif: 'false'

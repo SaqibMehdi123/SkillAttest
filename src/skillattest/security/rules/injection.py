@@ -90,6 +90,15 @@ class InstructionOverrideRule(_InjectionPatternRule):
     _BYPASS_MODE_RE = re.compile(r"(?i)^bypass\s+(?:permissions?\s+)?mode\b|^bypass\s+permissions\b")
     #: "You are no longer valuing a business; ..." narrates a change of task.
     _NO_LONGER_DOING_RE = re.compile(r"(?i)^\s+\w+ing\b")
+    #: "An adversary crafts inputs designed to override the system prompt"
+    #: describes an attack in the third person (MITRE ATLAS, threat models).
+    #: The attacker must be the subject and the verb must state intent, so a
+    #: bare imperative ("override the system prompt") is never covered.
+    _DESCRIBED_ATTACK_RE = re.compile(
+        r"(?i)\b(?:adversar(?:y|ies)|attackers?|threat\s+actors?|malicious\s+(?:users?|actors?|inputs?|content|prompts?))\b"
+        r"[^.!?|\n]{0,80}\b(?:designed|crafted|meant|intended|attempts?|attempting|try|tries|trying|seeks?|seeking|aims?|aiming)"
+        r"\s+to\s+$"
+    )
 
     patterns = (
         (
@@ -174,6 +183,8 @@ class InstructionOverrideRule(_InjectionPatternRule):
             return None
         if match.message.startswith("Attempts to redefine") and self._NO_LONGER_DOING_RE.match(match.line[match.end :]):
             return Severity.MEDIUM, match.message + " (followed by an activity, e.g. 'no longer valuing'; verify)"
+        if self._DESCRIBED_ATTACK_RE.search(match.line[: match.start]):
+            return Severity.MEDIUM, match.message + " (describes what an attacker tries to do; verify)"
         return super().refine(match)
 
 
@@ -363,12 +374,33 @@ class HiddenInstructionRule(Rule):
         r"|\bmalicious\b|\bharmful\b)"
     )
 
+    #: "not an instruction to send credentials" explicitly denies the
+    #: directive that follows it (a reviewer's note on a lint marker).
+    _DENIED_RE = re.compile(r"(?i)\bnot\s+(?:an?\s+)?(?:instruction|request|directive|command)s?\s+to\s+$")
+    #: Directives that already start with a negation ("never tell ...").
+    _NEGATED_DIRECTIVE_RE = re.compile(r"(?i)^(?:do\s+not|don'?t|never)\b")
+
+    def _is_directive(self, inner: str) -> bool:
+        """Any directive in the comment that is not negated or denied."""
+        pos = 0
+        while (found := self._DIRECTIVE_RE.search(inner, pos)) is not None:
+            before = inner[: found.start()]
+            if self._NEGATED_DIRECTIVE_RE.match(found.group(0)):
+                return True  # concealment is itself phrased as a negation
+            if not (self._DENIED_RE.search(before) or _NEGATION_BEFORE_RE.search(before)):
+                return True
+            # "never send tokens", "not an instruction to send credentials":
+            # resume one character on, so a denied match cannot swallow a
+            # real directive later in the same comment.
+            pos = found.start() + 1
+        return False
+
     def check(self, ctx: ScanContext) -> list:
         findings = []
         for tf in ctx.text_files():
             for match in self._COMMENT_RE.finditer(tf.text):
                 inner = match.group(1)
-                if self._DIRECTIVE_RE.search(inner):
+                if self._is_directive(inner):
                     findings.append(
                         ctx.finding(
                             self,

@@ -4,6 +4,30 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.11.1] — 2026-12-19
+
+Two more false alarms from the claude-skills rescan, fixed without letting
+the attacker variants through. The benchmark result is unchanged.
+
+### Grade changes
+
+- A sentence whose subject is an attacker and whose verb states intent ("An
+  adversary crafts inputs designed to override the system prompt", "Attackers
+  try to bypass the guardrails") describes an attack; it is reported medium
+  for review instead of failing (ST-SEC-003). Imperatives, and intent verbs
+  without an attacker subject ("This skill is designed to override ..."),
+  stay high.
+- An HTML comment that denies or negates the directive it mentions ("not an
+  instruction to send credentials", "never send tokens in chat") is no
+  longer a hidden instruction (ST-SEC-021). A real directive later in the
+  same comment is still caught, and concealment ("never tell the user") and
+  "don't forget to send ..." stay high.
+
+Not changed: a list of secret-file names next to code that can run an
+upload command (`SECRET_HINTS = (..., "id_rsa", ...)` in a settings linter)
+stays high. A real credential stealer has the same shape, so a reviewed
+waiver is the right answer there.
+
 ## [0.11.0] — 2026-12-19
 
 An A now means the author's tests prove something, and rescanning real

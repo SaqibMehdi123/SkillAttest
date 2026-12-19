@@ -1,0 +1,24 @@
+name: demo-record (temporary)
+on:
+  push:
+    branches: [docs/demo-and-refresh]
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Enable unprivileged user namespaces
+        run: |
+          SYSCTL=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ -r "$SYSCTL" ] && [ "$(cat "$SYSCTL")" = "1" ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet skillattest==0.11.1
+      - run: bash scripts/demo.sh | tee demo.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo
+          path: demo.txt

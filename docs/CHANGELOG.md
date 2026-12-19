@@ -4,6 +4,28 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.11.2] — 2026-12-19
+
+### Changed
+
+- `verify` no longer prints `Grade: A` under an INVALID result. When the
+  certificate is invalid, revoked, or its issuer was not checked, the grade
+  is shown as `Claimed grade: A (do not rely on it: ...)`, because it is
+  only what the certificate says. Exit codes and `--json` are unchanged.
+
+### Added
+
+- A terminal demo at the top of the README (`docs/img/demo.svg`), drawn from
+  the real output of `scripts/demo.sh` on Linux: a bad skill fails, a clean
+  skill gets a signed grade A, the certificate verifies, and editing one
+  file breaks it.
+
+### Docs
+
+- README brought up to date with 0.10 and 0.11: the grade A minimum, whole
+  repository scans, the read-only scan mode, and the revocation check that
+  `verify` does online by default.
+
 ## [0.11.1] — 2026-12-19
 
 Two more false alarms from the claude-skills rescan, fixed without letting

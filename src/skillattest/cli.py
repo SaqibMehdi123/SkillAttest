@@ -612,7 +612,13 @@ def _cmd_verify(args) -> int:
             issuer_pinned=issuer_pinned, allow_any_issuer=args.allow_any_issuer,
         )
         below = f"  (below the --min-grade {args.min_grade} threshold)" if grade_failed else ""
-        print(f"  Grade:    {grade}{below}")
+        distrust = _grade_distrust(result.valid, bool(revoked), issuer_pinned, args.allow_any_issuer)
+        if distrust:
+            # The grade is a claim inside the certificate; never show it as a result
+            # when the certificate cannot be trusted.
+            print(f"  Claimed grade: {grade}  (do not rely on it: {distrust})")
+        else:
+            print(f"  Grade:    {grade}{below}")
         if suppressed:
             print(f"  Suppressed rules: {', '.join(suppressed)}")
         print_ignored(ignored, color=_color(args))
@@ -629,6 +635,17 @@ def _cmd_verify(args) -> int:
             print("  Revocations: not checked (--no-revocations)")
         print()
     return EXIT_OK if ok else EXIT_NEGATIVE
+
+
+def _grade_distrust(valid: bool, revoked: bool, issuer_pinned: bool, allow_any_issuer: bool) -> str | None:
+    """Why the certificate's grade must not be read as a result, or None."""
+    if not valid:
+        return "the certificate is invalid"
+    if revoked:
+        return "the certificate or its key is revoked"
+    if not issuer_pinned and not allow_any_issuer:
+        return "the issuer was not checked"
+    return None
 
 
 def _revocation_source(args) -> tuple[str | None, bool]:

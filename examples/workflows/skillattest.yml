@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.11.1  # pin a release tag
+      - uses: SaqibMehdi123/SkillAttest@v0.11.2  # pin a release tag
         with:
           mode: scan
           path: .                             # one path per line to list them explicitly
@@ -58,7 +58,7 @@ jobs:
 
       - name: Certify skills
         id: skillattest
-        uses: SaqibMehdi123/SkillAttest@v0.11.1  # pin a release tag
+        uses: SaqibMehdi123/SkillAttest@v0.11.2  # pin a release tag
         with:
           path: .                             # skill dir, collection, or MCP config
           fail-on: high                       # fail the build on HIGH/CRITICAL findings

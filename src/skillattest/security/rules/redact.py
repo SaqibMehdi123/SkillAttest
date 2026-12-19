@@ -175,6 +175,7 @@ def looks_like_dummy_secret(label: str, value: str, text: str = "", end: int = 0
         return (
             any(m in password for m in _DUMMY_MARKERS)
             or password in {"password", "postgres", "secret", "changeme", "pass", "admin"}
+            or (password.startswith(("{{", "${", "<", "%(")) and password.endswith(("}}", "}", ">", ")s")))
             or _DUMMY_HOSTS_RE.search(value) is not None
         )
     if label == "JSON web token":

@@ -4,6 +4,17 @@ A functional test suite proves a skill **works as documented**. It is a small YA
 
 `skillattest init <skill-dir>` scaffolds one; `skillattest test <skill-dir>` runs it; `skillattest certify` requires one for a grade above B.
 
+**Grade A minimum.** Passing is not enough on its own: an A needs at least
+**3 cases** that ran, at least **2** of them running one of the skill's own
+code files (a script in `scripts/`, `bin/`, `tools/`, or any `.py`, `.js`,
+`.sh` and similar file it ships), and at least **1** of those checking what
+the code produced (`contains` or `matches` on stdout, stderr or a file, or a
+judge criterion). Commands that only look at a file (`cat`, `grep`, `test -f`)
+do not count as running it, and an exit code alone does not count as checking
+output. When a suite falls short, `check` and `certify` say exactly what is
+missing. Skills made only of instructions have no code to run, so their best
+grade is B.
+
 ## File locations
 
 SkillAttest looks for the suite in this order (first hit wins):

@@ -52,6 +52,11 @@ __all__ = [
 
 GRADE_ORDER = ("A", "B", "C", "F")
 
+#: The grade A minimum: what the author's tests must prove, beyond passing.
+A_MIN_CASES = 3
+A_MIN_EXERCISING = 2
+A_MIN_EXERCISING_CONTENT = 1
+
 
 @dataclass(frozen=True)
 class UnitGrade:
@@ -69,6 +74,9 @@ def compute_unit_grade(findings: list, summary: RunSummary | None) -> UnitGrade:
     * functional score: suite pass rate over the cases that actually ran;
       without a suite (or with every case skipped) the unit caps at B;
     * a suite with failures or skipped cases caps at B;
+    * an A also needs a suite that proves something: at least 3 cases that
+      ran, at least 2 of them running the skill's own code, and at least 1
+      of those checking what the code produced (not only its exit code);
     * final score blends 50/50 security and functional (no suite: security*0.9);
     * grades: A >= 90, B >= 75, C >= 60, else F.
     """
@@ -126,9 +134,28 @@ def compute_unit_grade(findings: list, summary: RunSummary | None) -> UnitGrade:
         elif summary.judge_skipped or summary.skipped:
             grade = "B"
             reasons.append("A requires no skipped judge cases; capped at B")
+        else:
+            gaps = _a_minimum_gaps(summary)
+            if gaps:
+                grade = "B"
+                reasons.append("A requires tests that exercise the skill: " + "; ".join(gaps) + "; capped at B")
     if grade == "F":
         reasons.append("composite score below 60")
     return UnitGrade(grade, round(score, 1), reasons)
+
+
+def _a_minimum_gaps(summary: RunSummary) -> list[str]:
+    """What the suite is missing for the grade A minimum (empty when met)."""
+    gaps = []
+    if summary.judged < A_MIN_CASES:
+        gaps.append(f"{summary.judged} case(s) ran, {A_MIN_CASES} needed")
+    if summary.exercising_passed < A_MIN_EXERCISING:
+        gaps.append(
+            f"{summary.exercising_passed} case(s) run the skill's own code, {A_MIN_EXERCISING} needed"
+        )
+    if summary.exercising_content_passed < A_MIN_EXERCISING_CONTENT:
+        gaps.append("no case that runs the skill's code also checks its output")
+    return gaps
 
 
 def overall_grade(unit_grades: list[UnitGrade]) -> UnitGrade:
@@ -228,6 +255,8 @@ def build_payload(
                         "errored": summary.errored,
                         "skipped": summary.skipped,
                         "pass_rate": round(summary.pass_rate, 4),
+                        "exercising": summary.exercising_passed,
+                        "exercising_with_content_checks": summary.exercising_content_passed,
                     }
                     if summary
                     else None

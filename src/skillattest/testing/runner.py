@@ -21,7 +21,7 @@ from .sandbox import (
     prepare_workspace,
     run_command,
 )
-from .suite import TestCase, TestSuite
+from .suite import TestCase, TestSuite, case_checks_content, case_exercises_skill
 
 __all__ = ["CheckResult", "RunSummary", "TestResult", "run_suite"]
 
@@ -48,6 +48,11 @@ class TestResult:
     checks: list[CheckResult] = field(default_factory=list)
     judge: dict | None = None
     error: str | None = None
+    #: The case runs one of the skill's own code files.
+    exercises_skill: bool = False
+    #: The case checks output content (text, pattern or judge), not only
+    #: the exit code.
+    checks_content: bool = False
 
     @property
     def failed_checks(self) -> list[CheckResult]:
@@ -60,6 +65,8 @@ class TestResult:
             "duration_ms": self.duration_ms,
             "checks": [c.to_dict() for c in self.checks],
             "judge": self.judge,
+            "exercises_skill": self.exercises_skill,
+            "checks_content": self.checks_content,
             "error": self.error,
         }
 
@@ -108,6 +115,16 @@ class RunSummary:
         return (self.passed / self.judged) if self.judged else 0.0
 
     @property
+    def exercising_passed(self) -> int:
+        """Passing cases that run the skill's own code."""
+        return sum(1 for r in self.results if r.status == "pass" and r.exercises_skill)
+
+    @property
+    def exercising_content_passed(self) -> int:
+        """Passing cases that run the skill's own code and check what it produced."""
+        return sum(1 for r in self.results if r.status == "pass" and r.exercises_skill and r.checks_content)
+
+    @property
     def all_passed(self) -> bool:
         """True when nothing failed or errored. Skipped judge cases do not
         fail the run (they cap the grade at B instead and are reported).
@@ -125,6 +142,8 @@ class RunSummary:
             "errored": self.errored,
             "skipped": self.skipped,
             "pass_rate": round(self.pass_rate, 4),
+            "exercising_passed": self.exercising_passed,
+            "exercising_content_passed": self.exercising_content_passed,
             "judge_used": self.judge_used,
             "judge_skipped": self.judge_skipped,
             "network_enforcement": self.network_enforcement,
@@ -339,6 +358,12 @@ def _run_case(case: TestCase, unit: SkillUnit, policy: SandboxPolicy, case_root:
     return TestResult(name=case.name, status=status, duration_ms=result.duration_ms, checks=checks, judge=judge_record)
 
 
+def _record_strength(result: TestResult, case: TestCase, unit: SkillUnit) -> None:
+    """Note what the case proves (used by the grade A minimum)."""
+    result.exercises_skill = case_exercises_skill(case, unit.files)
+    result.checks_content = case_checks_content(case)
+
+
 def run_suite(
     suite: TestSuite,
     unit: SkillUnit,
@@ -364,11 +389,13 @@ def run_suite(
             if case_root.exists():
                 shutil.rmtree(case_root)
             summary.results.append(_run_case(case, unit, policy, case_root, judge, summary))
+            _record_strength(summary.results[-1], case, unit)
         else:
             # ignore_cleanup_errors: a hostile command can leave e.g. a
             # chmod-000 directory behind; that must never crash the run.
             with tempfile.TemporaryDirectory(prefix="skillattest-run-", ignore_cleanup_errors=True) as tmp:
                 summary.results.append(_run_case(case, unit, policy, Path(tmp), judge, summary))
+            _record_strength(summary.results[-1], case, unit)
 
     summary.duration_ms = int((time.perf_counter() - started) * 1000)
     return summary

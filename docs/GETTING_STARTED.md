@@ -34,7 +34,10 @@ something is wrong — a short list of problems, each with a *How to fix* line.
 Fix them and run the command again.
 
 **Step 3 — reach grade A by adding tests.** Without tests the best grade is B,
-because nothing shows the skill actually works.
+because nothing shows the skill actually works. An A needs at least 3 test
+cases, 2 of which run your skill's own scripts, and 1 of those must check the
+output (not just the exit code). See the
+[grade A minimum](TEST_SUITE_SPEC.md).
 
 ```bash
 skillattest init path/to/my-skill
@@ -104,7 +107,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.10.0
+      - uses: SaqibMehdi123/SkillAttest@v0.11.0
         with:
           mode: scan           # static: reads files, runs nothing from them
           path: .              # the skill, or a folder of skills
@@ -120,7 +123,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.10.0
+      - uses: SaqibMehdi123/SkillAttest@v0.11.0
         with:
           path: .
           upload-sarif: 'false'

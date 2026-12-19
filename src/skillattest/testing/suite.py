@@ -49,6 +49,8 @@ __all__ = [
     "StreamExpect",
     "TestCase",
     "TestSuite",
+    "case_checks_content",
+    "case_exercises_skill",
     "find_suite",
     "is_placeholder_suite",
     "load_suite",
@@ -360,4 +362,87 @@ def load_suite(path: str | os.PathLike[str]) -> TestSuite:
         path=suite_path,
         skill_dir=suite_path.parent if suite_path.parent.name != "tests" else suite_path.parent.parent,
         cases=cases,
+    )
+
+
+# --- how much a case proves (used by the grade A minimum) --------------------
+
+#: Files whose execution proves the skill works: code, and anything kept in a
+#: conventional script folder. Docs, the manifest and the suite itself are
+#: not the skill's behaviour.
+_CODE_EXTS = frozenset({
+    ".py", ".js", ".mjs", ".cjs", ".ts", ".mts", ".tsx", ".sh", ".bash", ".zsh", ".rb", ".pl",
+    ".php", ".ps1", ".lua", ".r", ".jl", ".go", ".rs", ".java", ".kt", ".swift", ".exs", ".ex",
+})
+_SCRIPT_DIRS = ("scripts/", "bin/", "tools/", "src/", "lib/")
+#: Commands that only *look at* a file. ``cat scripts/run.py`` proves the
+#: file exists, not that the skill works.
+_VIEWERS = frozenset({
+    "cat", "head", "tail", "less", "more", "wc", "grep", "egrep", "fgrep", "rg", "ls", "stat",
+    "file", "test", "[", "[[", "diff", "cmp", "md5sum", "sha256sum", "shasum", "du", "find", "echo", "printf",
+})
+_WRAPPERS = frozenset({"sudo", "env", "time", "nice", "timeout", "exec", "command"})
+_SEGMENT_SPLIT_RE = re.compile(r"\|\||&&|[|;\n]|\$\(|`|\(")
+
+
+def _skill_code_files(skill_files) -> set[str]:
+    code = set()
+    for raw in skill_files:
+        rel = str(raw).replace("\\", "/")
+        name = rel.rsplit("/", 1)[-1]
+        if name in SUITE_LOCATIONS or rel in SUITE_LOCATIONS or name == "SKILL.md":
+            continue
+        ext = os.path.splitext(name)[1].lower()
+        if ext in _CODE_EXTS or (rel.startswith(_SCRIPT_DIRS) and ext not in {".md", ".txt", ".json", ".yaml", ".yml"}):
+            code.add(rel)
+    return code
+
+
+def _command_word(segment: str) -> str:
+    for raw in segment.split():
+        word = raw.strip("\"'")
+        if not word or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", word) or word in _WRAPPERS:
+            continue
+        if word.startswith("-") and len(word) > 1:
+            continue
+        return word.rsplit("/", 1)[-1]
+    return ""
+
+
+def case_exercises_skill(case: TestCase, skill_files) -> bool:
+    """True when the case *runs* one of the skill's own code files.
+
+    The file must appear in the ``run`` command (by path, or by file name
+    for files with an extension) in a command segment that is not a mere
+    viewer such as ``cat`` or ``grep``.
+    """
+    code = _skill_code_files(skill_files)
+    if not code:
+        return False
+    names = {rel.rsplit("/", 1)[-1] for rel in code}
+    for segment in _SEGMENT_SPLIT_RE.split(case.run):
+        if _command_word(segment) in _VIEWERS:
+            continue
+        for raw in re.findall(r"[\w./-]+", segment):
+            path = raw.removeprefix("./")
+            if path in code or path.rsplit("/", 1)[-1] in names:
+                return True
+    return False
+
+
+def case_checks_content(case: TestCase) -> bool:
+    """True when the case checks *what* the skill produced, not only that it
+    exited: expected text or a pattern in stdout, stderr or a file, or a
+    judge criterion. ``not_contains`` alone and bare file existence do not
+    count."""
+    expect = case.expect
+    if expect.judge is not None:
+        return True
+    if any(s.strip() for s in (*expect.stdout.contains, *expect.stderr.contains)):
+        return True
+    if any(p.strip(".*^$ ") for p in (*expect.stdout.matches, *expect.stderr.matches)):
+        return True
+    return any(
+        any(c.strip() for c in f.contains) or any(p.strip(".*^$ ") for p in f.matches)
+        for f in expect.files.values()
     )

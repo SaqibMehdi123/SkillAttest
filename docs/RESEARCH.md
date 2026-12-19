@@ -68,7 +68,7 @@ Anyone can repeat this: `python -m benchmarks.run --tool "name=command {path}"` 
 4. **Minimal footprint.** One runtime dependency (`cryptography`, for Ed25519). Even YAML parsing is a built-in subset parser, because a trust tool people are afraid to install protects no one.
 5. **Crash-bounded scanning.** Rules run against attacker-controlled bytes; a rule failure must become a finding, never a crash.
 6. **Verdicts that compose.** Stable exit codes, SARIF for code scanning, JSON envelopes for agents, signed certificates for marketplaces — the artifacts are designed to be consumed by machines, not just humans.
-7. **Honest grading.** Grades are capped: no functional suite ⇒ max B (an A requires the author's own tests to pass; it does not judge how good those tests are); any HIGH finding ⇒ F; a collection is as weak as its weakest skill.
+7. **Honest grading.** Grades are capped: no functional suite ⇒ max B (an A requires the author's own tests to pass, with at least 3 cases that ran, at least 2 of them running the skill's own code, and at least 1 of those checking what the code produced; beyond that minimum it does not judge how good the tests are); any HIGH finding ⇒ F; a collection is as weak as its weakest skill.
 
 ## Verified compatibility work
 

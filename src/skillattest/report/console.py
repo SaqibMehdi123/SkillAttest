@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
 
 from ..cert.signer import VerifyResult
 from ..security.models import ScanReport, Severity
@@ -107,11 +108,27 @@ def print_ai_review(report: ScanReport, color: bool, label: str, indent: str) ->
             _echo(_c(f"{indent}{unit.unit_name}: {error}", _YELLOW, color))
 
 
+def _unit_locations(units) -> dict[int, str]:
+    """Where each unit is, relative to the folder all of them share, when a
+    scan found more than one unit (so a reader can see what was covered)."""
+    paths = [u.unit_path for u in units if u.unit_path]
+    if len(units) < 2 or len(paths) != len(units):
+        return {}
+    try:
+        base = Path(os.path.commonpath(paths))
+        return {id(u): Path(u.unit_path).relative_to(base).as_posix() or "." for u in units}
+    except ValueError:
+        return {}
+
+
 def print_scan_report(report: ScanReport, color: bool = True) -> None:
     _echo(_c("SkillAttest security scan", _BOLD, color))
     _echo()
+    where = _unit_locations(report.units)
     for unit in report.units:
         label = f"  {unit.unit_name}  ({unit.format_id})"
+        if where.get(id(unit)):
+            label += f"  {where[id(unit)]}"
         _echo(_c(label, _BOLD, color))
         if unit.capabilities:
             from ..security.capabilities import summarize

@@ -9,8 +9,19 @@ branding:
   color: 'blue'
 
 inputs:
+  mode:
+    description: >-
+      'certify' (default): scan, run the skill's tests in a sandbox, grade and
+      issue a certificate. 'scan': static security scan only. It reads files
+      and never runs code from them, runs no tests, signs nothing and leaves
+      runner settings alone. Use it for pull requests.
+    required: false
+    default: 'certify'
   path:
-    description: 'Skill directory, skill collection, or MCP config file to certify'
+    description: >-
+      Skill directory, skill collection, or MCP config file. In scan mode,
+      several paths may be given, one per line; each must exist and must
+      contain something to scan.
     required: false
     default: '.'
   fail-on:
@@ -85,26 +96,26 @@ inputs:
 
 outputs:
   grade:
-    description: 'Certificate grade (A|B|C|F); empty on operational errors'
+    description: 'Certificate grade (A|B|C|F); empty in scan mode and on operational errors'
     value: ${{ steps.certify.outputs.grade }}
   score:
-    description: 'Composite score (0-100)'
+    description: 'Composite score (0-100); empty in scan mode'
     value: ${{ steps.certify.outputs.score }}
   passed:
-    description: "'true' when security policy, tests and grade all passed"
-    value: ${{ steps.certify.outputs.passed }}
+    description: "'true' when the run passed: security policy, tests and grade (certify), or every path's security policy (scan)"
+    value: ${{ steps.certify.outputs.passed || steps.scan.outputs.passed }}
   certificate:
-    description: 'Path to the certificate JSON artifact'
+    description: 'Path to the certificate JSON artifact (certify mode)'
     value: ${{ steps.certify.outputs.certificate }}
   badge:
-    description: 'Path to the SVG badge artifact'
+    description: 'Path to the SVG badge artifact (certify mode)'
     value: ${{ steps.certify.outputs.badge }}
   sarif:
     description: 'Path to the SARIF report (empty if not produced)'
-    value: ${{ steps.certify.outputs.sarif }}
+    value: ${{ steps.certify.outputs.sarif || steps.scan.outputs.sarif }}
   out-dir:
-    description: 'Directory containing all certification artifacts'
-    value: ${{ steps.certify.outputs.out-dir }}
+    description: 'Directory containing all artifacts'
+    value: ${{ steps.certify.outputs.out-dir || steps.scan.outputs.out-dir }}
 
 runs:
   using: 'composite'
@@ -114,7 +125,23 @@ runs:
       with:
         python-version: '3.12'
 
+    - name: Check inputs
+      shell: bash
+      env:
+        SC_MODE: ${{ inputs.mode }}
+        SC_PATH: ${{ inputs.path }}
+      run: |
+        case "$SC_MODE" in
+          scan|certify) ;;
+          *) echo "::error title=SkillAttest::mode must be 'scan' or 'certify' (got '$SC_MODE')"; exit 2 ;;
+        esac
+        if [ "$SC_MODE" = "certify" ] && [ "$(printf '%s\n' "$SC_PATH" | grep -c '[^[:space:]]')" -gt 1 ]; then
+          echo "::error title=SkillAttest::certify mode takes one path; use mode: scan to check several paths"
+          exit 2
+        fi
+
     - name: Enable unprivileged user namespaces when the runner restricts them
+      if: inputs.mode != 'scan'
       shell: bash
       run: |
         # Ubuntu 24.04+ (including GitHub-hosted ubuntu-latest runners) denies
@@ -139,15 +166,123 @@ runs:
       env:
         SC_ACTION_PATH: ${{ github.action_path }}
         SC_DEEP: ${{ inputs.deep }}
+        SC_MODE: ${{ inputs.mode }}
       run: |
         python -m pip install --quiet --upgrade pip
-        EXTRAS="keyless"
-        if [ "$SC_DEEP" = "true" ]; then EXTRAS="keyless,ai"; fi
-        python -m pip install --quiet "$SC_ACTION_PATH[$EXTRAS]"
+        EXTRAS=""
+        if [ "$SC_MODE" != "scan" ]; then EXTRAS="keyless"; fi
+        if [ "$SC_DEEP" = "true" ]; then EXTRAS="${EXTRAS:+$EXTRAS,}ai"; fi
+        python -m pip install --quiet "$SC_ACTION_PATH${EXTRAS:+[$EXTRAS]}"
         skillattest --version
+
+    - name: Scan skills (static)
+      id: scan
+      if: inputs.mode == 'scan'
+      shell: bash
+      env:
+        SC_PATH: ${{ inputs.path }}
+        SC_FAIL_ON: ${{ inputs.fail-on }}
+        SC_SARIF: ${{ inputs.upload-sarif }}
+        SC_DEEP: ${{ inputs.deep }}
+        SC_DEEP_PROVIDER: ${{ inputs.deep-provider }}
+        SC_DEEP_MODEL: ${{ inputs.deep-model }}
+      run: |
+        set -uo pipefail
+        cd "$GITHUB_WORKSPACE"
+        OUT_DIR="$RUNNER_TEMP/skillattest-artifacts"
+        rm -rf "$OUT_DIR"
+        mkdir -p "$OUT_DIR/sarif"
+        status=0
+        n=0
+        {
+          echo "### SkillAttest scan"
+          echo
+          echo "| Path | Unit | Format | Findings | Result |"
+          echo "| --- | --- | --- | --- | --- |"
+        } >> "$GITHUB_STEP_SUMMARY"
+        while IFS= read -r input; do
+          input="$(printf '%s' "$input" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          [ -n "$input" ] || continue
+          n=$((n + 1))
+          if [ ! -e "$input" ]; then
+            echo "::error title=SkillAttest::expected path is missing: $input"
+            echo "| \`$input\` | - | - | - | MISSING |" >> "$GITHUB_STEP_SUMMARY"
+            status=1
+            continue
+          fi
+          ARGS=(scan "$input" --fail-on "$SC_FAIL_ON" --json)
+          if [ "$SC_SARIF" = "true" ]; then ARGS+=(--sarif "$OUT_DIR/sarif/scan-$n.sarif"); fi
+          if [ "$SC_DEEP" = "true" ]; then
+            ARGS+=(--deep)
+            if [ -n "$SC_DEEP_PROVIDER" ]; then ARGS+=(--deep-provider "$SC_DEEP_PROVIDER"); fi
+            if [ -n "$SC_DEEP_MODEL" ]; then ARGS+=(--deep-model "$SC_DEEP_MODEL"); fi
+          fi
+          report="$OUT_DIR/scan-$n.json"
+          rc=0
+          skillattest "${ARGS[@]}" > "$report" < /dev/null || rc=$?
+          python3 - "$input" "$report" "$rc" >> "$GITHUB_STEP_SUMMARY" <<'PY' || status=1
+        import json, os, sys
+        path, report, rc = sys.argv[1], sys.argv[2], int(sys.argv[3])
+        try:
+            data = json.load(open(report, encoding="utf-8"))
+        except (OSError, ValueError):
+            print(f"::error title=SkillAttest::could not scan {path} (exit {rc})", file=sys.stderr)
+            print(f"| `{path}` | - | - | - | ERROR (exit {rc}) |")
+            sys.exit(1)
+        units = data.get("units") or []
+        if not units:
+            print(f"::error title=SkillAttest::nothing to scan at {path}", file=sys.stderr)
+            print(f"| `{path}` | - | - | - | NOTHING SCANNED |")
+            sys.exit(1)
+        order = ["info", "low", "medium", "high", "critical"]
+        threshold = order.index(data.get("fail_on", "high"))
+        base = os.path.abspath(path)
+        base = base if os.path.isdir(base) else os.path.dirname(base)
+        for u in units:
+            rel = os.path.relpath(u.get("unit_path") or base, base).replace(os.sep, "/")
+            where = path if rel == "." else os.path.normpath(os.path.join(path, rel)).replace(os.sep, "/")
+            worst = max((f["severity"] for f in u["findings"]), key=order.index, default="")
+            failed = bool(worst) and order.index(worst) >= threshold
+            print(f"scanned {where}: {u['unit']} ({u['format']}), {len(u['findings'])} finding(s)", file=sys.stderr)
+            for f in u["findings"]:
+                at = f"{f['file']}:{f['line']}" if f.get("line") else (f.get("file") or "-")
+                print(f"  [{f['severity']}] {f['rule_id']} {at} {f['title']}", file=sys.stderr)
+            count = f"{len(u['findings'])} (worst: {worst})" if worst else "0"
+            print(f"| `{where}` | {u['unit']} | {u['format']} | {count} | {'FAIL' if failed else 'PASS'} |")
+        ok = rc == 0 and data.get("passed") is True
+        if not ok and rc != 1:
+            print(f"| `{path}` | - | - | - | ERROR (exit {rc}) |")
+        sys.exit(0 if ok else 1)
+        PY
+        done <<< "$SC_PATH"
+        if [ "$n" -eq 0 ]; then
+          echo "::error title=SkillAttest::no path given"
+          status=2
+        fi
+        # Code scanning accepts one run per category: merge the per-path
+        # reports into one.
+        SARIF_OUT=""
+        mapfile -t SARIF_IN < <(ls -v "$OUT_DIR"/sarif/*.sarif 2>/dev/null)
+        if [ "${#SARIF_IN[@]}" -gt 0 ]; then
+          if python -m skillattest.report.sarif "$OUT_DIR/scan.sarif" "${SARIF_IN[@]}"; then
+            SARIF_OUT="$OUT_DIR/scan.sarif"
+          else
+            echo "::warning title=SkillAttest::could not combine the SARIF reports; skipping the code-scanning upload"
+          fi
+        fi
+        {
+          echo "out-dir=$OUT_DIR"
+          echo "sarif=$SARIF_OUT"
+          if [ "$status" -eq 0 ]; then echo "passed=true"; else echo "passed=false"; fi
+        } >> "$GITHUB_OUTPUT"
+        if [ "$status" -eq 0 ]; then
+          echo "::notice title=SkillAttest::Scan passed: $n path(s), no findings at or above $SC_FAIL_ON"
+        fi
+        exit "$status"
 
     - name: Certify skills
       id: certify
+      if: inputs.mode != 'scan'
       shell: bash
       env:
         # Inputs via env to keep them safely quoted.
@@ -263,15 +398,23 @@ runs:
         exit "$rc"
 
     - name: Upload certification artifacts
-      if: always()
+      if: always() && inputs.mode != 'scan'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: skillattest-certificate
         path: ${{ steps.certify.outputs.out-dir }}
         if-no-files-found: ignore
 
+    - name: Upload scan reports
+      if: always() && inputs.mode == 'scan'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: skillattest-scan
+        path: ${{ steps.scan.outputs.out-dir }}
+        if-no-files-found: ignore
+
     - name: Upload SARIF to code scanning
-      if: always() && inputs.upload-sarif == 'true' && steps.certify.outputs.sarif != ''
+      if: always() && inputs.upload-sarif == 'true' && (steps.certify.outputs.sarif != '' || steps.scan.outputs.sarif != '')
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4
       with:
-        sarif_file: ${{ steps.certify.outputs.sarif }}
+        sarif_file: ${{ steps.certify.outputs.sarif || steps.scan.outputs.sarif }}

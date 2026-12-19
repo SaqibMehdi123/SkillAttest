@@ -270,3 +270,58 @@ jobs:
           [ "${{ steps.certify.outputs.grade }}" = "A" ]
           [ "${{ steps.certify.outputs.passed }}" = "true" ]
           [ "${{ steps.certify.outputs.sarif }}" != "" ]
+
+  action-scan-smoke:
+    name: GitHub Action smoke test (scan mode)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Record the runner's user-namespace setting
+        id: before
+        run: echo "userns=$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo absent)" >> "$GITHUB_OUTPUT"
+      - name: Write a clean MCP config
+        run: |
+          mkdir -p "$RUNNER_TEMP/clean-mcp"
+          echo '{"mcpServers": {"docs": {"command": "npx", "args": ["-y", "docs-mcp"]}}}' > "$RUNNER_TEMP/clean-mcp/.mcp.json"
+      - name: Scan several paths (skill, collection, Vercel layout, MCP config)
+        id: clean
+        uses: ./
+        with:
+          mode: scan
+          upload-sarif: 'false'
+          path: |
+            tests/fixtures/text-reverser
+            tests/fixtures/collection-repo
+            tests/fixtures/vercel-repo
+            ${{ runner.temp }}/clean-mcp/.mcp.json
+      - name: Scan a malicious skill (must fail)
+        id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: scan
+          upload-sarif: 'false'
+          path: tests/fixtures/malicious-skill
+      - name: Scan a missing path (must fail)
+        id: missing
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: scan
+          upload-sarif: 'false'
+          path: |
+            tests/fixtures/text-reverser
+            tests/fixtures/does-not-exist
+      - name: Assert results, and that the runner was left alone
+        run: |
+          echo "clean=${{ steps.clean.outputs.passed }} bad=${{ steps.bad.outcome }}/${{ steps.bad.outputs.passed }} missing=${{ steps.missing.outcome }}"
+          [ "${{ steps.clean.outputs.passed }}" = "true" ]
+          [ "${{ steps.clean.outputs.grade }}" = "" ]
+          [ "${{ steps.bad.outcome }}" = "failure" ]
+          [ "${{ steps.bad.outputs.passed }}" = "false" ]
+          [ "${{ steps.missing.outcome }}" = "failure" ]
+          after="$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo absent)"
+          echo "user-namespace setting before=${{ steps.before.outputs.userns }} after=$after"
+          [ "$after" = "${{ steps.before.outputs.userns }}" ]

@@ -4,6 +4,39 @@ All notable changes to SkillAttest are documented here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-19
+
+A maintainer reviewing SkillAttest for their CI found two problems: a scan of
+the repository root missed most of what the repository ships, and the GitHub
+Action changed a runner setting even when only a scan was wanted. Both are
+fixed.
+
+### Grade changes
+
+- **Repository scans now cover every layout.** Discovery used to stop at the
+  first layout that matched: a repository with a `skills/` folder never had
+  its Claude Code plugins, its other skill folders or its root `.mcp.json`
+  scanned. Now all of them are found and combined (a plugin's own skills stay
+  part of the plugin unit, and nothing is counted twice). A repository that
+  passed before can fail after upgrading if the parts that were skipped have
+  problems, and certificates for such collections list more units.
+
+### Added
+
+- **`mode: scan` for the GitHub Action.** A static scan for pull requests: it
+  reads files and never runs code from them, runs no tests, signs nothing and
+  leaves runner settings alone. `path` takes several paths, one per line; the
+  job fails when a path is missing or has nothing to scan, and the job summary
+  lists every unit that was checked. The per-path SARIF reports are merged
+  into one run for code scanning. `mode: certify` (the default) is unchanged.
+- `skillattest scan` shows where each unit is when it finds more than one.
+
+### Changed
+
+- README, getting-started guide, website and the example workflow use
+  `mode: scan` for pull requests. The example workflow no longer runs
+  certification (and its signing key) on pull requests.
+
 ## [0.9.2] — 2026-12-11
 
 ### Fixed

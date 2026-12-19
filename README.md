@@ -249,8 +249,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.9.2
+      - uses: SaqibMehdi123/SkillAttest@v0.10.0
         with:
+          mode: scan           # static: reads files, runs nothing from them
           path: .              # the skill, or a folder of skills
           upload-sarif: 'false'
 
@@ -264,13 +265,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: SaqibMehdi123/SkillAttest@v0.9.2
+      - uses: SaqibMehdi123/SkillAttest@v0.10.0
         with:
           path: .
           upload-sarif: 'false'
 ```
 
-- **Pull requests are read-only.** They are checked but never signed, so nobody can get a certificate in your name by opening a PR.
+- **Pull requests are only read.** `mode: scan` reads the files and runs nothing from them: no skill code, no tests, no change to the runner. Nothing is signed, so nobody can get a certificate in your name by opening a PR.
+- **List exactly what to check.** In scan mode `path` takes one path per line. The job fails if a path is missing or has nothing to scan, and the job summary lists every skill, plugin and MCP config it checked.
 - **Pushes to `main` are signed keylessly** through [Sigstore](https://www.sigstore.dev/), so there is no key to store or leak. Anyone can check the result with `skillattest verify <skill> --github-repo OWNER/REPO`.
 - **Findings in the Security tab:** set `upload-sarif: 'true'` and add `security-events: write`.
 - **AI review in CI:** set `deep: 'true'` (plus `deep-provider` and `deep-model` for providers other than Anthropic) and pass the key from a repository secret.
